@@ -1,0 +1,9 @@
+step,ms_per_token,speedup_vs_arm0,estimator,jobs
+"7-switch baseline (16t, spin=0)",3156.55,1.0000,3-proc median,"425602,425603,425604"
++ GOMP_SPINCOUNT=3000 only,3033.63,1.0405,1-proc (2 trials),423297
++ block64 FP8 mm only (762 calls),2644.56,1.1936,3-proc median,"423284,423285,423286"
++ Native KDA decode (34 layers),2522.27,1.2515,3-proc median,"425602,425603,425604"
++ Composed block64_handoff MoE (42L),1428.56,2.2096,3-proc median,"425602,425603,425604"
+"+ All-layer native mHC (45L, spin=0)",1335.08,2.3643,1-proc (2 trials),425642
+"+ GOMP_SPINCOUNT=3000 (16t, confirmed)",1308.18,2.4129,3-proc median,"425664,425665,425666"
++ 32t-spin3000 (screening best B1),1262.67,2.4999,1-proc (2 trials),425644

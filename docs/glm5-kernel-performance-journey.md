@@ -6,7 +6,10 @@
 
 The overview above shows the original optimization wave. For the **subsequent
 implementation decisions**, see [the seven opt-in caller gains and ten retained
-families](#implemented-caller-gains).
+families](#implemented-caller-gains). For **full-model 45-layer end-to-end
+performance, GSM8K accuracy validation (94.92% CPU vs. 95.07% GPU across all
+1,319 questions), and the 2.07×–2.86× end-to-end speedups from wiring the
+Phase-1 native stack**, see [GLM-5.3-Flash End-to-End CPU Performance](./glm5-end-to-end-performance.md).
 
 **Every panel shows three quantities:** the measured **starting baseline** (red), the measured **optimized implementation** (teal), and a **modeled roofline** (purple dashed), all in milliseconds for the operation named in the panel. **Speedup = baseline / optimized. Model gap = optimized / modeled floor.** A 3× speedup is an observed improvement; a 3× model gap is not a promise of another 3×.
 
