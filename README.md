@@ -14,6 +14,7 @@ hand-optimized kernels or creating new kernels (having distilled knowhow into sk
 A reusable **spine-and-leaf playbook** (a phase-gated methodology **spine** + per-technique optimization **leaf** skills) drives every enablement. Two proven paths:
 - **Thesis 1 — reuse known kernels:** OLMo-2-7B (BF16 + auto-INT8) and OLMoE enabled; **accuracy parity 1.0**; peer-relative within donor-kernel efficiency (eff_rel 0.94–1.26). → [details](#thesis-1--throughput-all-known-kernels--proven)
 - **Thesis 2 — author new kernels:** **DeepSeek-V4-Flash** — novel DSA + MHC kernels authored & validated; **full matched GSM8K evaluation: CPU 1246/1311 (95.04%), GPU 1245/1311 (94.97%)**, with zero invalid answers. No aggregate CPU deficit in this run; not a claim of numerical equivalence or statistically significant superiority. **Baseline→optimized 2.19× prefill / 1.59× decode** remains a separate performance measurement. → [accuracy result and reproduction](docs/dev/DSv4-accuracy-closure.md)
+- **Second architecture — GLM-5.3-Flash:** native kernel integration delivers **2.07–2.86× full-model speedups** across five tested workloads on EMR (three-node replicated). Separately, full-set GSM8K scored **94.92% CPU vs. 95.07% GPU**. → [executive summary and deep dives](#2--glm-53-flash--kernel-gains-translated-into-full-model-speedups)
 - **Dig deeper:** 📘 [methodology playbook](docs/methodology-playbook.md) · 📗 [kernel-optimization playbook](docs/standalone-kernel-optimization-playbook.md) · 🧩 [kernel performance journey](docs/kernel-pilot-performance.md) · ⏱️ [end-to-end wall time](docs/e2e-wall-time.md)
 
 > **Start here:** [THESIS_SUMMARY.md](THESIS_SUMMARY.md) — the one-page summary.
@@ -103,9 +104,9 @@ toward its roofline. Two pages document it in full:
   (live weight vs raw checkpoint) names the line. This drove a ~15-pt DSV4 gap to one weight; method in
   [playbook §5](docs/methodology-playbook.md).
 
-**We applied this playbook end-to-end to DeepSeek-V4-Flash** — the flagship below. (A second,
-**structurally different** architecture, a clean mostly-autonomous run of the *same* playbook to demonstrate
-**velocity**, is being **re-run in a dedicated session** and will be added here when complete.)
+**We applied this playbook to two structurally different architectures:** DeepSeek-V4-Flash,
+the flagship below, and **GLM-5.3-Flash**, whose kernel and full-model results are
+[summarized below](#2--glm-53-flash--kernel-gains-translated-into-full-model-speedups).
 
 #### 1 · DeepSeek-V4-Flash — flagship (novel kernels authored + validated)
 **DeepSeek-V4-Flash** (284B total / 13B active MoE; 43 layers, 64-head MLA, 256 experts top-6) carries
@@ -271,6 +272,46 @@ int8 is the only low-precision AMX *compute* tile; fp4/fp8 route through **bf16*
 to stay lossless — the low precision is spent purely on movement/footprint. Keeping the experts
 **native 4-bit** (instead of up-converting fp4→fp8, which doubles the footprint) is what lets the
 whole model fit **one NUMA domain at tp=1**. Bridges + status: [dtype_bridge_gates](plugin/coverage/deepseek_v4_flash_coverage.yaml).
+
+#### 2 · GLM-5.3-Flash — kernel gains translated into full-model speedups
+
+**Delivered:** **2.07–2.86× full-model speedups** on a second architecture:
+45 layers combining **34 KDA + 11 MLA attention layers**, with FP8 routed experts.
+Measurements use the real checkpoint on Intel Xeon Platinum 8592+ (**Emerald
+Rapids**), TP1, 16 workers, memory interleaved across two sockets, and medians
+from **three independent EMR nodes**.
+
+> **Deep dives for this model:** 🧩 **[Kernel performance journey](https://github.com/bharat-kaul/sglang-cpu-opt/blob/docs/glm5-kernel-performance-journey/docs/glm5-kernel-performance-journey.md)** (17 families, native/fused implementations, measured gains and roofline gaps) · ⏱️ **[End-to-end performance improvement](https://github.com/bharat-kaul/sglang-cpu-opt/blob/docs/glm5-kernel-performance-journey/docs/glm5-end-to-end-performance.md)** (baseline→optimized timings, three-node spread, accuracy and reproduction).
+
+- **Kernel results:** fused activation + FP8 quantization achieved **9.92–83.02×**
+  isolated speedups across the tested shapes/cache conditions; packed FP8 linear
+  at M=32 improved **4.84 → 1.55 ms (3.13×)**. A follow-up KDA prefill caller
+  improved **294.63 → 68.29 ms (4.29× paired median)** for M=32 split across five
+  fresh requests. These are distinct kernel/caller comparisons, not additive
+  model speedups.
+- **Full-model results:** versus the all-off baseline, B1 eight-token prefill
+  improved **2.86×** and decode **2.51×**; B8 prefill (eight one-token requests)
+  improved **2.07×** and decode **2.71×**, reaching **1.63 aggregate tok/s**.
+  On the separate 79-token GSM8K Q256 prompt, B1 decode improved
+  **3,156.5 → 1,308.2 ms/token (2.41×)** versus the earlier seven-switch baseline.
+  These are short full-model forward workloads, **not HTTP serving throughput
+  or long-context benchmarks**.
+- **What made the gains reach the model:** wire native KDA decode into all 34 KDA
+  layers, composed MoE/FFN into all 42 MoE layers, native mHC pre/post into all
+  45 layers, and tune OpenMP spin-wait. Kernel availability alone had left the
+  earlier integration's B1 decode essentially unchanged.
+- **Accuracy, separately measured:** the earlier integration scored
+  **1,252/1,319 (94.92%)** versus an independent TP4 H200 GPU reference at
+  **1,254/1,319 (95.07%)**, a **−0.15 percentage-point** difference under the
+  frozen GSM8K protocol. The subsequently wired native stack matched baseline
+  full-vocabulary logits exactly on the tested performance workloads; this is
+  **not a fresh full-set accuracy evaluation of that stack**.
+
+**Remaining scope:** parallel-across-expert MoE/socket-local TP2 and MLA
+absorption/decode remain optimization opportunities. The kernel report supplies
+provisional subgraph roofline models, but **no verified whole-family achievable
+ceiling**; best-possible performance is not claimed. These results are from
+opt-in diagnostic replays; **production defaults were not changed**.
 
 ## Roofline target vs measured (published with every result)
 Publication requires the **roofline achievable target** alongside the **measured**
