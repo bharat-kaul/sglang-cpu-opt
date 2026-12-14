@@ -267,7 +267,7 @@ The method is **not** a monolith. A thin **spine** (two orchestrators) *routes* 
 **leaf** skills, loading each only when its trigger condition is met and gating every step against the
 measured roofline. The spine decides *which* technique and *in what order*; the leaves *do* the work.
 
-![Spine-leaf structure: two orchestrators route a target through leaf skills, each roofline-gated](spine-leaf-slide_v2.png)
+![Spine-leaf structure: two orchestrators route a target through leaf skills, each roofline-gated](https://bharat-kaul.github.io/sglang-cpu-opt/images/c6175672e5611ca4aede7d69ac1cb9c8e20d281444e1c734b68339cc68e3b483/docs/spine-leaf-slide_v2.png)
 
 <details><summary>Same structure as a Mermaid source graph</summary>
 

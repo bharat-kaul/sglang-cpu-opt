@@ -17,7 +17,7 @@ Real 45-layer `GLM-5.3-Flash` checkpoint (34 KDA + 11 MLA, 42 MoE layers × 288 
   - **B8 decode (`m8`, 8 reqs):** 13,308.1 → **4,915.9 ms/step** (**2.71×** vs. all-off; **2.580×** paired vs. 7-switch; **1.63 agg tok/s**)
 - **Bit-identical numerical preservation:** Every optimized arm matched the unmodified baseline full-vocabulary logits (`[B, 154880]` FP32) with exact SHA-256 identity (`max_abs_diff = 0.00e+00`) across all three independent EMR nodes.
 
-![GLM-5.3-Flash CPU end-to-end throughput — baseline vs. optimized (EMR)](plots/glm5/e2e_speedups_v3.png)
+![GLM-5.3-Flash CPU end-to-end throughput — baseline vs. optimized (EMR)](https://bharat-kaul.github.io/sglang-cpu-opt/images/017efe01b0321da6678f87d7cb46043b5f3620c1ada6d88e8eb536f49af79f6f/docs/plots/glm5/e2e_speedups_v3.png)
 
 *Image-independent inline view (renders directly on `github.com` even when `raw.githubusercontent.com` is blocked):*
 
@@ -60,7 +60,7 @@ Each confirmation cell is the median of three independent exclusive EMR DDR5-560
 
 ## 2. Why the Earlier 7-Switch Integration Was Flat on Decode (Incremental B1 Ladder)
 
-![Decode (B1 GSM8K Q256) wall-time progression on EMR](plots/glm5/e2e_progression_v3.png)
+![Decode (B1 GSM8K Q256) wall-time progression on EMR](https://bharat-kaul.github.io/sglang-cpu-opt/images/546d2242697ac4763928ed2144fff4e91cbee6498333317c98e8073eb00a87c0/docs/plots/glm5/e2e_progression_v3.png)
 
 ```text
 B1 GSM8K Q256 Decode Progression (tok/s, higher is better)  |  16-core read-only weight scan = 2.07 tok/s
@@ -92,7 +92,7 @@ The initial 7-switch integration (`integration-ladder-411899`) improved `fresh8`
 
 ## 3. Exclusive Time Attribution & Thread/Socket Scaling
 
-![GLM-5.3-Flash decode time attribution and global thread scaling on EMR](plots/glm5/e2e_attribution_v3.png)
+![GLM-5.3-Flash decode time attribution and global thread scaling on EMR](https://bharat-kaul.github.io/sglang-cpu-opt/images/0cc05c24c9fdf8b87305f31d825c3324e0a624fd72443c8b23686b48dc83ba2f/docs/plots/glm5/e2e_attribution_v3.png)
 
 ```text
 B1 Decode Exclusive Attribution (ms/token)          Global Thread Scaling on Arm 2 + 45L mHC (B1 ms/token)

@@ -2,7 +2,7 @@
 
 ## Kernel performance at a glance
 
-![Starting baseline, optimized latency and modeled roofline for all 17 GLM kernel panels at M=32](plots/glm5/journeys_m32_v4.png)
+![Starting baseline, optimized latency and modeled roofline for all 17 GLM kernel panels at M=32](https://bharat-kaul.github.io/sglang-cpu-opt/images/0d6970c11b0e884507e14fade27de091f8618f252e2417ebaa01b0cd18ff633e/docs/plots/glm5/journeys_m32_v4.png)
 
 The overview above shows the original optimization wave. For the **subsequent
 implementation decisions**, see [the seven opt-in caller gains and ten retained
@@ -21,7 +21,7 @@ The [original eleven models](#roofline-comparison) retain their published byte a
 
 </details>
 
-![Starting baseline, optimized latency and modeled roofline at each measured batch size](plots/glm5/journeys_msweep_v4.png)
+![Starting baseline, optimized latency and modeled roofline at each measured batch size](https://bharat-kaul.github.io/sglang-cpu-opt/images/b0db44285a36cc828f02bd4de85b93b6bd5c3badabd726e866106d055ecfc31c/docs/plots/glm5/journeys_msweep_v4.png)
 
 **Across batches:** the horizontal axis is batch size, the vertical axis is latency in milliseconds. Lines connect measured or modeled coordinates; they do not establish intermediate results. [M=32 figure](plots/glm5/journeys_m32_v4.png) · [Batch sweep](plots/glm5/journeys_msweep_v4.png) · [Offline plots](plots/glm5/journeys.html?raw=true) · [Model formulas and renderer](../plugin/validate/plot_glm5_panels.py).
 
@@ -29,7 +29,7 @@ The [original eleven models](#roofline-comparison) retain their published byte a
 
 #### Implemented caller gains
 
-![Seven bounded opt-in implementation gains, with three-process ranges for the full caller](plots/glm5/implementation_callers_v1.png)
+![Seven bounded opt-in implementation gains, with three-process ranges for the full caller](https://bharat-kaul.github.io/sglang-cpu-opt/images/b69c239446140fad6a7d893745486c4d0d6a0509550696e369c4a16ae783fac0/docs/plots/glm5/implementation_callers_v1.png)
 
 [Measured latencies, process ranges and jobs](plots/glm5/implementation_callers.csv)
 · [Chart generator](../plugin/validate/plot_glm5_implementation.py).
@@ -113,7 +113,7 @@ follows from this wave.
 
 <!-- glm5-inline -->
 
-![All 17 EMR kernel families: baseline and optimized caller latencies, available subgraph roofline models, and follow-up measurements including four KDA state configurations](plots/glm5/kernel_overview_v5.png)
+![All 17 EMR kernel families: baseline and optimized caller latencies, available subgraph roofline models, and follow-up measurements including four KDA state configurations](https://bharat-kaul.github.io/sglang-cpu-opt/images/bc43d72d8a09fed502f6038759b494d4f43f34957abdf0fdf5d8081531cd8ce3/docs/plots/glm5/kernel_overview_v5.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -167,7 +167,7 @@ Jobs **406471 → 406472 → 406473**: fuse clamp, SiLU, multiply, BF16 rounding
 
 <!-- glm5-inline -->
 
-![Activation fusion speedups by width, variant and batch, cache-flushed](plots/glm5/activation_cold_v1.png)
+![Activation fusion speedups by width, variant and batch, cache-flushed](https://bharat-kaul.github.io/sglang-cpu-opt/images/7cc2197566d34fea2f43ce757a0db26793e28820d140d3fd5d80f7592feade23/docs/plots/glm5/activation_cold_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -197,7 +197,7 @@ Jobs **406471 → 406472 → 406473**: fuse clamp, SiLU, multiply, BF16 rounding
 
 <!-- glm5-inline -->
 
-![Activation fusion, warm](plots/glm5/activation_warm_v1.png)
+![Activation fusion, warm](https://bharat-kaul.github.io/sglang-cpu-opt/images/46fd895a7e2d18ce941afb3250da0df21974a715adb3959545ecbf4f108f2106/docs/plots/glm5/activation_warm_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -231,7 +231,7 @@ Jobs **406480 → 406483**: keep checkpoint weights packed, compare native check
 
 <!-- glm5-inline -->
 
-![FP8 linear candidate speedups on four measured MLP shapes, cache-flushed](plots/glm5/linear_cold_v1.png)
+![FP8 linear candidate speedups on four measured MLP shapes, cache-flushed](https://bharat-kaul.github.io/sglang-cpu-opt/images/9971b5b8ea405f9211ecf1220a3bc90ae6c10ee42d28db7da11f65e91443fbe9/docs/plots/glm5/linear_cold_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -271,7 +271,7 @@ Jobs **406480 → 406483**: keep checkpoint weights packed, compare native check
 
 <!-- glm5-inline -->
 
-![FP8 linear, warm](plots/glm5/linear_warm_v1.png)
+![FP8 linear, warm](https://bharat-kaul.github.io/sglang-cpu-opt/images/7b71af3ac92aac5e01d65f766e68e6b146e92e0633494218a27d2aafe1cd4345/docs/plots/glm5/linear_warm_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -316,7 +316,7 @@ Jobs **406480 → 406483**: keep checkpoint weights packed, compare native check
 
 <!-- glm5-inline -->
 
-![Decode and gated RMSNorm journeys with state layout and commit variants, cache-flushed](plots/glm5/decode_norm_cold_v1.png)
+![Decode and gated RMSNorm journeys with state layout and commit variants, cache-flushed](https://bharat-kaul.github.io/sglang-cpu-opt/images/99b113e3eb6b54df06ef27da4c92a4b807b5466a6e1727bf0155f8f2157dd596/docs/plots/glm5/decode_norm_cold_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -351,7 +351,7 @@ Jobs **406480 → 406483**: keep checkpoint weights packed, compare native check
 
 <!-- glm5-inline -->
 
-![Decode and gated RMSNorm, warm](plots/glm5/decode_norm_warm_v1.png)
+![Decode and gated RMSNorm, warm](https://bharat-kaul.github.io/sglang-cpu-opt/images/349f51c2e3f36593213db8661460aa1237cfe2b0e01d4df37394a689c1f73de8/docs/plots/glm5/decode_norm_warm_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -390,7 +390,7 @@ Jobs **406480 → 406483**: keep checkpoint weights packed, compare native check
 
 <!-- glm5-inline -->
 
-![Serial and parallel prefill speedups at isolated and complete KDA boundaries, cache-flushed](plots/glm5/prefill_cold_v1.png)
+![Serial and parallel prefill speedups at isolated and complete KDA boundaries, cache-flushed](https://bharat-kaul.github.io/sglang-cpu-opt/images/ebe4a7ef2efc5de060845338f1d5a583dc2167d42b09cef197f8476da9c58e3b/docs/plots/glm5/prefill_cold_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -416,7 +416,7 @@ Jobs **406480 → 406483**: keep checkpoint weights packed, compare native check
 
 <!-- glm5-inline -->
 
-![Prefill isolated and complete boundaries, warm](plots/glm5/prefill_warm_v1.png)
+![Prefill isolated and complete boundaries, warm](https://bharat-kaul.github.io/sglang-cpu-opt/images/035b8ec2c7815ce8af351ddd07ccd4e66432cb632eafa774f9d0b5382a357099/docs/plots/glm5/prefill_warm_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -444,7 +444,7 @@ Jobs **406480 → 406483**: keep checkpoint weights packed, compare native check
 
 <!-- glm5-inline -->
 
-![Held-out whole-prefill dispatch, cache-flushed](plots/glm5/holdout_cold_v1.png)
+![Held-out whole-prefill dispatch, cache-flushed](https://bharat-kaul.github.io/sglang-cpu-opt/images/b4e71fbea63e386a6b0fbc88a75974e79ad72d0d680361fc94c35011f788ef25/docs/plots/glm5/holdout_cold_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -463,7 +463,7 @@ Jobs **406480 → 406483**: keep checkpoint weights packed, compare native check
 
 <!-- glm5-inline -->
 
-![Held-out whole-prefill dispatch, warm](plots/glm5/holdout_warm_v1.png)
+![Held-out whole-prefill dispatch, warm](https://bharat-kaul.github.io/sglang-cpu-opt/images/8ebc4013e53aa3a2c63c738b77f5154f74c05b660f6380213747916a70e7ba80/docs/plots/glm5/holdout_warm_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -500,7 +500,7 @@ Build **407572**, EMR array **407573**. Each candidate matched the tested valid 
 
 <!-- glm5-inline -->
 
-![All eleven native candidate subgraphs versus their CPU references, cache-flushed](plots/glm5/family_candidates_cold_v1.png)
+![All eleven native candidate subgraphs versus their CPU references, cache-flushed](https://bharat-kaul.github.io/sglang-cpu-opt/images/11bca3404b892caeb5a8eab33d25463ced9c8f90d68d9239070d295cb2890406/docs/plots/glm5/family_candidates_cold_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -527,7 +527,7 @@ Build **407572**, EMR array **407573**. Each candidate matched the tested valid 
 
 <!-- glm5-inline -->
 
-![Eleven native candidate subgraphs, warm](plots/glm5/family_candidates_warm_v1.png)
+![Eleven native candidate subgraphs, warm](https://bharat-kaul.github.io/sglang-cpu-opt/images/9c4ce9903c83f2a1bc831749f34f6831d00b420918dc0a701233ef7a91dfa6ce/docs/plots/glm5/family_candidates_warm_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -567,7 +567,7 @@ Build **407601**, EMR array **407602**. Each caller was checked against its CPU 
 
 <!-- glm5-inline -->
 
-![Caller-level speedups including cache state and validation, cache-flushed](plots/glm5/caller_comparisons_cold_v1.png)
+![Caller-level speedups including cache state and validation, cache-flushed](https://bharat-kaul.github.io/sglang-cpu-opt/images/d0762eccac080a32f0f00ae1bf3e630d7ed08b787bd5769485898e1d0698691d/docs/plots/glm5/caller_comparisons_cold_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -589,7 +589,7 @@ Build **407601**, EMR array **407602**. Each caller was checked against its CPU 
 
 <!-- glm5-inline -->
 
-![Caller-level speedups, warm](plots/glm5/caller_comparisons_warm_v1.png)
+![Caller-level speedups, warm](https://bharat-kaul.github.io/sglang-cpu-opt/images/9419415f43a175aca3be86720009217e57999033223eb1a47f089c2e520e1338/docs/plots/glm5/caller_comparisons_warm_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -615,7 +615,7 @@ Build **407601**, EMR array **407602**. Each caller was checked against its CPU 
 
 <!-- glm5-inline -->
 
-![Reference and native cold latency in microseconds against a provisional compute/byte model for eleven EMR subgraphs](plots/glm5/family_roofline_cold_v1.png)
+![Reference and native cold latency in microseconds against a provisional compute/byte model for eleven EMR subgraphs](https://bharat-kaul.github.io/sglang-cpu-opt/images/77d113a4abcbe6c8e288cfb4774cfd1f8a461f7029e0d7479a6d93f2afbfd88f/docs/plots/glm5/family_roofline_cold_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -675,7 +675,7 @@ EMR array **407619** completed all eleven isolated C++ candidates at **every int
 
 <!-- glm5-inline -->
 
-![Eleven subgraphs measured at every integer batch size](plots/glm5/dense_sweep_cold_v1.png)
+![Eleven subgraphs measured at every integer batch size](https://bharat-kaul.github.io/sglang-cpu-opt/images/4b432873d9e7259135208b9e82a3c840436385422d01e855085c9b04e58e24a4/docs/plots/glm5/dense_sweep_cold_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -711,7 +711,7 @@ EMR jobs **407638–407641** split the 64 nonempty batch sizes across four nodes
 
 <!-- glm5-inline -->
 
-![Full-width MoE and mHC callers at all batch sizes](plots/glm5/full_width_callers_cold_v1.png)
+![Full-width MoE and mHC callers at all batch sizes](https://bharat-kaul.github.io/sglang-cpu-opt/images/b23fea60631d9d1b4dd3ce10ee6200048d02a552fcc5724161a5da83407f8840/docs/plots/glm5/full_width_callers_cold_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -760,7 +760,7 @@ Job **407924** retained the strided BF16 batched GEMM and changed the validation
 
 <!-- glm5-inline -->
 
-![MLA projection speedups across all batch sizes](plots/glm5/mla_checks_cold_v1.png)
+![MLA projection speedups across all batch sizes](https://bharat-kaul.github.io/sglang-cpu-opt/images/d29f34d960e2af1e74dd5882ee53bb6177dd7b6d706adffb74186f56fbe87818/docs/plots/glm5/mla_checks_cold_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -783,7 +783,7 @@ EMR job **407926** compared the existing optimized kernel (406483) to the frozen
 
 <!-- glm5-inline -->
 
-![Cold speedup for packed FP8 projection shapes](plots/glm5/fp8_shapes_cold_v1.png)
+![Cold speedup for packed FP8 projection shapes](https://bharat-kaul.github.io/sglang-cpu-opt/images/901fc5235d1bb3f2124bd04c4c18de5ecbf25a35d6c60c413a83d4874ec6c628/docs/plots/glm5/fp8_shapes_cold_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -820,7 +820,7 @@ The comparison below is against the **previous selective implementation** (40754
 
 <!-- glm5-inline -->
 
-![Fresh KDA prefill with native state updates versus the previous selective caller](plots/glm5/kda_extend_native_cold_v1.png)
+![Fresh KDA prefill with native state updates versus the previous selective caller](https://bharat-kaul.github.io/sglang-cpu-opt/images/2c28cb3c7d99b3582dc3b76d8f54e89e958cb87dd1bfc195413e09d263ff3589/docs/plots/glm5/kda_extend_native_cold_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -842,7 +842,7 @@ Jobs **407929–407931** tested every M=1–64 at context lengths **2047, 2048 a
 
 <!-- glm5-inline -->
 
-![Cached attention speedups over both earlier callers around the selection cutoff](plots/glm5/cached_latent_cold_v1.png)
+![Cached attention speedups over both earlier callers around the selection cutoff](https://bharat-kaul.github.io/sglang-cpu-opt/images/b642633d8a46cdadb09ddeb8415749a33f4ea38b487b5fa6811a7bec0bfc4d04/docs/plots/glm5/cached_latent_cold_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -871,7 +871,7 @@ In **407934**, cold mixed-mask writes were **3.17–9.37× faster than the CPU r
 
 <!-- glm5-inline -->
 
-![Mixed-mask pooled writes at both scale settings](plots/glm5/pooled_commit_cold_v1.png)
+![Mixed-mask pooled writes at both scale settings](https://bharat-kaul.github.io/sglang-cpu-opt/images/612b6dcf0d98018a81453db56dd53d062126fb282ceaa39b6e1b14bdaca50d6e/docs/plots/glm5/pooled_commit_cold_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -902,7 +902,7 @@ EMR jobs **407941–407943** compared two executable schedules on the same node 
 
 <!-- glm5-inline -->
 
-![Alternative schedules versus current native schedules, cold](plots/glm5/schedule_trials_cold_v1.png)
+![Alternative schedules versus current native schedules, cold](https://bharat-kaul.github.io/sglang-cpu-opt/images/7ab119040c5f89741381b73d2c1554c08066d90283d62db9ed52be3d78fcca8b/docs/plots/glm5/schedule_trials_cold_v1.png)
 
 <details><summary>Show numeric data</summary>
 
@@ -946,7 +946,7 @@ Invalid selections were rejected before cache writes; score overflow preserved t
 
 <!-- glm5-inline -->
 
-![Fresh BF16 attention at each M with cache save enabled and disabled](plots/glm5/fresh_attention_cold_v1.png)
+![Fresh BF16 attention at each M with cache save enabled and disabled](https://bharat-kaul.github.io/sglang-cpu-opt/images/9bb01289dd8526be2b2ff83f51543f82dc1c8f60225bec4e84b8208565bfe55f/docs/plots/glm5/fresh_attention_cold_v1.png)
 
 <details><summary>Show numeric data</summary>
 
