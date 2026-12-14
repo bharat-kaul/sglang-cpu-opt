@@ -131,9 +131,11 @@
       "page": "docs/methodology-playbook.md"
     },
     "origin/main:README.md": {
-      "commit": "9660f5eaf90b3e45e0542662e19f41d5b0d6a86e",
+      "commit": "d17bfac02ddc6107644befb5ad9a0c67e80f8b6a",
       "images": [
+        "images/017efe01b0321da6678f87d7cb46043b5f3620c1ada6d88e8eb536f49af79f6f/docs/plots/glm5/e2e_speedups_v3.png",
         "images/0b37c4fb1b5527a406318280dfd8a9ab8ba41c348f19c11cd492ee66f556dea6/docs/plots/dsv4_accuracy_full_20261109.png",
+        "images/0d6970c11b0e884507e14fade27de091f8618f252e2417ebaa01b0cd18ff633e/docs/plots/glm5/journeys_m32_v4.png",
         "images/320e572c8cfd78be781770b5f6770aea6f40581ea225fe878f38724d8e2a225d/docs/plots/operating_point_v6.png",
         "images/49d6a36061ab34f1bc6865f0c0f40b8d47b8f330061b982454c77e52300328ff/docs/agentic-workflow-slide.png",
         "images/b1455b5bbd99c4b9e4c3cf507cf942f392205c9db13d310477b7dd72313bd95a/plugin/validate/results/olmo2_7b_donor_roofline.png",
@@ -143,14 +145,14 @@
       "page": "README.md"
     },
     "origin/main:docs/dev/DSv4-accuracy-closure.md": {
-      "commit": "9660f5eaf90b3e45e0542662e19f41d5b0d6a86e",
+      "commit": "d17bfac02ddc6107644befb5ad9a0c67e80f8b6a",
       "images": [
         "images/0b37c4fb1b5527a406318280dfd8a9ab8ba41c348f19c11cd492ee66f556dea6/docs/plots/dsv4_accuracy_full_20261109.png"
       ],
       "page": "docs/dev/DSv4-accuracy-closure.md"
     },
     "origin/main:docs/e2e-wall-time.md": {
-      "commit": "9660f5eaf90b3e45e0542662e19f41d5b0d6a86e",
+      "commit": "d17bfac02ddc6107644befb5ad9a0c67e80f8b6a",
       "images": [
         "images/20cd6a97765e77ee2003716c702ed22b1ba60804d39821ac830a74bd059c743a/docs/plots/e2e_decode_progression_v7.png",
         "images/47313d452ade1a85d9cf7e03aa17ce7476ec60529c92b88aa4bec5547c712b93/docs/plots/e2e_walltime_v3.png",
@@ -161,7 +163,7 @@
       "page": "docs/e2e-wall-time.md"
     },
     "origin/main:docs/kernel-pilot-performance.md": {
-      "commit": "9660f5eaf90b3e45e0542662e19f41d5b0d6a86e",
+      "commit": "d17bfac02ddc6107644befb5ad9a0c67e80f8b6a",
       "images": [
         "images/0ecdfcbeaefd1c41f729f7fffbaca150a6590b86fa66e4f41eab788c517b93e0/docs/plots/kernel_journeys_msweep_v2.png",
         "images/24972d2708bb526d70c24def18df0381f356315fa640e8b22a46c67e1d0cc117/docs/plots/roofline_msweep_v6.png",
@@ -171,7 +173,7 @@
       "page": "docs/kernel-pilot-performance.md"
     },
     "origin/main:docs/methodology-playbook.md": {
-      "commit": "9660f5eaf90b3e45e0542662e19f41d5b0d6a86e",
+      "commit": "d17bfac02ddc6107644befb5ad9a0c67e80f8b6a",
       "images": [
         "images/c6175672e5611ca4aede7d69ac1cb9c8e20d281444e1c734b68339cc68e3b483/docs/spine-leaf-slide_v2.png"
       ],
@@ -181,6 +183,6 @@
   "sources": {
     "origin/docs/glm5-kernel-performance-journey": "64ea45d0308f97dd31fedd9a1787fbb5764b7672",
     "origin/dsv4-tree-pilot": "99c84ebc6b780542ad6214f70be71ac35f506dcd",
-    "origin/main": "9660f5eaf90b3e45e0542662e19f41d5b0d6a86e"
+    "origin/main": "d17bfac02ddc6107644befb5ad9a0c67e80f8b6a"
   }
 }
