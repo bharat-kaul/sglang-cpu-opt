@@ -13,6 +13,7 @@ on:
       - "plugin/validate/check_doc_images.py"
       - "plugin/validate/bump_chart.py"
       - "plugin/validate/test_doc_images.py"
+      - "plugin/validate/publish_doc_images.py"
       - ".github/workflows/doc-images.yml"
   pull_request:
     paths:
@@ -21,6 +22,7 @@ on:
       - "plugin/validate/check_doc_images.py"
       - "plugin/validate/bump_chart.py"
       - "plugin/validate/test_doc_images.py"
+      - "plugin/validate/publish_doc_images.py"
       - ".github/workflows/doc-images.yml"
 
 jobs:
@@ -35,3 +37,7 @@ jobs:
         run: python plugin/validate/check_doc_images.py
       - name: Test chart synchronization and publication failures
         run: python -m unittest discover -s plugin/validate -p test_doc_images.py
+      - name: Validate Pages export from the evaluated commit
+        run: |
+          mkdir -p "$RUNNER_TEMP/chart-site"
+          python plugin/validate/publish_doc_images.py build --output "$RUNNER_TEMP/chart-site" --refs HEAD

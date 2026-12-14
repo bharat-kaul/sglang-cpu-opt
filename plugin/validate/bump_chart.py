@@ -18,7 +18,7 @@ import re
 import subprocess
 import sys
 
-from check_doc_images import _iter_md_files
+from check_doc_images import _iter_md_files, _local_image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -42,8 +42,10 @@ def _referenced_images() -> set[str]:
             text = f.read()
         for m in pat.finditer(text):
             ref = m.group(1) or m.group(2)
-            if ref and not ref.startswith(("http://", "https://", "data:", "//")):
-                out.add(os.path.normpath(os.path.join(os.path.dirname(md), ref.split("#")[0].split("?")[0])))
+            if ref:
+                local = _local_image(md, ref)
+                if local is not None:
+                    out.add(local)
     return {p for p in out if p.lower().endswith(".png")}
 
 
@@ -89,6 +91,9 @@ def main() -> int:
     results = [_bump_one(p) for p in targets]
     if not all(results):
         return 1
+    from publish_doc_images import rewrite
+    # Only refresh already-hosted embeds; keep local-only documents local.
+    rewrite(hosted_only=True)
     return subprocess.run(
         [sys.executable, os.path.join(HERE, "check_doc_images.py"), "--update"],
         check=False,
