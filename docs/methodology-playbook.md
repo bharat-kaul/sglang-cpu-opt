@@ -801,6 +801,17 @@ or adding `?raw=true` did not repair that network route. Pages-hosted images loa
 both directly and through GitHub's image proxy. Do not diagnose every blank chart
 as a stale cache; reproduce the failed request in the same browser first.
 
+**Pages availability does not guarantee GitHub embedding.** GitHub rewrites even
+Pages-hosted embeds to `camo.githubusercontent.com`. If the gallery images load
+but README images fail, inspect the actual Camo request in the affected browser.
+A browser-side proxy 504 can coexist with HTTP 200 from cluster-side curl.
+GitHub documents a [Camo cache purge](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/about-anonymized-urls#removing-an-image-from-camos-cache);
+test one affected image before considering a broader purge. If it still fails,
+do not rename/rehost unchanged PNGs or claim the issue fixed: report the failing
+host to the user's network administrator (or GitHub Support, depending on the
+error source). Keep a direct gallery link as a fallback, not as the README's
+opening message. Do not change proxy/security settings to make the check pass.
+
 Publication sequence (no model runs or new measurements):
 
 1. Generate changed charts, then run `bump_chart.py` as above. It refreshes existing

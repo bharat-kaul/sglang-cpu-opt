@@ -1,8 +1,5 @@
 # sglang-cpu-opt — Automated CPU Model Enablement for SGLang
 
-[Chart gallery (DSv4 and GLM5, all published reports)](https://bharat-kaul.github.io/sglang-cpu-opt/).
-Documentation PNGs are served from this site; the original rasters remain versioned in Git.
-
 **North Star:** Deliver an AI Systems Performance Engineering Agentic Workflow along with skill files to automate day-0 support for new AI inference models with accuracy and performance.
 
 **How:** An **agentic workflow** (parameterized skill files + agents) that takes a newly
@@ -370,6 +367,8 @@ end-to-end wall-time roofline-vs-measured chart** (the full enablement, not just
   --in <profile.json> --out-prefix plugin/validate/results/<name>`.
 
 ## Repository map
+- [Chart gallery](https://bharat-kaul.github.io/sglang-cpu-opt/) — direct access to
+  DSv4 and GLM5 charts if GitHub's image proxy fails to load the embedded figures.
 - [`docs/`](docs) — the deep-dive pages linked from Thesis 2 above:
   [methodology](docs/methodology-playbook.md) + [kernel-optimization](docs/standalone-kernel-optimization-playbook.md)
   playbooks, [kernel-journey](docs/kernel-pilot-performance.md) + [end-to-end wall-time](docs/e2e-wall-time.md)
