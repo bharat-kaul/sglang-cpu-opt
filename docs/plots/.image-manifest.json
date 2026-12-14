@@ -6,6 +6,8 @@
  "docs/plots/dsv4_socket_walltime_402060_402075.png": "fd6db7a74f41583540f571753e487748c3f5da02e69bb063fc3e18aebe3dae75",
  "docs/plots/e2e_decode_progression_v7.png": "20cd6a97765e77ee2003716c702ed22b1ba60804d39821ac830a74bd059c743a",
  "docs/plots/e2e_walltime_v3.png": "47313d452ade1a85d9cf7e03aa17ce7476ec60529c92b88aa4bec5547c712b93",
+ "docs/plots/glm5/e2e_speedups_v3.png": "017efe01b0321da6678f87d7cb46043b5f3620c1ada6d88e8eb536f49af79f6f",
+ "docs/plots/glm5/journeys_m32_v4.png": "0d6970c11b0e884507e14fade27de091f8618f252e2417ebaa01b0cd18ff633e",
  "docs/plots/kernel_journeys_msweep_v2.png": "0ecdfcbeaefd1c41f729f7fffbaca150a6590b86fa66e4f41eab788c517b93e0",
  "docs/plots/kernel_journeys_v3.png": "54839a28c2403ddb4c0cbf944d8fd202c086ca9397fb8b1b51cdec90e7989e13",
  "docs/plots/operating_point_v6.png": "320e572c8cfd78be781770b5f6770aea6f40581ea225fe878f38724d8e2a225d",

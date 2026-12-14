@@ -363,6 +363,41 @@ end-to-end wall-time roofline-vs-measured chart** (the full enablement, not just
   remain synchronized. Numeric tables are maintained on the detailed page,
   not duplicated here. Historical proxy/idealized-roofline charts remain there;
   no shared roofline is claimed for this cross-experiment comparison.
+- **GLM-5.3-Flash — native/fused kernels and full-model integration (EMR).**
+
+  **(a) Per-kernel: starting baseline versus optimized versus modeled roofline.**
+  The original optimization wave covers 17 panels at M=32. For example, packed
+  FP8 linear improves **4.84 → 1.55 ms (3.13×)** versus a **0.277 ms modeled
+  floor**. The resulting **5.58× model gap is not a promised speedup**: these
+  provisional models omit conversion, nonlinear arithmetic, intermediate traffic
+  and dispatch; **no whole-family achievable ceiling is certified**.
+
+  ![GLM-5.3-Flash: baseline, optimized latency and provisional modeled roofline across 17 kernel panels at M=32](docs/plots/glm5/journeys_m32_v4.png)
+
+  **[Kernel performance journey, model assumptions and subsequent caller gains](https://github.com/bharat-kaul/sglang-cpu-opt/blob/docs/glm5-kernel-performance-journey/docs/glm5-kernel-performance-journey.md).**
+  The chart is the original wave, not a replacement for the later implementation
+  decisions recorded in that report.
+
+  **(b) End-to-end: baseline versus wired native stack.**
+  Real 45-layer checkpoint, TP1, 16 workers, memory interleaved across two EMR
+  sockets; **three-node replicated results**. Prefill improves **2.07–2.86×**
+  and decode **2.41–2.71×** across the five tested workloads. B8 decode reaches
+  **1.63 aggregate tok/s**.
+
+  ![GLM-5.3-Flash full-model prefill and decode throughput: baseline versus optimized on EMR](docs/plots/glm5/e2e_speedups_v3.png)
+
+  The baseline is all-off except GSM8K Q256 decode, which uses the earlier
+  seven-switch integration. These are short full-model forward workloads,
+  **not HTTP serving throughput or long-context benchmarks**.
+  **[Canonical timings, baseline definitions, spread, accuracy and reproduction](https://github.com/bharat-kaul/sglang-cpu-opt/blob/docs/glm5-kernel-performance-journey/docs/glm5-end-to-end-performance.md).**
+
+  **Whole-model achievable roofline: TARGET PENDING for both prefill and decode.**
+  A workload-matched analytical model for this thread/socket configuration,
+  including native FP8 conversion, KDA recurrence and memory locality, is still
+  needed. The isolated subgraph floors above are not an end-to-end ceiling;
+  **no percentage attained is claimed**. Remaining opportunities include
+  parallel-across-expert MoE/socket-local TP2 and MLA absorption/decode.
+  Both PNGs are unchanged copies of the detailed reports' versioned charts.
 - Regenerate from a `model-profile-hotspots` run: `python plugin/validate/roofline_vs_measured.py
   --in <profile.json> --out-prefix plugin/validate/results/<name>`.
 
