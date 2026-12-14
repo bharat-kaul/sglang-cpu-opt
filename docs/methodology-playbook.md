@@ -788,7 +788,9 @@ never hand-edited pixels. No separate prompt is required to publish.
 
 The PNGs used by README and active documentation are mirrored, byte-for-byte, on
 [the repository's GitHub Pages chart site](https://bharat-kaul.github.io/sglang-cpu-opt/).
-Embeds use `https://bharat-kaul.github.io/sglang-cpu-opt/images/<sha256>/<repo-path>`.
+Pages embeds use `https://bharat-kaul.github.io/sglang-cpu-opt/images/<sha256>/<repo-path>`;
+repository-relative embeds remain supported. Select the route by testing the
+affected browser, not by assuming the last working host is permanently reliable.
 Keep the original versioned rasters in Git. The content hash makes the hosted URL
 immutable; `check_doc_images.py` resolves these URLs back to local files and checks
 their hashes, raster format and shared-chart identity rather than skipping them as
@@ -801,21 +803,32 @@ or adding `?raw=true` did not repair that network route. Pages-hosted images loa
 both directly and through GitHub's image proxy. Do not diagnose every blank chart
 as a stale cache; reproduce the failed request in the same browser first.
 
-**Pages availability does not guarantee GitHub embedding.** GitHub rewrites even
-Pages-hosted embeds to `camo.githubusercontent.com`. If the gallery images load
-but README images fail, inspect the actual Camo request in the affected browser.
-A browser-side proxy 504 can coexist with HTTP 200 from cluster-side curl.
+**Pages availability does not guarantee GitHub embedding.** GitHub rewrites
+Pages-hosted embeds to `camo.githubusercontent.com`. A browser-side proxy 504 can
+coexist with HTTP 200 from cluster-side curl. Test the same unchanged PNG through
+**all three delivery paths** before choosing a repair:
+
+| Browser result | Repository-side action |
+|---|---|
+| Repository raw fails; Pages and its Camo embed load | Use the hash-bound Pages publication procedure below. |
+| Pages loads directly; Camo fails; repository raw loads | Restore repository-relative embeds on the affected page; retain Pages as the direct fallback. |
+| Both embedding routes fail | Keep the working direct gallery available and report the remaining limitation; do not claim inline rendering is fixed. |
+
+The second case occurred on the main README after the first Pages repair:
+all six unchanged PNGs loaded through repository raw while Camo timed out.
+A cache purge and fresh URL did not help. **Do not assume yesterday's raw-host
+failure still applies, or jump from one failed route to network-admin escalation.**
 GitHub documents a [Camo cache purge](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/about-anonymized-urls#removing-an-image-from-camos-cache);
-test one affected image before considering a broader purge. If it still fails,
-do not rename/rehost unchanged PNGs or claim the issue fixed: report the failing
-host to the user's network administrator (or GitHub Support, depending on the
-error source). Keep a direct gallery link as a fallback, not as the README's
-opening message. Do not change proxy/security settings to make the check pass.
+test one image before considering a broader purge. No filename bump or chart
+regeneration is needed for a transport-only change. The shared-image gate binds
+local raster identity even when README and a detailed report use different routes.
+Keep the gallery link in the repository map, not the README's opening message.
+Do not change proxy/security settings to make a check pass.
 
 Publication sequence (no model runs or new measurements):
 
 1. Generate changed charts, then run `bump_chart.py` as above. It refreshes existing
-   Pages embeds too. For newly added local embeds, run
+   Pages embeds too. When selecting Pages delivery for local embeds, run
    `python plugin/validate/publish_doc_images.py rewrite`.
 2. Run `check_doc_images.py` and `test_doc_images.py`; commit the source-document
    changes so the site builder reads the intended immutable Git snapshot.

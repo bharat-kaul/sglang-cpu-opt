@@ -238,6 +238,11 @@ For documentation/chart delivery, apply the
 Validate local rasters and published Pages assets separately, then check nonzero image
 dimensions in the user's browser on every affected report. HTTP200 from a cluster
 host or a filename bump alone does not prove browser rendering.
+If an embed fails, probe the same PNG via repository raw, direct Pages and
+Pages-through-Camo before choosing a repair. Host reachability can change:
+restore repository-relative embeds when raw works but Camo fails, and use Pages
+when the reverse holds. Verify the actual published page after changing routes;
+a successful standalone image probe is not closure.
 
 Framework- and HW-agnostic; the method is the skill. Applies to both legs and to
 every reviewed deliverable — correctness/acceptance gates (`accuracy-oracle`,
