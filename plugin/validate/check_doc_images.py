@@ -28,6 +28,7 @@ import json
 import os
 import re
 import sys
+from urllib.parse import urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -37,6 +38,31 @@ MANIFEST = os.path.join(DOCS, "plots", ".image-manifest.json")
 # markdown ![alt](path)  and  <img src="path">
 _MD_IMG = re.compile(r"!\[[^\]]*\]\(\s*<?([^)\s>]+)>?\s*(?:\"[^\"]*\")?\)")
 _HTML_IMG = re.compile(r"<img\b[^>]*\bsrc\s*=\s*[\"']([^\"']+)[\"']", re.IGNORECASE)
+PAGES_ROOT = "https://bharat-kaul.github.io/sglang-cpu-opt/"
+
+
+def _local_image(md_path: str, ref: str) -> str | None:
+    """Resolve our hosted images too, so moving hosts cannot bypass the image gate."""
+    if ref.startswith(PAGES_ROOT):
+        parsed = urlsplit(ref)
+        suffix = ref[len(PAGES_ROOT):]
+        match = re.fullmatch(r"images/([0-9a-f]{64})/([^?#]+)", suffix)
+        if not match or parsed.query or parsed.fragment:
+            raise ValueError("invalid content-addressed Pages image URL")
+        digest, relative = match.groups()
+        if (relative.startswith("/") or "\\" in relative or "%" in relative
+                or any(p in ("", ".", "..") for p in relative.split("/"))):
+            raise ValueError("invalid Pages image path")
+        path = os.path.join(REPO, relative)
+        if not os.path.isfile(path):
+            raise ValueError("Pages image has no local source")
+        if _sha(path) != digest:
+            raise ValueError("Pages image hash differs from local source; rerun publish_doc_images.py rewrite")
+        return path
+    if _is_external(ref):
+        return None
+    clean = ref.split("#", 1)[0].split("?", 1)[0]
+    return os.path.normpath(os.path.join(os.path.dirname(md_path), clean))
 
 _RASTER_MAGIC = {
     b"\x89PNG\r\n\x1a\n": "png",
@@ -113,11 +139,17 @@ def _comparison_sync_errors() -> list[str]:
         refs = [m.group(1) for m in _MD_IMG.finditer(block)]
         families = ("dsv4_baseline_emr_gnr_", "dsv4_socket_walltime_")
         if len(refs) != 2 or any(
-            _is_external(ref) or not os.path.basename(ref).startswith(family)
+            not os.path.basename(ref).startswith(family)
             or not ref.endswith(".png") for ref, family in zip(refs, families)
         ):
-            return [f"  {relative}: expected both shared local comparison PNGs"]
-        images.append([os.path.normpath(os.path.join(os.path.dirname(path), ref)) for ref in refs])
+            return [f"  {relative}: expected both shared comparison PNGs"]
+        try:
+            resolved = [_local_image(path, ref) for ref in refs]
+        except ValueError as exc:
+            return [f"  {relative}: {exc}"]
+        if any(p is None for p in resolved):
+            return [f"  {relative}: comparison images must have local sources"]
+        images.append(resolved)
     if images[0] != images[1]:
         return ["  README.md and docs/e2e-wall-time.md reference different comparison charts"]
     return []
@@ -134,10 +166,13 @@ def main() -> int:
 
     for md in _iter_md_files():
         for ref in _refs(md):
-            if _is_external(ref):
+            try:
+                abs_path = _local_image(md, ref)
+            except ValueError as exc:
+                broken.append(f"  {os.path.relpath(md, REPO)} -> {ref}  [{exc}]")
                 continue
-            ref_clean = ref.split("#", 1)[0].split("?", 1)[0]
-            abs_path = os.path.normpath(os.path.join(os.path.dirname(md), ref_clean))
+            if abs_path is None:
+                continue
             rel = os.path.relpath(abs_path, REPO)
             reason = _classify(abs_path)
             if reason:

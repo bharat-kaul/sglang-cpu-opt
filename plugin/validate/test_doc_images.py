@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -17,7 +18,7 @@ class DocImageTests(unittest.TestCase):
         self.tools.mkdir(parents=True)
         self.plots = self.root / "docs/plots"
         self.plots.mkdir(parents=True)
-        for name in ("check_doc_images.py", "bump_chart.py"):
+        for name in ("check_doc_images.py", "bump_chart.py", "publish_doc_images.py"):
             shutil.copyfile(Path(__file__).with_name(name), self.tools / name)
         self.png = base64.b64decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="
@@ -91,6 +92,63 @@ class DocImageTests(unittest.TestCase):
         result = self.run_tool("bump_chart.py", str(self.plots / self.names[1]))
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("missing file", result.stdout)
+
+    def test_pages_urls_keep_local_integrity_checks(self):
+        result = self.run_tool("publish_doc_images.py", "rewrite")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        url = "https://bharat-kaul.github.io/sglang-cpu-opt/images/"
+        digest = hashlib.sha256(self.png).hexdigest()
+        self.assertIn(url + digest + "/docs/plots/", self.readme.read_text())
+        self.assertEqual(self.run_tool("check_doc_images.py", "--update").returncode, 0)
+        before = self.manifest.read_bytes()
+        original = self.page.read_text()
+        for replacement in ("0" * 64, digest + "/.."):
+            self.page.write_text(original.replace(digest, replacement))
+            result = self.run_tool("check_doc_images.py", "--update")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(self.manifest.read_bytes(), before)
+        self.page.write_text(original)
+        (self.plots / self.names[0]).write_bytes(self.png + b"changed")
+        self.assertNotEqual(self.run_tool().returncode, 0)
+        # Refreshing hosted hashes must not bypass the filename-version invariant.
+        self.assertEqual(self.run_tool("publish_doc_images.py", "rewrite").returncode, 0)
+        self.assertIn("STALE-CACHE", self.run_tool().stdout)
+        result = self.run_tool("bump_chart.py", str(self.plots / self.names[0]))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.run_tool().returncode, 0)
+
+    def test_hosted_rewrite_is_idempotent_and_atomic_on_missing_source(self):
+        self.assertEqual(self.run_tool("publish_doc_images.py", "rewrite").returncode, 0)
+        before = self.readme.read_bytes()
+        self.assertEqual(self.run_tool("publish_doc_images.py", "rewrite").returncode, 0)
+        self.assertEqual(before, self.readme.read_bytes())
+        self.page.write_text(self.page.read_text() + "\n![missing](plots/missing.png)\n")
+        self.assertNotEqual(self.run_tool("publish_doc_images.py", "rewrite").returncode, 0)
+        self.assertEqual(before, self.readme.read_bytes())
+
+    def test_build_preserves_png_bytes_and_rejects_missing_before_writing(self):
+        for command in (
+            ["git", "init", "-q"], ["git", "add", "."],
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+             "commit", "-qm", "fixture"],
+        ):
+            subprocess.run(command, cwd=self.root, check=True, capture_output=True)
+        site = self.root / "site"
+        site.mkdir()
+        result = self.run_tool("publish_doc_images.py", "build", "--output", str(site), "--refs", "HEAD")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        digest = hashlib.sha256(self.png).hexdigest()
+        self.assertEqual((site / "images" / digest / "docs/plots" / self.names[0]).read_bytes(), self.png)
+        self.assertTrue((site / ".nojekyll").exists())
+        self.readme.write_text(self.readme.read_text() + "\n![missing](docs/plots/missing.png)\n")
+        subprocess.run(["git", "add", "README.md"], cwd=self.root, check=True)
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                        "commit", "-qm", "broken"], cwd=self.root, check=True)
+        empty = self.root / "rejected"
+        empty.mkdir()
+        result = self.run_tool("publish_doc_images.py", "build", "--output", str(empty), "--refs", "HEAD")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(list(empty.iterdir()), [])
 
 
 if __name__ == "__main__":
