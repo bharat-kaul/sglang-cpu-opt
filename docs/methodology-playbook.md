@@ -1,5 +1,11 @@
 # CPU Enablement & Kernel-Optimization Playbook — Methodology
 
+**Chart publication:** PNG embeds now use the repository's GitHub Pages host, with
+content-addressed URLs checked against local rasters. Follow the
+[current image-hosting and browser-validation procedure](https://github.com/bharat-kaul/sglang-cpu-opt/blob/9660f5eaf90b3e45e0542662e19f41d5b0d6a86e/docs/methodology-playbook.md#image-hosting-and-browser-failures);
+publish assets before document links. A filename bump or server-side HTTP200 does
+not establish browser rendering.
+
 How a new model is brought up and made fast on Intel Xeon (EMR/GNR) CPUs: a **waterfall** of phases that
 starts with discovery + provenance and ends with a running, accurate, roofline-validated model — orchestrated
 by a **spine-leaf** set of skills, where **every phase is closed by a gate** so the output of one phase is
