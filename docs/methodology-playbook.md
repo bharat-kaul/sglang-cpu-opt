@@ -825,6 +825,17 @@ local raster identity even when README and a detailed report use different route
 Keep the gallery link in the repository map, not the README's opening message.
 Do not change proxy/security settings to make a check pass.
 
+**Recurring failures need a persistent direct-view path.** Both raw and Camo
+have alternated between working and failing without a source commit. A successful
+reload proves rendering at that time, not a permanent repair. Keep an explicit
+plain link to the hash-bound Pages PNG beside each README chart: unlike the
+embedded image, this link opens Pages directly without Camo. Verify that link
+as a top-level navigation or on the Pages site; injecting a Pages image into
+`github.com` can fail GitHub's image CSP and is not a valid direct-host test.
+Retain the gallery and refresh its pinned README inventory when charts are added.
+After publishing, check every embed on reload and in a newly opened page, and
+report persistent fallback availability separately from observed embed success.
+
 Publication sequence (no model runs or new measurements):
 
 1. Generate changed charts, then run `bump_chart.py` as above. It refreshes existing

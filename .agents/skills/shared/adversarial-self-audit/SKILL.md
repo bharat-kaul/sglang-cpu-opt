@@ -243,6 +243,9 @@ Pages-through-Camo before choosing a repair. Host reachability can change:
 restore repository-relative embeds when raw works but Camo fails, and use Pages
 when the reverse holds. Verify the actual published page after changing routes;
 a successful standalone image probe is not closure.
+For recurring route failures, retain a plain direct-Pages link beside each chart.
+Test direct Pages outside GitHub's image CSP, and distinguish a successful reload
+from durable availability; do not claim a transient host failure permanently fixed.
 
 Framework- and HW-agnostic; the method is the skill. Applies to both legs and to
 every reviewed deliverable — correctness/acceptance gates (`accuracy-oracle`,

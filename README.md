@@ -20,7 +20,9 @@ A reusable **spine-and-leaf playbook** (a phase-gated methodology **spine** + pe
 >
 > **Bird's-eye view of the agentic workflow & skills** — the staged, measure-first methodology behind the North Star (HW characterization → analysis → roofline → coverage → reuse/author → validate → certify), with all **32 skills** mapped to each stage.
 
-![Staged agentic workflow for Day-0 CPU model enablement: 32 skills mapped from HW characterization through roofline, kernel reuse and authoring, validation and certification](docs/agentic-workflow-slide.png)
+![Staged agentic workflow for Day-0 CPU model enablement: 32 skills mapped from HW characterization through roofline, kernel reuse and authoring, validation and certification](https://bharat-kaul.github.io/sglang-cpu-opt/images/49d6a36061ab34f1bc6865f0c0f40b8d47b8f330061b982454c77e52300328ff/docs/agentic-workflow-slide.png)
+
+[Open workflow image directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/49d6a36061ab34f1bc6865f0c0f40b8d47b8f330061b982454c77e52300328ff/docs/agentic-workflow-slide.png) if the embed is blank.
 
 > Interactive version: [docs/agentic-workflow-slide.html](docs/agentic-workflow-slide.html) (open in a browser).
 
@@ -192,7 +194,9 @@ separates operator evidence, selected-case experiments and full-task results.
 
 **(B) Accuracy recovery required multiple corrections: attention layout/state, cache lifecycle, and routed/shared SwiGLU clamping.**
 
-![DSV4-Flash final matched full-set CPU/GPU accuracy](docs/plots/dsv4_accuracy_full_20261109.png)
+![DSV4-Flash final matched full-set CPU/GPU accuracy](https://bharat-kaul.github.io/sglang-cpu-opt/images/0b37c4fb1b5527a406318280dfd8a9ab8ba41c348f19c11cd492ee66f556dea6/docs/plots/dsv4_accuracy_full_20261109.png)
+
+[Open accuracy chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/0b37c4fb1b5527a406318280dfd8a9ab8ba41c348f19c11cd492ee66f556dea6/docs/plots/dsv4_accuracy_full_20261109.png) if the embed is blank.
 
 | Row | gsm8k | Note |
 |---|---|---|
@@ -323,12 +327,15 @@ view** — in the **reuse leg (Thesis 1)** measured = the *reused donor* kernel;
 leg (Thesis 2)** measured = *our authored* kernel — and **Thesis 2 additionally carries a whole-model
 end-to-end wall-time roofline-vs-measured chart** (the full enablement, not just one op).
 - **Thesis 1 — donor-kernel optimization** (OLMo-2-7B, BF16, GNR): [report](plugin/validate/results/olmo2_7b_donor_roofline.md)
-  · ![chart](plugin/validate/results/olmo2_7b_donor_roofline.png) — reused donor GEMMs run at 0.94–1.26× the donor's own efficiency (wiring preserved) yet only **42–60% of the AMX ceiling** → headroom. Backend is oneDNN/LIBXSMM BRGEMM (best-in-class inner loop), so the gap is **composition/memory-traffic**, not tile-loop quality.
+  · ![chart](https://bharat-kaul.github.io/sglang-cpu-opt/images/b1455b5bbd99c4b9e4c3cf507cf942f392205c9db13d310477b7dd72313bd95a/plugin/validate/results/olmo2_7b_donor_roofline.png) — reused donor GEMMs run at 0.94–1.26× the donor's own efficiency (wiring preserved) yet only **42–60% of the AMX ceiling** → headroom. Backend is oneDNN/LIBXSMM BRGEMM (best-in-class inner loop), so the gap is **composition/memory-traffic**, not tile-loop quality.
+  [Open donor-kernel chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/b1455b5bbd99c4b9e4c3cf507cf942f392205c9db13d310477b7dd72313bd95a/plugin/validate/results/olmo2_7b_donor_roofline.png) if the embed is blank.
 - **Thesis 2 — new-kernel authoring** · DeepSeek-V4-Flash (authored DSA kernels; MXFP4 W4A16 MoE; EMR).
   **(a) Per-kernel roofline vs baseline vs C/C++** — the authored DSA kernels against their own roofline
   (same view as Thesis 1):
 
-  ![DeepSeek-V4-Flash per-kernel roofline vs baseline vs C/C++ (DSA kernels, M=32 streaming)](docs/plots/operating_point_v6.png)
+  ![DeepSeek-V4-Flash per-kernel roofline vs baseline vs C/C++ (DSA kernels, M=32 streaming)](https://bharat-kaul.github.io/sglang-cpu-opt/images/320e572c8cfd78be781770b5f6770aea6f40581ea225fe878f38724d8e2a225d/docs/plots/operating_point_v6.png)
+
+  [Open DSv4 kernel chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/320e572c8cfd78be781770b5f6770aea6f40581ea225fe878f38724d8e2a225d/docs/plots/operating_point_v6.png) if the embed is blank.
 
   Full per-kernel ledger, M-sweep, and GNR-vs-EMR: **[kernel performance journey](docs/kernel-pilot-performance.md)**.
 
@@ -338,7 +345,9 @@ end-to-end wall-time roofline-vs-measured chart** (the full enablement, not just
   This is not a controlled baseline-to-current speedup measurement.
 
   <!-- dsv4-comparison:start -->
-  ![Baseline versus EMR optimized versus GNR, with run types labeled](docs/plots/dsv4_baseline_emr_gnr_20261112_v5.png)
+  ![Baseline versus EMR optimized versus GNR, with run types labeled](https://bharat-kaul.github.io/sglang-cpu-opt/images/e3c816e025ddaf7a5b14a4cbc2fea5ddecab7ae4d6c0577f23006632fc3a04a2/docs/plots/dsv4_baseline_emr_gnr_20261112_v5.png)
+
+  [Open DSv4 baseline/optimized/target chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/e3c816e025ddaf7a5b14a4cbc2fea5ddecab7ae4d6c0577f23006632fc3a04a2/docs/plots/dsv4_baseline_emr_gnr_20261112_v5.png) if the embed is blank.
 
   **All four analytical targets are now shown**: central/optimistic prefill estimates
   **203/298 tok/s (EMR), 321/473 (GNR)**; decode **88/129 (EMR), 125/180 (GNR)**.
@@ -355,7 +364,9 @@ end-to-end wall-time roofline-vs-measured chart** (the full enablement, not just
   decode median did not. Socket concurrency differs: two EMR versus three GNR
   replicas, with the same batch per replica.
 
-  ![Measured short real-weight GNR versus EMR comparison](docs/plots/dsv4_socket_walltime_402060_402075.png)
+  ![Measured short real-weight GNR versus EMR comparison](https://bharat-kaul.github.io/sglang-cpu-opt/images/fd6db7a74f41583540f571753e487748c3f5da02e69bb063fc3e18aebe3dae75/docs/plots/dsv4_socket_walltime_402060_402075.png)
+
+  [Open DSv4 EMR/GNR chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/fd6db7a74f41583540f571753e487748c3f5da02e69bb063fc3e18aebe3dae75/docs/plots/dsv4_socket_walltime_402060_402075.png) if the embed is blank.
   <!-- dsv4-comparison:end -->
 
   **[Canonical timing tables, spread, protocol and provenance](docs/e2e-wall-time.md#node-comparison--baseline-vs-optimized-emr-gnr-vs-roofline).**
@@ -372,7 +383,9 @@ end-to-end wall-time roofline-vs-measured chart** (the full enablement, not just
   provisional models omit conversion, nonlinear arithmetic, intermediate traffic
   and dispatch; **no whole-family achievable ceiling is certified**.
 
-  ![GLM-5.3-Flash: baseline, optimized latency and provisional modeled roofline across 17 kernel panels at M=32](docs/plots/glm5/journeys_m32_v4.png)
+  ![GLM-5.3-Flash: baseline, optimized latency and provisional modeled roofline across 17 kernel panels at M=32](https://bharat-kaul.github.io/sglang-cpu-opt/images/0d6970c11b0e884507e14fade27de091f8618f252e2417ebaa01b0cd18ff633e/docs/plots/glm5/journeys_m32_v4.png)
+
+  [Open GLM kernel chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/0d6970c11b0e884507e14fade27de091f8618f252e2417ebaa01b0cd18ff633e/docs/plots/glm5/journeys_m32_v4.png) if the embed is blank.
 
   **[Kernel performance journey, model assumptions and subsequent caller gains](https://github.com/bharat-kaul/sglang-cpu-opt/blob/docs/glm5-kernel-performance-journey/docs/glm5-kernel-performance-journey.md).**
   The chart is the original wave, not a replacement for the later implementation
@@ -384,7 +397,9 @@ end-to-end wall-time roofline-vs-measured chart** (the full enablement, not just
   and decode **2.41–2.71×** across the five tested workloads. B8 decode reaches
   **1.63 aggregate tok/s**.
 
-  ![GLM-5.3-Flash full-model prefill and decode throughput: baseline versus optimized on EMR](docs/plots/glm5/e2e_speedups_v3.png)
+  ![GLM-5.3-Flash full-model prefill and decode throughput: baseline versus optimized on EMR](https://bharat-kaul.github.io/sglang-cpu-opt/images/017efe01b0321da6678f87d7cb46043b5f3620c1ada6d88e8eb536f49af79f6f/docs/plots/glm5/e2e_speedups_v3.png)
+
+  [Open GLM end-to-end chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/017efe01b0321da6678f87d7cb46043b5f3620c1ada6d88e8eb536f49af79f6f/docs/plots/glm5/e2e_speedups_v3.png) if the embed is blank.
 
   The baseline is all-off except GSM8K Q256 decode, which uses the earlier
   seven-switch integration. These are short full-model forward workloads,
