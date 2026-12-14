@@ -147,171 +147,227 @@ def export(probes: Path) -> None:
 
 
 def render() -> None:
-    # Chart 1: All-5 workloads (Baseline vs Optimized) + B1 incremental ladder
-    wrows = list(csv.DictReader((DATA / "e2e_workloads.csv").open()))
+    wrows = {r["key"]: r for r in csv.DictReader((DATA / "e2e_workloads.csv").open())}
     lrows = list(csv.DictReader((DATA / "e2e_b1_ladder.csv").open()))
-
-    W, H = 1320, 600
-    svg = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">',
-           '<rect width="100%" height="100%" fill="#ffffff"/>',
-           '<g font-family="DejaVu Sans, Arial, sans-serif" fill="#1f2937">']
-
-    def txt(x, y, s, size=13, weight="normal", anchor="start", fill="#1f2937"):
-        svg.append(f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}" fill="{fill}">{escape(s)}</text>')
-
-    txt(24, 34, "GLM-5.3-Flash End-to-End CPU Performance on EMR (45 Layers, Real FP8 Weights, 16 Workers)", 18, "bold")
-    txt(24, 56, "Left: 3-node replicated workloads (baseline vs. wired Phase-1 native stack + mHC + spin3000). Right: B1 GSM8K Q256 decode ladder.", 12.5, fill="#4b5563")
-
-    # Left panel: 5 workloads
-    lx0, lx1 = 225, 515
-    max_w = max(float(r["all_off_ms"] or r["seven_switch_spin0_ms"]) for r in wrows) * 1.05
-    sx = lambda v: lx0 + (v / max_w) * (lx1 - lx0)
-    txt(24, 92, "A. Full-Model Workloads (ms, lower is better)", 14, "bold")
-    svg.append('<rect x="24" y="106" width="12" height="12" fill="#dc2626" rx="2"/>')
-    txt(42, 117, "Baseline (spin=0)", 11.5, fill="#4b5563")
-    svg.append('<rect x="175" y="106" width="12" height="12" fill="#0f766e" rx="2"/>')
-    txt(193, 117, "Wired Native + mHC (spin=3000)", 11.5, fill="#4b5563")
-
-    for i, r in enumerate(wrows):
-        y = 148 + i * 80
-        base_v = float(r["all_off_ms"] or r["seven_switch_spin0_ms"])
-        opt_v = float(r["opt_spin3000_ms"])
-        sp = float(r["total_speedup_vs_anchor"])
-        txt(lx0 - 12, y + 18, r["label"], 12.5, "bold", "end")
-        svg.append(f'<rect x="{lx0}" y="{y}" width="{sx(base_v)-lx0:.1f}" height="17" fill="#dc2626" rx="3"/>')
-        txt(sx(base_v) + 6, y + 13, f"{base_v:,.0f} ms", 11.5, fill="#991b1b")
-        svg.append(f'<rect x="{lx0}" y="{y+21}" width="{sx(opt_v)-lx0:.1f}" height="17" fill="#0f766e" rx="3"/>')
-        txt(sx(opt_v) + 6, y + 34, f"{opt_v:,.0f} ms ({sp:.2f}x)", 12, "bold", fill="#0f766e")
-
-    # Right panel: B1 incremental ladder
-    rx0, rx1 = 930, 1175
-    max_l = max(float(r["ms_per_token"]) for r in lrows) * 1.05
-    srx = lambda v: rx0 + (v / max_l) * (rx1 - rx0)
-    txt(660, 92, "B. B1 GSM8K Q256 Decode Ladder (ms/token)", 14, "bold")
-    colors = ["#dc2626", "#f97316", "#eab308", "#0284c7", "#0d9488", "#0f766e", "#115e59", "#134e4a"]
-    for i, r in enumerate(lrows):
-        y = 136 + i * 51
-        v = float(r["ms_per_token"])
-        sp = float(r["speedup_vs_arm0"])
-        txt(rx0 - 12, y + 16, r["step"], 11.5, "bold" if i in (0, 4, 6, 7) else "normal", "end")
-        svg.append(f'<rect x="{rx0}" y="{y+2}" width="{srx(v)-rx0:.1f}" height="20" fill="{colors[i]}" rx="3"/>')
-        txt(srx(v) + 8, y + 16, f"{v:,.0f} ms ({sp:.2f}x)", 11.5, "bold" if i in (6, 7) else "normal")
-
-    txt(24, H - 18, "Sources: jobs 411713/411897/411899 (all-off), 425602-604 (wiring A/B), 425642/425644 (scaling), 425664-666 (3-node confirmation). Exact bit-identical logits.", 11, fill="#6b7280")
-    svg.append("</g></svg>")
-    subprocess.run(["rsvg-convert", "-o", str(DATA / "e2e_speedups_v2.png")], input="".join(svg).encode(), check=True)
-
-    # Chart 2: Time attribution (stacked horizontal bars) + Thread scaling curve
     arows = list(csv.DictReader((DATA / "e2e_attribution.csv").open()))
     trows = list(csv.DictReader((DATA / "e2e_thread_scaling.csv").open()))
 
-    W2, H2 = 1320, 560
-    svg2 = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W2}" height="{H2}" viewBox="0 0 {W2} {H2}">',
-            '<rect width="100%" height="100%" fill="#ffffff"/>',
-            '<g font-family="DejaVu Sans, Arial, sans-serif" fill="#1f2937">']
+    FONT = '-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'
+    NAVY, SLATE, GRID = "#0b2447", "#5b6b80", "#eef2f7"
+    RED, GREEN, TEAL, BLUE = "#c0504d", "#2f6f4f", "#18796e", "#1b6ca8"
 
-    def txt2(x, y, s, size=13, weight="normal", anchor="start", fill="#1f2937"):
-        svg2.append(f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}" fill="{fill}">{escape(s)}</text>')
+    def save_png(svg_str: str, out_name: str) -> None:
+        subprocess.run(
+            ["rsvg-convert", "-z", "2", "-o", str(DATA / out_name)],
+            input=svg_str.encode(),
+            check=True,
+        )
 
-    txt2(24, 34, "GLM-5.3-Flash Decode Attribution & Thread/Socket Scaling on EMR (Dual-Socket Xeon 8592+)", 18, "bold")
-    txt2(24, 56, "Left: exclusive module time before vs. after wiring Phase-1 native kernels. Right: global OMP thread scaling (TP1, interleaved memory).", 12.5, fill="#4b5563")
+    # ── Chart 1: DSv4-style 2-panel vertical bar chart (Prefill & Decode throughput, tok/s) ──
+    W, H = 1240, 560
+    s = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" font-family="{FONT}">',
+         f'<rect width="{W}" height="{H}" fill="#ffffff"/>',
+         f'<text x="48" y="36" font-size="21" font-weight="700" fill="{NAVY}">GLM-5.3-Flash CPU End-to-End Throughput — Baseline vs. Optimized (EMR)</text>',
+         f'<text x="48" y="60" font-size="12" fill="{SLATE}">Real 45-layer FP8 checkpoint, TP1, 16 spread workers on Xeon 8592+ (DDR5-5600), 3-node replicated medians. Higher is better. Exact bit-identical logits.</text>',
+         f'<rect x="48" y="76" width="13" height="13" fill="{RED}" rx="2"/>',
+         f'<text x="67" y="87" font-size="11.5" fill="{SLATE}">Baseline (all-off / 7-switch, spin=0)</text>',
+         f'<rect x="305" y="76" width="13" height="13" fill="{GREEN}" rx="2"/>',
+         f'<text x="324" y="87" font-size="11.5" fill="{SLATE}">Optimized (wired Phase-1 native KDA + block64 MoE + 45L mHC, spin=3000)</text>']
 
-    # Left panel: stacked bars for B1 Baseline vs B1 Opt
-    comp_colors = {
-        "MoE + Dense MLP": "#0f766e",
-        "MLA attention": "#2563eb",
-        "KDA attention": "#d97706",
-        "Layer other (mHC/norms)": "#7c3aed",
-        "Outside timed modules": "#9ca3af",
-    }
-    txt2(24, 92, "A. Exclusive Time Attribution (B1 & B8 Decode, ms/step)", 14, "bold")
-    # Two-row legend so labels never collide
-    legend_pos = [
-        ("MoE + Dense MLP", 24, 108),
-        ("MLA attention", 175, 108),
-        ("KDA attention", 305, 108),
-        ("Layer other (mHC/norms)", 24, 128),
-        ("Outside timed modules", 215, 128),
+    def grouped_panel(title, unit, groups, x0, y0, w, h, ymax, ystep):
+        top, plotH = y0 + 30, h - 78
+        Y = lambda v: top + plotH - (v / ymax) * plotH
+        s.append(f'<text x="{x0}" y="{y0+14}" font-size="15" font-weight="700" fill="{NAVY}">{escape(title)}</text>')
+        gv = 0.0
+        while gv <= ymax + 1e-9:
+            yy = Y(gv)
+            s.append(f'<line x1="{x0}" y1="{yy:.1f}" x2="{x0+w}" y2="{yy:.1f}" stroke="{GRID}"/>')
+            s.append(f'<text x="{x0-8}" y="{yy+4:.1f}" font-size="10.5" fill="#7c93ad" text-anchor="end">{gv:.1f}</text>')
+            gv += ystep
+        s.append(f'<line x1="{x0}" y1="{top+plotH:.1f}" x2="{x0+w}" y2="{top+plotH:.1f}" stroke="#cbd5e1"/>')
+        s.append(f'<text x="{x0-42}" y="{top+plotH/2:.1f}" font-size="11" fill="{SLATE}" transform="rotate(-90 {x0-42} {top+plotH/2:.1f})" text-anchor="middle">{escape(unit)}</text>')
+        ng = len(groups)
+        ggap = 36
+        gw = (w - ggap * (ng - 1)) / ng
+        bw = min(74, (gw - 16) / 2)
+        for i, (glabel, gsub, bval, oval, sp) in enumerate(groups):
+            gx = x0 + i * (gw + ggap) + (gw - (2 * bw + 12)) / 2
+            for j, (val, col, tag) in enumerate([(bval, RED, "base"), (oval, GREEN, f"{sp:.2f}×")]):
+                bx = gx + j * (bw + 12)
+                yv = Y(val)
+                bh = top + plotH - yv
+                s.append(f'<rect x="{bx:.1f}" y="{yv:.1f}" width="{bw:.1f}" height="{bh:.1f}" fill="{col}" rx="3"/>')
+                s.append(f'<text x="{bx+bw/2:.1f}" y="{yv-8:.1f}" font-size="14" font-weight="700" fill="{col}" text-anchor="middle">{val:.2f}</text>')
+                if bh > 24:
+                    s.append(f'<text x="{bx+bw/2:.1f}" y="{yv+17:.1f}" font-size="10.5" font-weight="600" fill="#ffffff" text-anchor="middle">{escape(tag)}</text>')
+            cx = gx + bw + 6
+            s.append(f'<text x="{cx:.1f}" y="{top+plotH+19:.1f}" font-size="12" font-weight="600" fill="{NAVY}" text-anchor="middle">{escape(glabel)}</text>')
+            s.append(f'<text x="{cx:.1f}" y="{top+plotH+34:.1f}" font-size="10" fill="{SLATE}" text-anchor="middle">{escape(gsub)}</text>')
+
+    def tps(key, toks):
+        r = wrows[key]
+        b = float(r["all_off_ms"] or r["seven_switch_spin0_ms"])
+        o = float(r["opt_spin3000_ms"])
+        return 1000.0 * toks / b, 1000.0 * toks / o, float(r["total_speedup_vs_anchor"])
+
+    prefill_groups = [
+        ("B1 Prefill (fresh8)", "8 prompt tokens", *tps("fresh8_prefill", 8)),
+        ("B8 Prefill (m8)", "8 reqs × 1 tok", *tps("m8_prefill", 8)),
     ]
-    for cname, lx, ly in legend_pos:
-        svg2.append(f'<rect x="{lx}" y="{ly}" width="11" height="11" fill="{comp_colors[cname]}" rx="2"/>')
-        txt2(lx + 16, ly + 10, cname, 11, fill="#374151")
+    decode_groups = [
+        ("B1 Decode (fresh8)", "short context", *tps("fresh8_decode", 1)),
+        ("B1 Decode (GSM8K)", "Q256, 79-tok prompt", *tps("gsm256_decode", 1)),
+        ("B8 Decode (m8)", "8 concurrent reqs", *tps("m8_decode", 8)),
+    ]
+    grouped_panel("Prefill Throughput (TTFT)", "prefill tok/s", prefill_groups, 72, 118, 460, 395, 2.0, 0.5)
+    grouped_panel("Decode Throughput (TPOT / Agg)", "decode tok/s", decode_groups, 610, 118, 585, 395, 2.0, 0.5)
+    s.append(f'<text x="48" y="{H-16}" font-size="10.5" fill="#7c93ad">Sources: jobs 411713/411897/411899 (all-off), 425602-604 (B1 GSM8K anchor), 425664-666 (3-node confirmation). GSM8K full-set accuracy: CPU 94.92% vs GPU 95.07% (1,319 Q).</text>')
+    s.append("</svg>")
+    save_png("".join(s), "e2e_speedups_v3.png")
 
-    bx0, bx1 = 215, 565
-    max_b = 3300.0
-    sb = lambda v: (v / max_b) * (bx1 - bx0)
-    b1_series = ["B1 Baseline (7-switch, 16t-spin0)", "B1 Optimized (16t-spin3000)"]
-    for idx, sname in enumerate(b1_series):
-        y = 172 + idx * 88
-        txt2(bx0 - 12, y + 21, "B1 Baseline (16t-spin0)" if idx == 0 else "B1 Opt (16t-spin3000)", 12.5, "bold", "end")
-        cur_x = bx0
-        tot = 0.0
-        for cname in comp_colors:
+    # ── Chart 2: DSv4-style progressive vertical bar chart (B1 GSM8K Q256 Decode Progression) ──
+    W2, H2 = 1240, 520
+    s2 = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W2} {H2}" width="{W2}" height="{H2}" font-family="{FONT}">',
+          f'<rect width="{W2}" height="{H2}" fill="#ffffff"/>',
+          f'<text x="48" y="36" font-size="21" font-weight="700" fill="{NAVY}">Decode (B1 GSM8K Q256) Wall-Time Progression on EMR</text>',
+          f'<text x="48" y="59" font-size="12" fill="{SLATE}">Real 45-layer FP8 model, 16 spread workers (TP1). Higher tok/s is better. Dashed line = measured 16-core read-only scan of the 11.07 GB FP8 weights (2.07 tok/s; not a compute ceiling).</text>']
+
+    px0, py0, pw, ph = 84, 96, 1108, 345
+    ymax2 = 2.30
+    Y2 = lambda v: py0 + ph - (v / ymax2) * ph
+    for gv in (0.0, 0.5, 1.0, 1.5, 2.0):
+        yy = Y2(gv)
+        s2.append(f'<line x1="{px0}" y1="{yy:.1f}" x2="{px0+pw}" y2="{yy:.1f}" stroke="{GRID}"/>')
+        s2.append(f'<text x="{px0-10}" y="{yy+4:.1f}" font-size="10.5" fill="#7c93ad" text-anchor="end">{gv:.1f}</text>')
+    s2.append(f'<line x1="{px0}" y1="{py0+ph:.1f}" x2="{px0+pw}" y2="{py0+ph:.1f}" stroke="#cbd5e1"/>')
+    s2.append(f'<text x="34" y="{py0+ph/2:.1f}" font-size="11.5" fill="{SLATE}" transform="rotate(-90 34 {py0+ph/2:.1f})" text-anchor="middle">B1 decode tok/s</text>')
+
+    # Dashed 16-core weight-scan reference (11.07 GB / 482.8 ms = 2.071 tok/s)
+    yr2 = Y2(2.071)
+    s2.append(f'<line x1="{px0}" y1="{yr2:.1f}" x2="{px0+pw}" y2="{yr2:.1f}" stroke="{BLUE}" stroke-width="2" stroke-dasharray="7 5"/>')
+    s2.append(f'<text x="{px0}" y="{yr2-7:.1f}" font-size="11" font-weight="600" fill="{BLUE}">16-core read-only weight scan: 2.07 tok/s (483 ms for 11.07 GB; omits compute/KDA/MLA — TP2 needed to unlock dual-socket BW)</text>')
+
+    # Pick the clean 5-stage progressive story from e2e_b1_ladder.csv + D4 next
+    by_step = {r["step"]: float(r["ms_per_token"]) for r in lrows}
+    d0 = 1000.0 / by_step["7-switch baseline (16t, spin=0)"]
+    d1 = 1000.0 / by_step["+ Native KDA decode (34 layers)"]
+    d2 = 1000.0 / by_step["+ Composed block64_handoff MoE (42L)"]
+    d3 = 1000.0 / by_step["+ GOMP_SPINCOUNT=3000 (16t, confirmed)"]
+    stages = [
+        ("D0 Baseline", "7-switch, 16t-spin0", d0, by_step["7-switch baseline (16t, spin=0)"], RED, "1.00×"),
+        ("D1 +KDA Decode", "native C++ 34L", d1, by_step["+ Native KDA decode (34 layers)"], TEAL, f"{d1/d0:.2f}×"),
+        ("D2 +MoE Handoff", "block64_handoff 42L", d2, by_step["+ Composed block64_handoff MoE (42L)"], TEAL, f"{d2/d0:.2f}×"),
+        ("D3 +45L mHC + Spin", "confirmed 3-node", d3, by_step["+ GOMP_SPINCOUNT=3000 (16t, confirmed)"], GREEN, f"{d3/d0:.2f}×"),
+        ("D4 +Parallel MoE / TP2", "dual-socket target", None, None, "#c9d3df", "pending"),
+    ]
+    gap2 = 34
+    bw2 = (pw - gap2 * (len(stages) - 1)) / len(stages)
+    for i, (lbl, sub, val, ms_v, col, tag) in enumerate(stages):
+        x = px0 + i * (bw2 + gap2)
+        if val is None:
+            gh = Y2(1.40)
+            s2.append(f'<rect x="{x:.1f}" y="{gh:.1f}" width="{bw2:.1f}" height="{py0+ph-gh:.1f}" fill="#f1f5f9" stroke="#9db0c6" stroke-width="1.5" stroke-dasharray="6 4" rx="3"/>')
+            s2.append(f'<text x="{x+bw2/2:.1f}" y="{(gh+py0+ph)/2:.1f}" font-size="13" font-weight="600" fill="#7c93ad" text-anchor="middle">next opportunity</text>')
+            s2.append(f'<text x="{x+bw2/2:.1f}" y="{(gh+py0+ph)/2+18:.1f}" font-size="11" fill="#7c93ad" text-anchor="middle">(~1.5×–2.2× est.)</text>')
+        else:
+            yv = Y2(val)
+            bh = py0 + ph - yv
+            s2.append(f'<rect x="{x:.1f}" y="{yv:.1f}" width="{bw2:.1f}" height="{bh:.1f}" fill="{col}" rx="3"/>')
+            s2.append(f'<text x="{x+bw2/2:.1f}" y="{yv-10:.1f}" font-size="16" font-weight="700" fill="{col}" text-anchor="middle">{val:.2f} tok/s</text>')
+            if bh > 36:
+                s2.append(f'<text x="{x+bw2/2:.1f}" y="{yv+20:.1f}" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">{tag}</text>')
+                s2.append(f'<text x="{x+bw2/2:.1f}" y="{yv+36:.1f}" font-size="10.5" fill="#e2e8f0" text-anchor="middle">{ms_v:,.0f} ms</text>')
+        s2.append(f'<text x="{x+bw2/2:.1f}" y="{py0+ph+20:.1f}" font-size="12" font-weight="700" fill="{NAVY}" text-anchor="middle">{escape(lbl)}</text>')
+        s2.append(f'<text x="{x+bw2/2:.1f}" y="{py0+ph+36:.1f}" font-size="10.5" fill="{SLATE}" text-anchor="middle">{escape(sub)}</text>')
+
+    s2.append(f'<text x="48" y="{H2-16}" font-size="10.5" fill="#7c93ad">Solid = measured 3-node EMR medians (jobs 425602-604, 425664-666); dashed ghost = next architectural lever (parallel-across-experts MoE + TP2).</text>')
+    s2.append("</svg>")
+    save_png("".join(s2), "e2e_progression_v3.png")
+
+    # ── Chart 3: DSv4-style vertical stacked attribution + thread scaling vertical bars ──
+    W3, H3 = 1240, 540
+    s3 = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W3} {H3}" width="{W3}" height="{H3}" font-family="{FONT}">',
+          f'<rect width="{W3}" height="{H3}" fill="#ffffff"/>',
+          f'<text x="48" y="36" font-size="21" font-weight="700" fill="{NAVY}">GLM-5.3-Flash Decode Time Attribution &amp; Global Thread Scaling (EMR)</text>',
+          f'<text x="48" y="59" font-size="12" fill="{SLATE}">Left: exclusive module latency before vs. after wiring Phase-1 native stack (ms/token). Right: global OMP thread sweep on Arm 2 + 45L mHC (TP1).</text>']
+
+    comp_colors = [
+        ("MoE + Dense MLP", "#2f6f4f"),
+        ("MLA attention", "#1b6ca8"),
+        ("KDA attention", "#d97706"),
+        ("Layer other (mHC/norms)", "#7c3aed"),
+        ("Outside timed modules", "#94a3b8"),
+    ]
+    # Left panel: 2 tall vertical stacked bars (B1 Baseline vs B1 Opt)
+    ax0, ay0, aw, ah = 84, 118, 430, 330
+    s3.append(f'<text x="{ax0}" y="{ay0-14}" font-size="15" font-weight="700" fill="{NAVY}">A. B1 Decode Attribution (ms/token)</text>')
+    ymax3 = 3500.0
+    Y3 = lambda v: ay0 + ah - (v / ymax3) * ah
+    for gv in (0, 500, 1000, 1500, 2000, 2500, 3000):
+        yy = Y3(gv)
+        s3.append(f'<line x1="{ax0}" y1="{yy:.1f}" x2="{ax0+aw}" y2="{yy:.1f}" stroke="{GRID}"/>')
+        s3.append(f'<text x="{ax0-8}" y="{yy+4:.1f}" font-size="10.5" fill="#7c93ad" text-anchor="end">{gv}</text>')
+    s3.append(f'<line x1="{ax0}" y1="{ay0+ah:.1f}" x2="{ax0+aw}" y2="{ay0+ah:.1f}" stroke="#cbd5e1"/>')
+    s3.append(f'<text x="34" y="{ay0+ah/2:.1f}" font-size="11" fill="{SLATE}" transform="rotate(-90 34 {ay0+ah/2:.1f})" text-anchor="middle">ms / token</text>')
+
+    b1_series = [
+        ("B1 Baseline (7-switch, 16t-spin0)", "Baseline", "16t-spin0"),
+        ("B1 Optimized (16t-spin3000)", "Optimized", "16t-spin3000"),
+    ]
+    sbw = 104
+    for idx, (sname, lbl, sub) in enumerate(b1_series):
+        bx = ax0 + 36 + idx * (sbw + 54)
+        cum = 0.0
+        for cname, col in comp_colors:
             row = next(r for r in arows if r["series"] == sname and r["component"] == cname)
             v = float(row["ms"])
-            tot += v
-            wbar = sb(v)
-            svg2.append(f'<rect x="{cur_x:.1f}" y="{y}" width="{wbar:.1f}" height="34" fill="{comp_colors[cname]}"/>')
-            if wbar > 36:
-                txt2(cur_x + wbar / 2, y + 21, f"{v:.0f}", 11, "bold", "middle", "#ffffff")
-            cur_x += wbar
-        txt2(cur_x + 8, y + 22, f"{tot:,.0f} ms", 12.5, "bold")
+            y_bot = Y3(cum)
+            y_top = Y3(cum + v)
+            hseg = y_bot - y_top
+            s3.append(f'<rect x="{bx:.1f}" y="{y_top:.1f}" width="{sbw}" height="{hseg:.1f}" fill="{col}"/>')
+            if hseg > 18:
+                s3.append(f'<text x="{bx+sbw/2:.1f}" y="{(y_top+y_bot)/2+4:.1f}" font-size="10.5" font-weight="700" fill="#ffffff" text-anchor="middle">{v:.0f}</text>')
+            cum += v
+        s3.append(f'<text x="{bx+sbw/2:.1f}" y="{Y3(cum)-9:.1f}" font-size="14" font-weight="700" fill="{NAVY}" text-anchor="middle">{cum:,.0f} ms</text>')
+        s3.append(f'<text x="{bx+sbw/2:.1f}" y="{ay0+ah+19:.1f}" font-size="12" font-weight="700" fill="{NAVY}" text-anchor="middle">{lbl}</text>')
+        s3.append(f'<text x="{bx+sbw/2:.1f}" y="{ay0+ah+34:.1f}" font-size="10" fill="{SLATE}" text-anchor="middle">{sub}</text>')
 
-    # B8 Optimized stacked bar below (normalized % bar + ms labels)
-    txt2(24, 376, "B8 Optimized (m8, 16t-spin3000): 4,894 ms profiled", 12, "bold", fill="#374151")
-    txt2(24, 394, "(64.5% MoE+Dense, 16.2% KDA, 11.6% MLA, 6.6% mHC/other)", 11, fill="#4b5563")
-    cur_x = 24
-    b8_w = 575.0
-    for cname in comp_colors:
-        row = next(r for r in arows if r["series"] == "B8 Optimized (m8, 16t-spin3000)" and r["component"] == cname)
-        pct = float(row["share_pct"])
-        v = float(row["ms"])
-        wbar = b8_w * (pct / 100.0)
-        svg2.append(f'<rect x="{cur_x:.1f}" y="408" width="{wbar:.1f}" height="32" fill="{comp_colors[cname]}"/>')
-        if wbar > 54:
-            txt2(cur_x + wbar / 2, 428, f"{v:,.0f} ({pct:.0f}%)", 10.5, "bold", "middle", "#ffffff")
-        cur_x += wbar
+    # Legend next to stacked bars
+    lgx = ax0 + 312
+    for idx, (cname, col) in enumerate(comp_colors):
+        lgy = ay0 + 28 + idx * 28
+        s3.append(f'<rect x="{lgx}" y="{lgy}" width="12" height="12" fill="{col}" rx="2"/>')
+        s3.append(f'<text x="{lgx+18}" y="{lgy+10}" font-size="11" fill="{SLATE}">{escape(cname)}</text>')
 
-    # Right panel: Thread scaling (B1 and B8 relative to 16t-spin0)
-    txt2(695, 92, "B. Global Thread Scaling on Arm 2 + mHC (TP1, EMR)", 14, "bold")
-    px0, px1, py0, py1 = 765, 1275, 150, 440
-    svg2.append(f'<line x1="{px0}" y1="{py1}" x2="{px1}" y2="{py1}" stroke="#9ca3af"/>')
-    svg2.append(f'<line x1="{px0}" y1="{py0}" x2="{px0}" y2="{py1}" stroke="#9ca3af"/>')
-    ymin, ymax = 0.85, 1.55
-    sy = lambda v: py1 - ((v - ymin) / (ymax - ymin)) * (py1 - py0)
-    for tick in (0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5):
-        yt = sy(tick)
-        svg2.append(f'<line x1="{px0}" y1="{yt:.1f}" x2="{px1}" y2="{yt:.1f}" stroke="#e5e7eb" stroke-dasharray="3,3"/>')
-        txt2(px0 - 10, yt + 4, f"{tick:.1f}x", 11, "normal", "end", "#4b5563")
-    svg2.append(f'<text x="712" y="{(py0+py1)/2:.1f}" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#4b5563" transform="rotate(-90 712 {(py0+py1)/2:.1f})">Relative latency (vs 16t-spin0)</text>')
+    # Right panel: Thread scaling vertical bars (B1 decode ms/token, lower is better)
+    tx0, ty0, tw, th = 640, 118, 550, 330
+    s3.append(f'<text x="{tx0}" y="{ty0-14}" font-size="15" font-weight="700" fill="{NAVY}">B. Global Thread Scaling on Arm 2 + mHC (B1 ms/token)</text>')
+    ymax4 = 1800.0
+    Y4 = lambda v: ty0 + th - (v / ymax4) * th
+    for gv in (0, 300, 600, 900, 1200, 1500, 1800):
+        yy = Y4(gv)
+        s3.append(f'<line x1="{tx0}" y1="{yy:.1f}" x2="{tx0+tw}" y2="{yy:.1f}" stroke="{GRID}"/>')
+        s3.append(f'<text x="{tx0-8}" y="{yy+4:.1f}" font-size="10.5" fill="#7c93ad" text-anchor="end">{gv}</text>')
+    s3.append(f'<line x1="{tx0}" y1="{ty0+th:.1f}" x2="{tx0+tw}" y2="{ty0+th:.1f}" stroke="#cbd5e1"/>')
 
-    xs = [px0 + 40 + i * ((px1 - px0 - 80) / (len(trows) - 1)) for i in range(len(trows))]
-    b1_ref = float(trows[0]["b1_arm2_mhc_ms"])
-    b8_ref = float(trows[0]["b8_arm2_mhc_ms"])
-    b1_pts = [(xs[i], sy(float(r["b1_arm2_mhc_ms"]) / b1_ref), float(r["b1_arm2_mhc_ms"])) for i, r in enumerate(trows)]
-    b8_pts = [(xs[i], sy(float(r["b8_arm2_mhc_ms"]) / b8_ref), float(r["b8_arm2_mhc_ms"])) for i, r in enumerate(trows)]
-
-    # Carefully offset B1 (below at 32t/64t/128t, above at 16t) vs B8 (above at 32t/64t/128t, below at 16t)
-    b1_dy = [-12, -12, 18, 18, 18]
-    b8_dy = [18, 18, -12, -12, -12]
-    for pts, col, dys in [(b1_pts, "#0f766e", b1_dy), (b8_pts, "#dc2626", b8_dy)]:
-        path = " ".join(f"{'M' if i==0 else 'L'}{x:.1f},{y:.1f}" for i, (x, y, _) in enumerate(pts))
-        svg2.append(f'<path d="{path}" fill="none" stroke="{col}" stroke-width="2.5"/>')
-        for (x, y, v), dy in zip(pts, dys):
-            svg2.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="{col}"/>')
-            txt2(x, y + dy, f"{v:,.0f}", 10.5, "bold", "middle", col)
-
+    tgap = 22
+    tbw = (tw - tgap * (len(trows) - 1)) / len(trows)
     for i, r in enumerate(trows):
-        txt2(xs[i], py1 + 22, r["config"], 11, "bold" if i in (1, 2) else "normal", "middle")
+        bx = tx0 + i * (tbw + tgap)
+        v = float(r["b1_arm2_mhc_ms"])
+        b8v = float(r["b8_arm2_mhc_ms"])
+        col = GREEN if r["config"] in ("16t-spin3000", "32t-spin3000") else (RED if r["config"] in ("64t-spin3000", "128t-spin3000") else TEAL)
+        yv = Y4(v)
+        bh = ty0 + th - yv
+        s3.append(f'<rect x="{bx:.1f}" y="{yv:.1f}" width="{tbw:.1f}" height="{bh:.1f}" fill="{col}" rx="3"/>')
+        s3.append(f'<text x="{bx+tbw/2:.1f}" y="{yv-8:.1f}" font-size="13.5" font-weight="700" fill="{col}" text-anchor="middle">{v:,.0f}</text>')
+        s3.append(f'<text x="{bx+tbw/2:.1f}" y="{yv+18:.1f}" font-size="10" fill="#ffffff" text-anchor="middle">B8: {b8v/1000:.2f}s</text>')
+        s3.append(f'<text x="{bx+tbw/2:.1f}" y="{ty0+th+19:.1f}" font-size="11" font-weight="700" fill="{NAVY}" text-anchor="middle">{escape(r["config"])}</text>')
+        s3.append(f'<text x="{bx+tbw/2:.1f}" y="{ty0+th+34:.1f}" font-size="9.5" fill="{SLATE}" text-anchor="middle">{"best B8" if r["config"]=="16t-spin3000" else ("best B1" if r["config"]=="32t-spin3000" else ("regresses" if r["config"] in ("64t-spin3000","128t-spin3000") else "anchor"))}</text>')
 
-    svg2.append(f'<line x1="{px0+10}" y1="122" x2="{px0+34}" y2="122" stroke="#0f766e" stroke-width="2.5"/>')
-    txt2(px0 + 40, 126, "B1 decode (ms labeled)", 11.5, fill="#0f766e")
-    svg2.append(f'<line x1="{px0+230}" y1="122" x2="{px0+254}" y2="122" stroke="#dc2626" stroke-width="2.5"/>')
-    txt2(px0 + 260, 126, "B8 decode (ms labeled)", 11.5, fill="#dc2626")
-
-    txt2(24, H2 - 18, "Sources: jobs 423280-282 (B1 baseline), 425664-666 (B1/B8 opt 3-node), 425642-646 (scaling wave). Lower latency is better; >32t regresses on TP1.", 11, fill="#6b7280")
-    svg2.append("</g></svg>")
-    subprocess.run(["rsvg-convert", "-o", str(DATA / "e2e_attribution_v2.png")], input="".join(svg2).encode(), check=True)
+    s3.append(f'<text x="48" y="{H3-16}" font-size="10.5" fill="#7c93ad">Sources: jobs 423280-282 (B1 baseline), 425664-666 (B1/B8 opt 3-node), 425642-646 (scaling wave). Lower ms/token is better.</text>')
+    s3.append("</svg>")
+    save_png("".join(s3), "e2e_attribution_v3.png")
 
 
 if __name__ == "__main__":

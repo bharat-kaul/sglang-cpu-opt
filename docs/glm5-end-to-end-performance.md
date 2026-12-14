@@ -17,25 +17,7 @@ Real 45-layer `GLM-5.3-Flash` checkpoint (34 KDA + 11 MLA, 42 MoE layers × 288 
   - **B8 decode (`m8`, 8 reqs):** 13,308.1 → **4,915.9 ms/step** (**2.71×** vs. all-off; **2.580×** paired vs. 7-switch; **1.63 agg tok/s**)
 - **Bit-identical numerical preservation:** Every optimized arm matched the unmodified baseline full-vocabulary logits (`[B, 154880]` FP32) with exact SHA-256 identity (`max_abs_diff = 0.00e+00`) across all three independent EMR nodes.
 
-![GLM-5.3-Flash end-to-end workloads and B1 GSM8K Q256 decode optimization ladder](plots/glm5/e2e_speedups_v2.png)
-
-*Inline charts below render directly in GitHub Markdown even if the PNG image host is unavailable:*
-
-```mermaid
-xychart-beta
-    title "GLM-5.3-Flash B1 GSM8K Q256 Decode Optimization Ladder (ms/token, lower is better)"
-    x-axis ["7-sw base", "+spin3000", "+block64 mm", "+KDA dec", "+MoE handoff", "+45L mHC", "+spin3000 (16t)", "32t screen"]
-    y-axis "Latency (ms/token)" 0 --> 3400
-    bar [3157, 3034, 2645, 2522, 1429, 1335, 1308, 1263]
-```
-
-| Workload (3-node replicated) | Baseline (ms) | Optimized (ms) | Total Speedup | Visual Gain (4 blocks = 2×) |
-|---|---:|---:|---:|---|
-| B1 prefill (`fresh8`, 8 tok) | 13,590.9 | **4,758.5** | **2.86×** | `▏██████` |
-| B8 decode (`m8`, 8 reqs) | 13,308.1 | **4,915.9** | **2.71×** | `▏██████` |
-| B1 decode (`fresh8`, 1 tok) | 3,021.8 | **1,203.3** | **2.51×** | `▏█████` |
-| B1 decode (GSM8K Q256) | 3,156.5 | **1,308.2** | **2.41×** | `▏█████` |
-| B8 prefill (`m8`, 8 × 1 tok) | 16,528.7 | **7,998.5** | **2.07×** | `▏████` |
+![GLM-5.3-Flash CPU end-to-end throughput — baseline vs. optimized (EMR)](plots/glm5/e2e_speedups_v3.png)
 
 [Workload CSV](plots/glm5/e2e_workloads.csv) · [B1 ladder CSV](plots/glm5/e2e_b1_ladder.csv) · [Chart generator](../plugin/validate/plot_glm5_e2e.py)
 
@@ -57,6 +39,8 @@ Each confirmation cell is the median of three independent exclusive EMR DDR5-560
 
 ## 2. Why the Earlier 7-Switch Integration Was Flat on Decode (Incremental B1 Ladder)
 
+![Decode (B1 GSM8K Q256) wall-time progression on EMR](plots/glm5/e2e_progression_v3.png)
+
 The initial 7-switch integration (`integration-ladder-411899`) improved `fresh8` prefill by **1.142×** but left B1 decode at **1.001×**. End-to-end critical-path attribution (`decode-critical-v1`) and code inspection revealed that the 7 follow-up switches had been wired onto the unoptimized reference base (`406015`) **without carrying over the Phase-1 native decode base layer**:
 1. All 34 KDA layers were falling back to pure-PyTorch `kda_decode_reference` because `_glm5_native_kda` was never attached.
 2. All 42 MoE layers were running a Python `for expert in torch.unique(topk_ids)` loop calling eager `glm_silu_and_mul_clamp`, separate `quantize_fp8`, and the reference `fp8_mm` instead of composed `block64_handoff.moe`.
@@ -77,15 +61,7 @@ The initial 7-switch integration (`integration-ladder-411899`) improved `fresh8`
 
 ## 3. Exclusive Time Attribution & Thread/Socket Scaling
 
-![Exclusive module attribution before and after optimization, plus global OpenMP thread scaling on EMR](plots/glm5/e2e_attribution_v2.png)
-
-```mermaid
-xychart-beta
-    title "Global OpenMP Thread Scaling on Arm 2 + All-Layer mHC (TP1 EMR, B1 Decode ms/token)"
-    x-axis ["16t-spin0", "16t-spin3000", "32t-spin3000", "64t-spin3000", "128t-spin3000"]
-    y-axis "B1 Decode Latency (ms/token)" 1000 --> 1700
-    line [1335, 1300, 1263, 1342, 1567]
-```
+![GLM-5.3-Flash decode time attribution and global thread scaling on EMR](plots/glm5/e2e_attribution_v3.png)
 
 [Attribution CSV](plots/glm5/e2e_attribution.csv) · [Thread-scaling CSV](plots/glm5/e2e_thread_scaling.csv)
 
