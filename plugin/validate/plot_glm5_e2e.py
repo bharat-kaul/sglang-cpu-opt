@@ -1,4 +1,4 @@
-"""Export verified GLM-5.3-Flash end-to-end EMR measurements and render charts from committed CSVs."""
+"""Export verified GLM-5.3-Flash D0->D6 end-to-end EMR measurements and render DSv4-style v4 charts."""
 import csv
 import json
 import subprocess
@@ -17,290 +17,250 @@ def _med(vals):
 
 def export(probes: Path) -> None:
     confirm = json.loads((probes / "decode-confirm-v1/summary.json").read_text())
+    gsm_tp2 = json.loads((probes / "gsm-tp2-full-v1/summary.json").read_text())
 
-    # 1. All-5 workloads table (3-node replicated medians)
-    all_off = {
-        "fresh8_prefill": (13590.94, 11879.28, "411713,411897,411899"),
-        "fresh8_decode": (3021.82, 3019.94, "411713,411897,411899"),
-        "gsm256_decode": (None, 3156.5, "425602,425603,425604"),
-        "m8_prefill": (16528.70, 16480.45, "411713,411897,411899"),
-        "m8_decode": (13308.10, 13301.68, "411713,411897,411899"),
-    }
-    labels = {
-        "fresh8_prefill": "B1 prefill (fresh8, 8 tok)",
-        "fresh8_decode": "B1 decode (fresh8)",
-        "gsm256_decode": "B1 decode (GSM8K Q256)",
-        "m8_prefill": "B8 prefill (m8, 8x1 tok)",
-        "m8_decode": "B8 decode (m8, 8 reqs)",
-    }
-    with (DATA / "e2e_workloads.csv").open("w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["key", "label", "all_off_ms", "seven_switch_spin0_ms", "base_spin3000_ms",
-                    "opt_spin3000_ms", "opt_min_ms", "opt_max_ms", "paired_speedup_med",
-                    "paired_speedup_min", "paired_speedup_max", "total_speedup_vs_anchor",
-                    "anchor_jobs", "confirm_jobs"])
-        for k, label in labels.items():
-            off_ms, sw_ms, ajobs = all_off[k]
-            c = confirm[k]
-            opt_ms = c["opt_med_ms"]
-            anchor = off_ms if off_ms is not None else sw_ms
-            w.writerow([
-                k, label,
-                "" if off_ms is None else f"{off_ms:.2f}",
-                f"{sw_ms:.2f}",
-                f"{c['base_med_ms']:.2f}",
-                f"{opt_ms:.2f}",
-                f"{1000*min(c['opt_s']):.2f}",
-                f"{1000*max(c['opt_s']):.2f}",
-                f"{c['speedup_med']:.4f}",
-                f"{min(c['ratios']):.4f}",
-                f"{max(c['ratios']):.4f}",
-                f"{anchor/opt_ms:.4f}",
-                ajobs,
-                "425664,425665,425666",
-            ])
+    tp2_runs = [json.loads((probes / f"decode-tp2-v3/run-{j}/clean.json").read_text())
+                for j in ("427915", "427916", "427917")]
+    tp2_b1_ms = 1000 * _med([next(z["wall"] for z in r["rows"] if z["mode"] == "b1_old_mhc") for r in tp2_runs])
+    tp2_b8_ms = 1000 * _med([next(z["wall"] for z in r["rows"] if z["mode"] == "b8_old_mhc") for r in tp2_runs])
 
-    # 2. Incremental B1 GSM8K Q256 decode ladder
     wire_runs = [json.loads((probes / f"decode-wire-ab-v1/run-{j}/clean.json").read_text())
                  for j in ("425602", "425603", "425604")]
-    ab_runs = [json.loads((probes / f"decode-critical-ab-v1/run-{j}/clean.json").read_text())
-               for j in ("423284", "423285", "423286")]
-    spin_cand = json.loads((probes / "decode-critical-spin-v1/run-423297/candidate/clean.json").read_text())
-    scale_16s0 = json.loads((probes / "decode-scale-v1/run-425642/clean.json").read_text())
-    scale_32s3 = json.loads((probes / "decode-scale-v1/run-425644/clean.json").read_text())
+    parexp_32 = json.loads((probes / "decode-parexp-v1/run-427844/clean.json").read_text())
+    attn_32 = json.loads((probes / "decode-attn-probe-v1/run-427848/clean.json").read_text())
+    scale_16 = json.loads((probes / "decode-scale-v1/run-425642/clean.json").read_text())
 
     def wmed(runs, mode):
         return 1000 * _med([_med([z["wall"] for z in r["rows"] if z["mode"] == mode]) for r in runs])
 
-    a0_ms = wmed(wire_runs, "arm0")
-    ladder = [
-        ("7-switch baseline (16t, spin=0)", a0_ms, "3-proc median", "425602,425603,425604"),
-        ("+ GOMP_SPINCOUNT=3000 only", 1000 * _med([z["wall"] for z in spin_cand["rows"] if z["mode"] == "clean"]), "1-proc (2 trials)", "423297"),
-        ("+ block64 FP8 mm only (762 calls)", wmed(ab_runs, "b"), "3-proc median", "423284,423285,423286"),
-        ("+ Native KDA decode (34 layers)", wmed(wire_runs, "arm1"), "3-proc median", "425602,425603,425604"),
-        ("+ Composed block64_handoff MoE (42L)", wmed(wire_runs, "arm2"), "3-proc median", "425602,425603,425604"),
-        ("+ All-layer native mHC (45L, spin=0)", 1000 * _med([z["wall"] for z in scale_16s0["rows"] if z["mode"] in ("b1_arm2_mhc_0", "b1_arm2_mhc_1")]), "1-proc (2 trials)", "425642"),
-        ("+ GOMP_SPINCOUNT=3000 (16t, confirmed)", confirm["gsm256_decode"]["opt_med_ms"], "3-proc median", "425664,425665,425666"),
-        ("+ 32t-spin3000 (screening best B1)", 1000 * _med([z["wall"] for z in scale_32s3["rows"] if z["mode"] in ("b1_arm2_mhc_0", "b1_arm2_mhc_1")]), "1-proc (2 trials)", "425644"),
-    ]
+    b1_d0 = wmed(wire_runs, "arm0")
+    b1_d1 = wmed(wire_runs, "arm1")
+    b1_d2 = wmed(wire_runs, "arm2")
+    b1_d3 = confirm["gsm256_decode"]["opt_med_ms"]
+    b1_d4 = 1000 * _med([z["wall"] for z in parexp_32["rows"] if z["mode"] in ("b1_new_0", "b1_new_1")])
+    b1_d5 = 1000 * _med([z["wall"] for z in attn_32["rows"] if z["workload"] == "b1" and z["mode"] in ("opt_all", "opt_all_2")])
+    b1_d6 = tp2_b1_ms
+
+    b8_d0 = 1000 * next(z["wall"] for z in scale_16["rows"] if z["mode"] == "b8_arm0")
+    b8_d2 = 1000 * _med([z["wall"] for z in scale_16["rows"] if z["mode"] in ("b8_arm2_0", "b8_arm2_1")])
+    b8_d3 = confirm["m8_decode"]["opt_med_ms"]
+    b8_d4 = 1000 * _med([z["wall"] for z in parexp_32["rows"] if z["mode"] in ("b8_new_0", "b8_new_1")])
+    b8_d5 = 1000 * next(z["wall"] for z in attn_32["rows"] if z["workload"] == "b8" and z["mode"] == "opt_mla_1t")
+    b8_d6 = tp2_b8_ms
+
     with (DATA / "e2e_b1_ladder.csv").open("w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["step", "ms_per_token", "speedup_vs_arm0", "estimator", "jobs"])
-        for name, val, est, jobs in ladder:
-            w.writerow([name, f"{val:.2f}", f"{a0_ms / val:.4f}", est, jobs])
+        w.writerow(["stage", "short_label", "sub_label", "ms_per_token", "tok_s", "speedup_vs_d0", "estimator", "jobs"])
+        for st, lbl, sub, ms_v, est, jobs in [
+            ("D0", "D0 Baseline", "7-switch, 16t-spin0", b1_d0, "3-proc median", "425602,425603,425604"),
+            ("D1", "D1 +KDA Dec", "native C++ 34L", b1_d1, "3-proc median", "425602,425603,425604"),
+            ("D2", "D2 +MoE Handoff", "block64 MoE 42L", b1_d2, "3-proc median", "425602,425603,425604"),
+            ("D3", "D3 +45L mHC+Spin", "16t-spin3000", b1_d3, "3-proc median", "425664,425665,425666"),
+            ("D4", "D4 +ParExp MoE", "flat (exp,tile) 32t", b1_d4, "1-proc (2 trials)", "427844"),
+            ("D5", "D5 +FuseKDA+1tMLA", "TP1 best, 32t", b1_d5, "1-proc (2 trials)", "427848"),
+            ("D6", "D6 +TP2 LocalDRAM", "64c (32/sock) 3-node", b1_d6, "3-proc median", "427915,427916,427917"),
+        ]:
+            w.writerow([st, lbl, sub, f"{ms_v:.2f}", f"{1000.0/ms_v:.4f}", f"{b1_d0/ms_v:.4f}", est, jobs])
 
-    # 3. Exclusive module attribution (B1 before vs after; B8 after)
+    with (DATA / "e2e_b8_ladder.csv").open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["stage", "short_label", "sub_label", "ms_per_step", "agg_tok_s", "speedup_vs_d0", "estimator", "jobs"])
+        for st, lbl, sub, ms_v, est, jobs in [
+            ("D0", "D0 Baseline", "7-switch, 16t-spin0", b8_d0, "1-proc", "425642"),
+            ("D2", "D2 +KDA+MoE", "block64 MoE 42L", b8_d2, "1-proc (2 trials)", "425642"),
+            ("D3", "D3 +45L mHC+Spin", "16t-spin3000", b8_d3, "3-proc median", "425664,425665,425666"),
+            ("D4", "D4 +ParExp MoE", "flat (exp,tile) 32t", b8_d4, "1-proc (2 trials)", "427844"),
+            ("D5", "D5 +1t MLA", "TP1 best, 32t", b8_d5, "1-proc", "427848"),
+            ("D6", "D6 +TP2 LocalDRAM", "64c (32/sock) 3-node", b8_d6, "3-proc median", "427915,427916,427917"),
+        ]:
+            w.writerow([st, lbl, sub, f"{ms_v:.2f}", f"{8000.0/ms_v:.4f}", f"{b8_d0/ms_v:.4f}", est, jobs])
+
     base_runs = [json.loads((probes / f"decode-critical-v1/run-{j}/clean.json").read_text())
                  for j in ("423280", "423281", "423282")]
     conf_runs = [json.loads((probes / f"decode-confirm-v1/run-{j}/clean.json").read_text())
                  for j in ("425664", "425665", "425666")]
+    tp2_32_v2 = json.loads((probes / "decode-tp2-v2/run-427907/clean.json").read_text())
 
-    def base_bucket(r):
+    def base_b(r):
         p = next(z for z in r["rows"] if z["mode"] == "parts")
         d = p["parts"]
-        mlp = d["MLP other / fp8_mm"] + d["MLP other"]
-        mla = d["MLA other / fp8_mm"] + d["MLA other"]
-        kda = d["KDA other"]
-        lo = d["layer other"]
-        out = p["wall"] - sum(d.values())
-        return dict(MLP=mlp, MLA=mla, KDA=kda, layer_other=lo, outside=out, wall=p["wall"])
+        return dict(MLP=d["MLP other / fp8_mm"]+d["MLP other"], MLA=d["MLA other / fp8_mm"]+d["MLA other"],
+                    KDA=d["KDA other"], mHC=d["layer other"], outside=p["wall"]-sum(d.values()), wall=p["wall"])
 
-    def opt_bucket(r, wl):
-        p = next(z for z in r["rows"] if z["workload"] == wl and z["phase"] == "decode" and z["arm"] == "parts_opt")
+    def opt_b(r):
+        p = next(z for z in r["rows"] if z["workload"] == "gsm256" and z["arm"] == "parts_opt")
         d = p["parts"]
-        mlp = d["MoE"] + d["Dense MLP"]
-        mla = d["MLA"]
-        kda = d["KDA"]
-        lo = d["layer other"]
-        out = p["wall"] - sum(d.values())
-        return dict(MLP=mlp, MLA=mla, KDA=kda, layer_other=lo, outside=out, wall=p["wall"])
+        return dict(MLP=d["MoE"]+d["Dense MLP"], MLA=d["MLA"], KDA=d["KDA"],
+                    mHC=d["layer other"], outside=p["wall"]-sum(d.values()), wall=p["wall"])
+
+    def tp2_b(r):
+        p = next(z for z in r["rows"] if z["mode"] == "b1_parts")
+        d = p["parts"]
+        return dict(MLP=d["MoE"]+d["Dense MLP"], MLA=d["MLA"], KDA=d["KDA"],
+                    mHC=d["mHC"], outside=d["embed+head"]+(p["wall"]-sum(d.values())), wall=p["wall"])
 
     with (DATA / "e2e_attribution.csv").open("w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["series", "component", "ms", "share_pct", "jobs"])
         for series, dicts, jobs in [
-            ("B1 Baseline (7-switch, 16t-spin0)", [base_bucket(r) for r in base_runs], "423280,423281,423282"),
-            ("B1 Optimized (16t-spin3000)", [opt_bucket(r, "gsm256") for r in conf_runs], "425664,425665,425666"),
-            ("B8 Optimized (m8, 16t-spin3000)", [opt_bucket(r, "m8") for r in conf_runs], "425664,425665,425666"),
+            ("D0 Baseline (TP1 16t)", [base_b(r) for r in base_runs], "423280,423281,423282"),
+            ("D3 Wired (TP1 16t)", [opt_b(r) for r in conf_runs], "425664,425665,425666"),
+            ("D6 Final (TP2 32t/sock)", [tp2_b(tp2_32_v2)], "427907"),
         ]:
             for comp, label in [("MLP", "MoE + Dense MLP"), ("MLA", "MLA attention"),
-                                ("KDA", "KDA attention"), ("layer_other", "Layer other (mHC/norms)"),
-                                ("outside", "Outside timed modules")]:
+                                ("KDA", "KDA attention"), ("mHC", "mHC / norms"),
+                                ("outside", "Embed + head + outside")]:
                 ms_val = 1000 * _med([x[comp] for x in dicts])
                 pct = _med([100 * x[comp] / x["wall"] for x in dicts])
                 w.writerow([series, label, f"{ms_val:.2f}", f"{pct:.2f}", jobs])
 
-    # 4. Thread / socket scaling wave
-    scale_watch = [json.loads(line) for line in (probes / "decode-scale-v1/watchlist.jsonl").read_text().splitlines()]
-    with (DATA / "e2e_thread_scaling.csv").open("w", newline="") as f:
+    with (DATA / "e2e_tp2_scaling.csv").open("w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["config", "threads", "spin", "job", "b1_arm0_ms", "b1_arm2_ms", "b1_arm2_mhc_ms",
-                    "b8_arm0_ms", "b8_arm2_ms", "b8_arm2_mhc_ms"])
-        for spec in scale_watch:
-            r = json.loads((probes / f"decode-scale-v1/run-{spec['job']}/clean.json").read_text())
-            g = lambda *ms: 1000 * _med([z["wall"] for z in r["rows"] if z["mode"] in ms])
-            w.writerow([
-                spec["config"], spec["threads"], spec["spin"], spec["job"],
-                f"{g('b1_arm0'):.2f}", f"{g('b1_arm2_0', 'b1_arm2_1'):.2f}", f"{g('b1_arm2_mhc_0', 'b1_arm2_mhc_1'):.2f}",
-                f"{g('b8_arm0'):.2f}", f"{g('b8_arm2_0', 'b8_arm2_1'):.2f}", f"{g('b8_arm2_mhc_0', 'b8_arm2_mhc_1'):.2f}",
-            ])
+        w.writerow(["config", "total_cores", "job", "b1_ms", "b8_ms"])
+        for j, cfg, cores in [("427907", "tp2-32t", 64), ("427908", "tp2-48t", 96), ("427909", "tp2-60t", 120)]:
+            r = json.loads((probes / f"decode-tp2-v2/run-{j}/clean.json").read_text())
+            b1 = 1000 * _med([z["wall"] for z in r["rows"] if z["mode"] in ("b1_0", "b1_1", "b1_2")])
+            b8 = 1000 * _med([z["wall"] for z in r["rows"] if z["mode"] in ("b8_0", "b8_1", "b8_2")])
+            w.writerow([cfg, cores, j, f"{b1:.2f}", f"{b8:.2f}"])
+
+    with (DATA / "e2e_gsm8k_signoff.csv").open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["arm", "correct", "total", "accuracy_pct", "decode_tok_s", "node_hours", "jobs"])
+        w.writerow(["GPU Oracle (TP4 H200)", gsm_tp2["gpu_correct"], 1319, f"{gsm_tp2['gpu_pct']:.2f}", "", "20.57 H200-dev-h", "gsm-full-paired-v1"])
+        w.writerow(["CPU TP1 Baseline (16t)", gsm_tp2["tp1_correct"], 1319, f"{gsm_tp2['tp1_pct']:.2f}", "0.319", "106.14 EMR-node-h", "gsm-full-paired-v1"])
+        w.writerow(["CPU TP2 Optimized (64c)", gsm_tp2["tp2_correct"], 1319, f"{gsm_tp2['tp2_pct']:.2f}", f"{gsm_tp2['mean_decode_tok_s']:.3f}", f"{gsm_tp2['node_hours']:.2f} EMR-node-h", "427958-427967"])
 
 
 def render() -> None:
-    wrows = {r["key"]: r for r in csv.DictReader((DATA / "e2e_workloads.csv").open())}
-    lrows = list(csv.DictReader((DATA / "e2e_b1_ladder.csv").open()))
+    b1_rows = list(csv.DictReader((DATA / "e2e_b1_ladder.csv").open()))
+    b8_rows = list(csv.DictReader((DATA / "e2e_b8_ladder.csv").open()))
     arows = list(csv.DictReader((DATA / "e2e_attribution.csv").open()))
-    trows = list(csv.DictReader((DATA / "e2e_thread_scaling.csv").open()))
+    trows = list(csv.DictReader((DATA / "e2e_tp2_scaling.csv").open()))
 
     FONT = '-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'
     NAVY, SLATE, GRID = "#0b2447", "#5b6b80", "#eef2f7"
-    RED, GREEN, TEAL, BLUE = "#c0504d", "#2f6f4f", "#18796e", "#1b6ca8"
+    RED, GREEN, TEAL = "#c0504d", "#2f6f4f", "#18796e"
 
     def save_png(svg_str: str, out_name: str) -> None:
-        subprocess.run(
-            ["rsvg-convert", "-z", "2", "-o", str(DATA / out_name)],
-            input=svg_str.encode(),
-            check=True,
-        )
+        subprocess.run(["rsvg-convert", "-z", "2", "-o", str(DATA / out_name)], input=svg_str.encode(), check=True)
 
-    # ── Chart 1: DSv4-style 2-panel vertical bar chart (Prefill & Decode throughput, tok/s) ──
-    W, H = 1240, 560
+    # ── Chart 1: Progressive B1 Decode Bar Chart (D0 -> D6) ──
+    W, H = 1280, 540
     s = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" font-family="{FONT}">',
          f'<rect width="{W}" height="{H}" fill="#ffffff"/>',
-         f'<text x="48" y="36" font-size="21" font-weight="700" fill="{NAVY}">GLM-5.3-Flash CPU End-to-End Throughput — Baseline vs. Optimized (EMR)</text>',
-         f'<text x="48" y="60" font-size="12" fill="{SLATE}">Real 45-layer FP8 checkpoint, TP1, 16 spread workers on Xeon 8592+ (DDR5-5600), 3-node replicated medians. Higher is better. Exact bit-identical logits.</text>',
-         f'<rect x="48" y="76" width="13" height="13" fill="{RED}" rx="2"/>',
-         f'<text x="67" y="87" font-size="11.5" fill="{SLATE}">Baseline (all-off / 7-switch, spin=0)</text>',
-         f'<rect x="305" y="76" width="13" height="13" fill="{GREEN}" rx="2"/>',
-         f'<text x="324" y="87" font-size="11.5" fill="{SLATE}">Optimized (wired Phase-1 native KDA + block64 MoE + 45L mHC, spin=3000)</text>']
+         f'<text x="48" y="36" font-size="21" font-weight="700" fill="{NAVY}">GLM-5.3-Flash Progressive B1 Decode Optimization Journey on EMR (D0 → D6)</text>',
+         f'<text x="48" y="60" font-size="12" fill="{SLATE}">Real 45-layer FP8 checkpoint (GSM8K Q256, 79-tok prompt). Higher tok/s is better. Full 1,319-Q GSM8K signoff on D6 TP2: 95.60% (vs 95.07% H200 GPU).</text>']
 
-    def grouped_panel(title, unit, groups, x0, y0, w, h, ymax, ystep):
-        top, plotH = y0 + 30, h - 78
-        Y = lambda v: top + plotH - (v / ymax) * plotH
-        s.append(f'<text x="{x0}" y="{y0+14}" font-size="15" font-weight="700" fill="{NAVY}">{escape(title)}</text>')
-        gv = 0.0
-        while gv <= ymax + 1e-9:
-            yy = Y(gv)
-            s.append(f'<line x1="{x0}" y1="{yy:.1f}" x2="{x0+w}" y2="{yy:.1f}" stroke="{GRID}"/>')
-            s.append(f'<text x="{x0-8}" y="{yy+4:.1f}" font-size="10.5" fill="#7c93ad" text-anchor="end">{gv:.1f}</text>')
-            gv += ystep
-        s.append(f'<line x1="{x0}" y1="{top+plotH:.1f}" x2="{x0+w}" y2="{top+plotH:.1f}" stroke="#cbd5e1"/>')
-        s.append(f'<text x="{x0-42}" y="{top+plotH/2:.1f}" font-size="11" fill="{SLATE}" transform="rotate(-90 {x0-42} {top+plotH/2:.1f})" text-anchor="middle">{escape(unit)}</text>')
-        ng = len(groups)
-        ggap = 36
-        gw = (w - ggap * (ng - 1)) / ng
-        bw = min(74, (gw - 16) / 2)
-        for i, (glabel, gsub, bval, oval, sp) in enumerate(groups):
-            gx = x0 + i * (gw + ggap) + (gw - (2 * bw + 12)) / 2
-            for j, (val, col, tag) in enumerate([(bval, RED, "base"), (oval, GREEN, f"{sp:.2f}×")]):
-                bx = gx + j * (bw + 12)
-                yv = Y(val)
-                bh = top + plotH - yv
-                s.append(f'<rect x="{bx:.1f}" y="{yv:.1f}" width="{bw:.1f}" height="{bh:.1f}" fill="{col}" rx="3"/>')
-                s.append(f'<text x="{bx+bw/2:.1f}" y="{yv-8:.1f}" font-size="14" font-weight="700" fill="{col}" text-anchor="middle">{val:.2f}</text>')
-                if bh > 24:
-                    s.append(f'<text x="{bx+bw/2:.1f}" y="{yv+17:.1f}" font-size="10.5" font-weight="600" fill="#ffffff" text-anchor="middle">{escape(tag)}</text>')
-            cx = gx + bw + 6
-            s.append(f'<text x="{cx:.1f}" y="{top+plotH+19:.1f}" font-size="12" font-weight="600" fill="{NAVY}" text-anchor="middle">{escape(glabel)}</text>')
-            s.append(f'<text x="{cx:.1f}" y="{top+plotH+34:.1f}" font-size="10" fill="{SLATE}" text-anchor="middle">{escape(gsub)}</text>')
+    px0, py0, pw, ph = 82, 98, 1150, 352
+    ymax = 3.0
+    Y = lambda v: py0 + ph - (v / ymax) * ph
+    for gv in (0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0):
+        yy = Y(gv)
+        s.append(f'<line x1="{px0}" y1="{yy:.1f}" x2="{px0+pw}" y2="{yy:.1f}" stroke="{GRID}"/>')
+        s.append(f'<text x="{px0-10}" y="{yy+4:.1f}" font-size="10.5" fill="#7c93ad" text-anchor="end">{gv:.1f}</text>')
+    s.append(f'<line x1="{px0}" y1="{py0+ph:.1f}" x2="{px0+pw}" y2="{py0+ph:.1f}" stroke="#cbd5e1"/>')
+    s.append(f'<text x="32" y="{py0+ph/2:.1f}" font-size="11.5" fill="{SLATE}" transform="rotate(-90 32 {py0+ph/2:.1f})" text-anchor="middle">B1 decode tok/s</text>')
 
-    def tps(key, toks):
-        r = wrows[key]
-        b = float(r["all_off_ms"] or r["seven_switch_spin0_ms"])
-        o = float(r["opt_spin3000_ms"])
-        return 1000.0 * toks / b, 1000.0 * toks / o, float(r["total_speedup_vs_anchor"])
+    gap = 20
+    bw = (pw - gap * (len(b1_rows) - 1)) / len(b1_rows)
+    for i, r in enumerate(b1_rows):
+        x = px0 + i * (bw + gap)
+        val, ms_v, sp = float(r["tok_s"]), float(r["ms_per_token"]), float(r["speedup_vs_d0"])
+        col = RED if i == 0 else (GREEN if i == len(b1_rows) - 1 else TEAL)
+        yv = Y(val)
+        bh = py0 + ph - yv
+        s.append(f'<rect x="{x:.1f}" y="{yv:.1f}" width="{bw:.1f}" height="{bh:.1f}" fill="{col}" rx="3"/>')
+        s.append(f'<text x="{x+bw/2:.1f}" y="{yv-9:.1f}" font-size="14.5" font-weight="700" fill="{col}" text-anchor="middle">{val:.2f} tok/s</text>')
+        if bh > 38:
+            s.append(f'<text x="{x+bw/2:.1f}" y="{yv+18:.1f}" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">{sp:.2f}×</text>')
+            s.append(f'<text x="{x+bw/2:.1f}" y="{yv+34:.1f}" font-size="10" fill="#e2e8f0" text-anchor="middle">{ms_v:,.0f} ms</text>')
+        else:
+            s.append(f'<text x="{x+bw/2:.1f}" y="{yv-26:.1f}" font-size="10.5" font-weight="600" fill="{SLATE}" text-anchor="middle">{sp:.2f}× ({ms_v:,.0f} ms)</text>')
+        s.append(f'<text x="{x+bw/2:.1f}" y="{py0+ph+19:.1f}" font-size="11.5" font-weight="700" fill="{NAVY}" text-anchor="middle">{escape(r["short_label"])}</text>')
+        s.append(f'<text x="{x+bw/2:.1f}" y="{py0+ph+34:.1f}" font-size="9.5" fill="{SLATE}" text-anchor="middle">{escape(r["sub_label"])}</text>')
 
-    prefill_groups = [
-        ("B1 Prefill (fresh8)", "8 prompt tokens", *tps("fresh8_prefill", 8)),
-        ("B8 Prefill (m8)", "8 reqs × 1 tok", *tps("m8_prefill", 8)),
-    ]
-    decode_groups = [
-        ("B1 Decode (fresh8)", "short context", *tps("fresh8_decode", 1)),
-        ("B1 Decode (GSM8K)", "Q256, 79-tok prompt", *tps("gsm256_decode", 1)),
-        ("B8 Decode (m8)", "8 concurrent reqs", *tps("m8_decode", 8)),
-    ]
-    grouped_panel("Prefill Throughput (TTFT)", "prefill tok/s", prefill_groups, 72, 118, 460, 395, 2.0, 0.5)
-    grouped_panel("Decode Throughput (TPOT / Agg)", "decode tok/s", decode_groups, 610, 118, 585, 395, 2.0, 0.5)
-    s.append(f'<text x="48" y="{H-16}" font-size="10.5" fill="#7c93ad">Sources: jobs 411713/411897/411899 (all-off), 425602-604 (B1 GSM8K anchor), 425664-666 (3-node confirmation). GSM8K full-set accuracy: CPU 94.92% vs GPU 95.07% (1,319 Q).</text>')
+    s.append(f'<text x="48" y="{H-16}" font-size="10.5" fill="#7c93ad">Analytical EMR weight-streaming roofs (22.69 GB/tok): 1-socket 12.65 tok/s, 2-socket TP2 25.30 tok/s (D6 = 10.3% of 2-sock roof). D6 verified across 69,741 GSM8K tokens (2.605 tok/s mean).</text>')
     s.append("</svg>")
-    save_png("".join(s), "e2e_speedups_v3.png")
+    save_png("".join(s), "e2e_progression_v4.png")
 
-    # ── Chart 2: DSv4-style progressive vertical bar chart (B1 GSM8K Q256 Decode Progression) ──
-    W2, H2 = 1240, 520
+    # ── Chart 2: Progressive B8 Decode Bar Chart (D0 -> D6) + GSM8K Campaign Cost ──
+    W2, H2 = 1280, 540
     s2 = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W2} {H2}" width="{W2}" height="{H2}" font-family="{FONT}">',
           f'<rect width="{W2}" height="{H2}" fill="#ffffff"/>',
-          f'<text x="48" y="36" font-size="21" font-weight="700" fill="{NAVY}">Decode (B1 GSM8K Q256) Wall-Time Progression on EMR</text>',
-          f'<text x="48" y="59" font-size="12" fill="{SLATE}">Real 45-layer FP8 model, 16 spread workers (TP1). Higher tok/s is better. Dashed line = measured 16-core read-only scan of the 11.07 GB FP8 weights (2.07 tok/s; not a compute ceiling).</text>']
+          f'<text x="48" y="36" font-size="21" font-weight="700" fill="{NAVY}">GLM-5.3-Flash B8 Decode Progression (13.91×) &amp; Full 1,319-Q GSM8K Campaign Cost</text>',
+          f'<text x="48" y="60" font-size="12" fill="{SLATE}">Left: B8 aggregate decode throughput (D0 → D6, higher is better). Right: real end-to-end EMR node-hours for all 1,319 GSM8K questions (lower is better).</text>']
 
-    px0, py0, pw, ph = 84, 96, 1108, 345
-    ymax2 = 2.30
-    Y2 = lambda v: py0 + ph - (v / ymax2) * ph
-    for gv in (0.0, 0.5, 1.0, 1.5, 2.0):
+    bx0, by0, bw_p, bh_p = 80, 108, 770, 340
+    s2.append(f'<text x="{bx0}" y="{by0-14}" font-size="15" font-weight="700" fill="{NAVY}">A. B8 Aggregate Decode Throughput (m8, tok/s)</text>')
+    ymax2 = 9.5
+    Y2 = lambda v: by0 + bh_p - (v / ymax2) * bh_p
+    for gv in (0, 2, 4, 6, 8):
         yy = Y2(gv)
-        s2.append(f'<line x1="{px0}" y1="{yy:.1f}" x2="{px0+pw}" y2="{yy:.1f}" stroke="{GRID}"/>')
-        s2.append(f'<text x="{px0-10}" y="{yy+4:.1f}" font-size="10.5" fill="#7c93ad" text-anchor="end">{gv:.1f}</text>')
-    s2.append(f'<line x1="{px0}" y1="{py0+ph:.1f}" x2="{px0+pw}" y2="{py0+ph:.1f}" stroke="#cbd5e1"/>')
-    s2.append(f'<text x="34" y="{py0+ph/2:.1f}" font-size="11.5" fill="{SLATE}" transform="rotate(-90 34 {py0+ph/2:.1f})" text-anchor="middle">B1 decode tok/s</text>')
+        s2.append(f'<line x1="{bx0}" y1="{yy:.1f}" x2="{bx0+bw_p}" y2="{yy:.1f}" stroke="{GRID}"/>')
+        s2.append(f'<text x="{bx0-8}" y="{yy+4:.1f}" font-size="10.5" fill="#7c93ad" text-anchor="end">{gv}</text>')
+    s2.append(f'<line x1="{bx0}" y1="{by0+bh_p:.1f}" x2="{bx0+bw_p}" y2="{by0+bh_p:.1f}" stroke="#cbd5e1"/>')
+    s2.append(f'<text x="32" y="{by0+bh_p/2:.1f}" font-size="11" fill="{SLATE}" transform="rotate(-90 32 {by0+bh_p/2:.1f})" text-anchor="middle">agg decode tok/s</text>')
 
-    # Dashed 16-core weight-scan reference (11.07 GB / 482.8 ms = 2.071 tok/s)
-    yr2 = Y2(2.071)
-    s2.append(f'<line x1="{px0}" y1="{yr2:.1f}" x2="{px0+pw}" y2="{yr2:.1f}" stroke="{BLUE}" stroke-width="2" stroke-dasharray="7 5"/>')
-    s2.append(f'<text x="{px0}" y="{yr2-7:.1f}" font-size="11" font-weight="600" fill="{BLUE}">16-core read-only weight scan: 2.07 tok/s (483 ms for 11.07 GB; omits compute/KDA/MLA — TP2 needed to unlock dual-socket BW)</text>')
+    g2 = 18
+    barw = (bw_p - g2 * (len(b8_rows) - 1)) / len(b8_rows)
+    for i, r in enumerate(b8_rows):
+        x = bx0 + i * (barw + g2)
+        val, sp = float(r["agg_tok_s"]), float(r["speedup_vs_d0"])
+        col = RED if i == 0 else (GREEN if i == len(b8_rows) - 1 else TEAL)
+        yv = Y2(val)
+        bh = by0 + bh_p - yv
+        s2.append(f'<rect x="{x:.1f}" y="{yv:.1f}" width="{barw:.1f}" height="{bh:.1f}" fill="{col}" rx="3"/>')
+        s2.append(f'<text x="{x+barw/2:.1f}" y="{yv-8:.1f}" font-size="14" font-weight="700" fill="{col}" text-anchor="middle">{val:.2f}</text>')
+        if bh > 26:
+            s2.append(f'<text x="{x+barw/2:.1f}" y="{yv+18:.1f}" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">{sp:.2f}×</text>')
+        s2.append(f'<text x="{x+barw/2:.1f}" y="{by0+bh_p+19:.1f}" font-size="11" font-weight="700" fill="{NAVY}" text-anchor="middle">{escape(r["short_label"])}</text>')
+        s2.append(f'<text x="{x+barw/2:.1f}" y="{by0+bh_p+33:.1f}" font-size="9.2" fill="{SLATE}" text-anchor="middle">{escape(r["sub_label"])}</text>')
 
-    # Pick the clean 5-stage progressive story from e2e_b1_ladder.csv + D4 next
-    by_step = {r["step"]: float(r["ms_per_token"]) for r in lrows}
-    d0 = 1000.0 / by_step["7-switch baseline (16t, spin=0)"]
-    d1 = 1000.0 / by_step["+ Native KDA decode (34 layers)"]
-    d2 = 1000.0 / by_step["+ Composed block64_handoff MoE (42L)"]
-    d3 = 1000.0 / by_step["+ GOMP_SPINCOUNT=3000 (16t, confirmed)"]
-    stages = [
-        ("D0 Baseline", "7-switch, 16t-spin0", d0, by_step["7-switch baseline (16t, spin=0)"], RED, "1.00×"),
-        ("D1 +KDA Decode", "native C++ 34L", d1, by_step["+ Native KDA decode (34 layers)"], TEAL, f"{d1/d0:.2f}×"),
-        ("D2 +MoE Handoff", "block64_handoff 42L", d2, by_step["+ Composed block64_handoff MoE (42L)"], TEAL, f"{d2/d0:.2f}×"),
-        ("D3 +45L mHC + Spin", "confirmed 3-node", d3, by_step["+ GOMP_SPINCOUNT=3000 (16t, confirmed)"], GREEN, f"{d3/d0:.2f}×"),
-        ("D4 +Parallel MoE / TP2", "dual-socket target", None, None, "#c9d3df", "pending"),
-    ]
-    gap2 = 34
-    bw2 = (pw - gap2 * (len(stages) - 1)) / len(stages)
-    for i, (lbl, sub, val, ms_v, col, tag) in enumerate(stages):
-        x = px0 + i * (bw2 + gap2)
-        if val is None:
-            gh = Y2(1.40)
-            s2.append(f'<rect x="{x:.1f}" y="{gh:.1f}" width="{bw2:.1f}" height="{py0+ph-gh:.1f}" fill="#f1f5f9" stroke="#9db0c6" stroke-width="1.5" stroke-dasharray="6 4" rx="3"/>')
-            s2.append(f'<text x="{x+bw2/2:.1f}" y="{(gh+py0+ph)/2:.1f}" font-size="13" font-weight="600" fill="#7c93ad" text-anchor="middle">next opportunity</text>')
-            s2.append(f'<text x="{x+bw2/2:.1f}" y="{(gh+py0+ph)/2+18:.1f}" font-size="11" fill="#7c93ad" text-anchor="middle">(~1.5×–2.2× est.)</text>')
+    cx0, cy0, cw, ch = 930, 108, 300, 340
+    s2.append(f'<text x="{cx0}" y="{cy0-14}" font-size="15" font-weight="700" fill="{NAVY}">B. Full 1,319-Q GSM8K Cost</text>')
+    ymax_c = 120.0
+    Yc = lambda v: cy0 + ch - (v / ymax_c) * ch
+    for gv in (0, 25, 50, 75, 100):
+        yy = Yc(gv)
+        s2.append(f'<line x1="{cx0}" y1="{yy:.1f}" x2="{cx0+cw}" y2="{yy:.1f}" stroke="{GRID}"/>')
+        s2.append(f'<text x="{cx0-8}" y="{yy+4:.1f}" font-size="10.5" fill="#7c93ad" text-anchor="end">{gv}</text>')
+    s2.append(f'<line x1="{cx0}" y1="{cy0+ch:.1f}" x2="{cx0+cw}" y2="{cy0+ch:.1f}" stroke="#cbd5e1"/>')
+    s2.append(f'<text x="{cx0-42}" y="{cy0+ch/2:.1f}" font-size="11" fill="{SLATE}" transform="rotate(-90 {cx0-42} {cy0+ch/2:.1f})" text-anchor="middle">EMR node-hours</text>')
+
+    cbw = 96
+    for idx, (lbl, sub, val, col, tag) in enumerate([("TP1 Baseline", "94.92% acc", 106.14, RED, "1.0×"), ("TP2 Final (D6)", "95.60% acc", 14.96, GREEN, "7.10× less")]):
+        x = cx0 + 36 + idx * (cbw + 48)
+        yv = Yc(val)
+        bh = cy0 + ch - yv
+        s2.append(f'<rect x="{x:.1f}" y="{yv:.1f}" width="{cbw}" height="{bh:.1f}" fill="{col}" rx="3"/>')
+        s2.append(f'<text x="{x+cbw/2:.1f}" y="{yv-9:.1f}" font-size="15" font-weight="700" fill="{col}" text-anchor="middle">{val:.1f} h</text>')
+        if bh > 28:
+            s2.append(f'<text x="{x+cbw/2:.1f}" y="{yv+20:.1f}" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">{tag}</text>')
         else:
-            yv = Y2(val)
-            bh = py0 + ph - yv
-            s2.append(f'<rect x="{x:.1f}" y="{yv:.1f}" width="{bw2:.1f}" height="{bh:.1f}" fill="{col}" rx="3"/>')
-            s2.append(f'<text x="{x+bw2/2:.1f}" y="{yv-10:.1f}" font-size="16" font-weight="700" fill="{col}" text-anchor="middle">{val:.2f} tok/s</text>')
-            if bh > 36:
-                s2.append(f'<text x="{x+bw2/2:.1f}" y="{yv+20:.1f}" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">{tag}</text>')
-                s2.append(f'<text x="{x+bw2/2:.1f}" y="{yv+36:.1f}" font-size="10.5" fill="#e2e8f0" text-anchor="middle">{ms_v:,.0f} ms</text>')
-        s2.append(f'<text x="{x+bw2/2:.1f}" y="{py0+ph+20:.1f}" font-size="12" font-weight="700" fill="{NAVY}" text-anchor="middle">{escape(lbl)}</text>')
-        s2.append(f'<text x="{x+bw2/2:.1f}" y="{py0+ph+36:.1f}" font-size="10.5" fill="{SLATE}" text-anchor="middle">{escape(sub)}</text>')
+            s2.append(f'<text x="{x+cbw/2:.1f}" y="{yv-27:.1f}" font-size="11" font-weight="700" fill="{GREEN}" text-anchor="middle">{tag}</text>')
+        s2.append(f'<text x="{x+cbw/2:.1f}" y="{cy0+ch+19:.1f}" font-size="11.5" font-weight="700" fill="{NAVY}" text-anchor="middle">{lbl}</text>')
+        s2.append(f'<text x="{x+cbw/2:.1f}" y="{cy0+ch+34:.1f}" font-size="10" fill="{SLATE}" text-anchor="middle">{sub}</text>')
 
-    s2.append(f'<text x="48" y="{H2-16}" font-size="10.5" fill="#7c93ad">Solid = measured 3-node EMR medians (jobs 425602-604, 425664-666); dashed ghost = next architectural lever (parallel-across-experts MoE + TP2).</text>')
+    s2.append(f'<text x="48" y="{H2-16}" font-size="10.5" fill="#7c93ad">Full GSM8K accuracy (1,319 Q): TP2 CPU 95.60% (1,261/1,319) vs H200 GPU 95.07% (1,254/1,319) vs TP1 CPU 94.92% (1,252/1,319). TP2 wall time: 1h 47m on 10 EMR nodes.</text>')
     s2.append("</svg>")
-    save_png("".join(s2), "e2e_progression_v3.png")
+    save_png("".join(s2), "e2e_speedups_v4.png")
 
-    # ── Chart 3: DSv4-style vertical stacked attribution + thread scaling vertical bars ──
-    W3, H3 = 1240, 540
+    # ── Chart 3: B1 Attribution (D0 -> D3 -> D6) + TP2 Thread Scaling ──
+    W3, H3 = 1280, 540
     s3 = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W3} {H3}" width="{W3}" height="{H3}" font-family="{FONT}">',
           f'<rect width="{W3}" height="{H3}" fill="#ffffff"/>',
-          f'<text x="48" y="36" font-size="21" font-weight="700" fill="{NAVY}">GLM-5.3-Flash Decode Time Attribution &amp; Global Thread Scaling (EMR)</text>',
-          f'<text x="48" y="59" font-size="12" fill="{SLATE}">Left: exclusive module latency before vs. after wiring Phase-1 native stack (ms/token). Right: global OMP thread sweep on Arm 2 + 45L mHC (TP1).</text>']
+          f'<text x="48" y="36" font-size="21" font-weight="700" fill="{NAVY}">GLM-5.3-Flash B1 Attribution Across Milestones (D0 → D3 → D6) &amp; TP2 Scaling</text>',
+          f'<text x="48" y="60" font-size="12" fill="{SLATE}">Left: exclusive module latency across optimization milestones (ms/token). Right: TP2 dual-socket local-DRAM thread sweep (64, 96, 120 cores).</text>']
 
     comp_colors = [
         ("MoE + Dense MLP", "#2f6f4f"),
         ("MLA attention", "#1b6ca8"),
         ("KDA attention", "#d97706"),
-        ("Layer other (mHC/norms)", "#7c3aed"),
-        ("Outside timed modules", "#94a3b8"),
+        ("mHC / norms", "#7c3aed"),
+        ("Embed + head + outside", "#94a3b8"),
     ]
-    # Left panel: 2 tall vertical stacked bars (B1 Baseline vs B1 Opt)
-    ax0, ay0, aw, ah = 84, 118, 430, 330
-    s3.append(f'<text x="{ax0}" y="{ay0-14}" font-size="15" font-weight="700" fill="{NAVY}">A. B1 Decode Attribution (ms/token)</text>')
+    ax0, ay0, aw, ah = 84, 116, 560, 330
+    s3.append(f'<text x="{ax0}" y="{ay0-14}" font-size="15" font-weight="700" fill="{NAVY}">A. B1 Decode Attribution: D0 → D3 → D6 (ms/token)</text>')
     ymax3 = 3500.0
     Y3 = lambda v: ay0 + ah - (v / ymax3) * ah
     for gv in (0, 500, 1000, 1500, 2000, 2500, 3000):
@@ -310,64 +270,58 @@ def render() -> None:
     s3.append(f'<line x1="{ax0}" y1="{ay0+ah:.1f}" x2="{ax0+aw}" y2="{ay0+ah:.1f}" stroke="#cbd5e1"/>')
     s3.append(f'<text x="34" y="{ay0+ah/2:.1f}" font-size="11" fill="{SLATE}" transform="rotate(-90 34 {ay0+ah/2:.1f})" text-anchor="middle">ms / token</text>')
 
-    b1_series = [
-        ("B1 Baseline (7-switch, 16t-spin0)", "Baseline", "16t-spin0"),
-        ("B1 Optimized (16t-spin3000)", "Optimized", "16t-spin3000"),
-    ]
-    sbw = 104
-    for idx, (sname, lbl, sub) in enumerate(b1_series):
-        bx = ax0 + 36 + idx * (sbw + 54)
+    sbw = 96
+    for idx, (sname, lbl, sub) in enumerate([("D0 Baseline (TP1 16t)", "D0 Baseline", "TP1 16t"),
+                                             ("D3 Wired (TP1 16t)", "D3 Wired", "TP1 16t"),
+                                             ("D6 Final (TP2 32t/sock)", "D6 Final", "TP2 64c")]):
+        bx = ax0 + 26 + idx * (sbw + 40)
         cum = 0.0
         for cname, col in comp_colors:
             row = next(r for r in arows if r["series"] == sname and r["component"] == cname)
             v = float(row["ms"])
-            y_bot = Y3(cum)
-            y_top = Y3(cum + v)
+            y_bot, y_top = Y3(cum), Y3(cum + v)
             hseg = y_bot - y_top
             s3.append(f'<rect x="{bx:.1f}" y="{y_top:.1f}" width="{sbw}" height="{hseg:.1f}" fill="{col}"/>')
-            if hseg > 18:
-                s3.append(f'<text x="{bx+sbw/2:.1f}" y="{(y_top+y_bot)/2+4:.1f}" font-size="10.5" font-weight="700" fill="#ffffff" text-anchor="middle">{v:.0f}</text>')
+            if hseg > 17:
+                s3.append(f'<text x="{bx+sbw/2:.1f}" y="{(y_top+y_bot)/2+4:.1f}" font-size="10" font-weight="700" fill="#ffffff" text-anchor="middle">{v:.0f}</text>')
             cum += v
         s3.append(f'<text x="{bx+sbw/2:.1f}" y="{Y3(cum)-9:.1f}" font-size="14" font-weight="700" fill="{NAVY}" text-anchor="middle">{cum:,.0f} ms</text>')
         s3.append(f'<text x="{bx+sbw/2:.1f}" y="{ay0+ah+19:.1f}" font-size="12" font-weight="700" fill="{NAVY}" text-anchor="middle">{lbl}</text>')
         s3.append(f'<text x="{bx+sbw/2:.1f}" y="{ay0+ah+34:.1f}" font-size="10" fill="{SLATE}" text-anchor="middle">{sub}</text>')
 
-    # Legend next to stacked bars
-    lgx = ax0 + 312
+    lgx = ax0 + 422
     for idx, (cname, col) in enumerate(comp_colors):
-        lgy = ay0 + 28 + idx * 28
+        lgy = ay0 + 20 + idx * 28
         s3.append(f'<rect x="{lgx}" y="{lgy}" width="12" height="12" fill="{col}" rx="2"/>')
         s3.append(f'<text x="{lgx+18}" y="{lgy+10}" font-size="11" fill="{SLATE}">{escape(cname)}</text>')
 
-    # Right panel: Thread scaling vertical bars (B1 decode ms/token, lower is better)
-    tx0, ty0, tw, th = 640, 118, 550, 330
-    s3.append(f'<text x="{tx0}" y="{ty0-14}" font-size="15" font-weight="700" fill="{NAVY}">B. Global Thread Scaling on Arm 2 + mHC (B1 ms/token)</text>')
-    ymax4 = 1800.0
+    tx0, ty0, tw, th = 735, 116, 495, 330
+    s3.append(f'<text x="{tx0}" y="{ty0-14}" font-size="15" font-weight="700" fill="{NAVY}">B. TP2 Dual-Socket Thread Sweep (B1 ms/token)</text>')
+    ymax4 = 900.0
     Y4 = lambda v: ty0 + th - (v / ymax4) * th
-    for gv in (0, 300, 600, 900, 1200, 1500, 1800):
+    for gv in (0, 200, 400, 600, 800):
         yy = Y4(gv)
         s3.append(f'<line x1="{tx0}" y1="{yy:.1f}" x2="{tx0+tw}" y2="{yy:.1f}" stroke="{GRID}"/>')
         s3.append(f'<text x="{tx0-8}" y="{yy+4:.1f}" font-size="10.5" fill="#7c93ad" text-anchor="end">{gv}</text>')
     s3.append(f'<line x1="{tx0}" y1="{ty0+th:.1f}" x2="{tx0+tw}" y2="{ty0+th:.1f}" stroke="#cbd5e1"/>')
 
-    tgap = 22
-    tbw = (tw - tgap * (len(trows) - 1)) / len(trows)
+    tgap = 36
+    tbw = (tw - tgap * (len(trows) - 1) - 40) / len(trows)
     for i, r in enumerate(trows):
-        bx = tx0 + i * (tbw + tgap)
-        v = float(r["b1_arm2_mhc_ms"])
-        b8v = float(r["b8_arm2_mhc_ms"])
-        col = GREEN if r["config"] in ("16t-spin3000", "32t-spin3000") else (RED if r["config"] in ("64t-spin3000", "128t-spin3000") else TEAL)
+        bx = tx0 + 20 + i * (tbw + tgap)
+        v, b8v = float(r["b1_ms"]), float(r["b8_ms"])
+        col = GREEN if i == 0 else (TEAL if i == 1 else RED)
         yv = Y4(v)
         bh = ty0 + th - yv
         s3.append(f'<rect x="{bx:.1f}" y="{yv:.1f}" width="{tbw:.1f}" height="{bh:.1f}" fill="{col}" rx="3"/>')
-        s3.append(f'<text x="{bx+tbw/2:.1f}" y="{yv-8:.1f}" font-size="13.5" font-weight="700" fill="{col}" text-anchor="middle">{v:,.0f}</text>')
-        s3.append(f'<text x="{bx+tbw/2:.1f}" y="{yv+18:.1f}" font-size="10" fill="#ffffff" text-anchor="middle">B8: {b8v/1000:.2f}s</text>')
-        s3.append(f'<text x="{bx+tbw/2:.1f}" y="{ty0+th+19:.1f}" font-size="11" font-weight="700" fill="{NAVY}" text-anchor="middle">{escape(r["config"])}</text>')
-        s3.append(f'<text x="{bx+tbw/2:.1f}" y="{ty0+th+34:.1f}" font-size="9.5" fill="{SLATE}" text-anchor="middle">{"best B8" if r["config"]=="16t-spin3000" else ("best B1" if r["config"]=="32t-spin3000" else ("regresses" if r["config"] in ("64t-spin3000","128t-spin3000") else "anchor"))}</text>')
+        s3.append(f'<text x="{bx+tbw/2:.1f}" y="{yv-9:.1f}" font-size="15" font-weight="700" fill="{col}" text-anchor="middle">{v:,.0f} ms</text>')
+        s3.append(f'<text x="{bx+tbw/2:.1f}" y="{yv+20:.1f}" font-size="11" font-weight="600" fill="#ffffff" text-anchor="middle">B8: {b8v:,.0f} ms</text>')
+        s3.append(f'<text x="{bx+tbw/2:.1f}" y="{ty0+th+19:.1f}" font-size="12" font-weight="700" fill="{NAVY}" text-anchor="middle">{escape(r["config"])}</text>')
+        s3.append(f'<text x="{bx+tbw/2:.1f}" y="{ty0+th+34:.1f}" font-size="10" fill="{SLATE}" text-anchor="middle">{r["total_cores"]} total cores</text>')
 
-    s3.append(f'<text x="48" y="{H3-16}" font-size="10.5" fill="#7c93ad">Sources: jobs 423280-282 (B1 baseline), 425664-666 (B1/B8 opt 3-node), 425642-646 (scaling wave). Lower ms/token is better.</text>')
+    s3.append(f'<text x="48" y="{H3-16}" font-size="10.5" fill="#7c93ad">Sources: jobs 423280-282 (D0), 425664-666 (D3), 427907-909 (TP2 scaling), 427915-917 (D6 3-node confirmation). Lower ms/token is better.</text>')
     s3.append("</svg>")
-    save_png("".join(s3), "e2e_attribution_v3.png")
+    save_png("".join(s3), "e2e_attribution_v4.png")
 
 
 if __name__ == "__main__":
