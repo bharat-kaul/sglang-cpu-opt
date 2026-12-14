@@ -233,6 +233,12 @@ clean review = make all three moves YOURSELF first. The audit question is not "d
 
 ## Scope
 
+For documentation/chart delivery, apply the
+[image-hosting/browser gate](../../../../docs/methodology-playbook.md#image-hosting-and-browser-failures).
+Validate local rasters and published Pages assets separately, then check nonzero image
+dimensions in the user's browser on every affected report. HTTP200 from a cluster
+host or a filename bump alone does not prove browser rendering.
+
 Framework- and HW-agnostic; the method is the skill. Applies to both legs and to
 every reviewed deliverable — correctness/acceptance gates (`accuracy-oracle`,
 `coverage-gate`, `kernel-feasibility-gate`, `enablement-certificate`), provenance/

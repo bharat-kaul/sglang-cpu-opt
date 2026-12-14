@@ -267,7 +267,7 @@ The method is **not** a monolith. A thin **spine** (two orchestrators) *routes* 
 **leaf** skills, loading each only when its trigger condition is met and gating every step against the
 measured roofline. The spine decides *which* technique and *in what order*; the leaves *do* the work.
 
-![Spine-leaf structure: two orchestrators route a target through leaf skills, each roofline-gated](spine-leaf-slide_v2.png)
+![Spine-leaf structure: two orchestrators route a target through leaf skills, each roofline-gated](https://bharat-kaul.github.io/sglang-cpu-opt/images/c6175672e5611ca4aede7d69ac1cb9c8e20d281444e1c734b68339cc68e3b483/docs/spine-leaf-slide_v2.png)
 
 <details><summary>Same structure as a Mermaid source graph</summary>
 
@@ -783,6 +783,49 @@ never hand-edited pixels. No separate prompt is required to publish.
 >   verification. If browser verification is unavailable or fails, report that
 >   limitation rather than claiming the plot renders. Do not assume a format or
 >   cache explanation without checking the failed image request.
+
+### Image hosting and browser failures
+
+The PNGs used by README and active documentation are mirrored, byte-for-byte, on
+[the repository's GitHub Pages chart site](https://bharat-kaul.github.io/sglang-cpu-opt/).
+Embeds use `https://bharat-kaul.github.io/sglang-cpu-opt/images/<sha256>/<repo-path>`.
+Keep the original versioned rasters in Git. The content hash makes the hosted URL
+immutable; `check_doc_images.py` resolves these URLs back to local files and checks
+their hashes, raster format and shared-chart identity rather than skipping them as
+external images. It does **not** prove that the hosted asset has been deployed.
+
+This fixes a different failure from stale images: the affected browser could load
+`github.com` but not `raw.githubusercontent.com` (504/ORB failures), even while
+server-side curl returned valid PNGs. Bumping filenames, changing relative paths,
+or adding `?raw=true` did not repair that network route. Pages-hosted images loaded
+both directly and through GitHub's image proxy. Do not diagnose every blank chart
+as a stale cache; reproduce the failed request in the same browser first.
+
+Publication sequence (no model runs or new measurements):
+
+1. Generate changed charts, then run `bump_chart.py` as above. It refreshes existing
+   Pages embeds too. For newly added local embeds, run
+   `python plugin/validate/publish_doc_images.py rewrite`.
+2. Run `check_doc_images.py` and `test_doc_images.py`; commit the source-document
+   changes so the site builder reads the intended immutable Git snapshot.
+3. In a clean `gh-pages` worktree, preserve existing assets and build with the
+   publisher from the source worktree:
+   `python plugin/validate/publish_doc_images.py build --output /path/to/gh-pages-worktree
+   --refs HEAD origin/dsv4-tree-pilot origin/docs/glm5-kernel-performance-journey`.
+   Substitute the actual publication refs if working on another branch. The tool
+   inventories README and non-archive `docs/**/*.md`, validates every referenced
+   raster before writing, and records source commits in `publication.json`.
+4. Commit/push `gh-pages`, wait for deployment, and verify new assets in the browser
+   **before** pushing the source-document links. Repository Settings → Pages uses
+   **Deploy from a branch → gh-pages → / (root)**. Do not change visibility or
+   network/proxy settings as part of a chart fix.
+5. Verify the final README and each affected report on its actual published branch:
+   images must have nonzero `naturalWidth` and `naturalHeight`. Check the gallery
+   too. Historical archive snapshots and unrelated external badges are not rewritten.
+
+The [publisher](../plugin/validate/publish_doc_images.py) changes image transport
+only: it does not regenerate plots or alter performance numbers. Keep the numeric
+tables/inline views as accessible fallbacks, not a claim that a PNG has rendered.
 
 
 ---

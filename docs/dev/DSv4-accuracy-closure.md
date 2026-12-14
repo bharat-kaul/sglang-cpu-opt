@@ -9,7 +9,7 @@ Completed **2026-11-09** (the retained evidence directory was named on November 
 | CPU TP1, accuracy-fix configuration | 1246 / 1311 | 95.04% | 0 |
 | Fresh native GPU TP4 | 1245 / 1311 | 94.97% | 0 |
 
-![Matched full accuracy](../plots/dsv4_accuracy_full_20261109.png)
+![Matched full accuracy](https://bharat-kaul.github.io/sglang-cpu-opt/images/0b37c4fb1b5527a406318280dfd8a9ab8ba41c348f19c11cd492ee66f556dea6/docs/plots/dsv4_accuracy_full_20261109.png)
 
 **No aggregate CPU deficit in this run. Close the task-accuracy campaign.**
 The one-answer difference is not evidence of statistical superiority, numerical
