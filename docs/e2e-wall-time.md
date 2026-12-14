@@ -16,7 +16,7 @@ measurement.** The baseline is a 4L/8L dummy-weight extrapolation; EMR optimized
 and GNR use the full 43-layer real model. Only the latter two are matched runs.
 
 <!-- dsv4-comparison:start -->
-![Baseline versus EMR optimized versus GNR, with run types labeled](plots/dsv4_baseline_emr_gnr_20261112_v5.png)
+![Baseline versus EMR optimized versus GNR, with run types labeled](https://bharat-kaul.github.io/sglang-cpu-opt/images/e3c816e025ddaf7a5b14a4cbc2fea5ddecab7ae4d6c0577f23006632fc3a04a2/docs/plots/dsv4_baseline_emr_gnr_20261112_v5.png)
 
 [Vector chart](plots/dsv4_baseline_emr_gnr_20261112_v5.svg).
 
@@ -77,7 +77,7 @@ best achievable performance. Both platforms ran main computation pinned to
 These results do not measure the older runtime on this `dsv4-tree-pilot` branch.
 This publication changes documentation and the plot only.
 
-![Measured short real-weight GNR versus EMR comparison](plots/dsv4_socket_walltime_402060_402075.png)
+![Measured short real-weight GNR versus EMR comparison](https://bharat-kaul.github.io/sglang-cpu-opt/images/fd6db7a74f41583540f571753e487748c3f5da02e69bb063fc3e18aebe3dae75/docs/plots/dsv4_socket_walltime_402060_402075.png)
 <!-- dsv4-comparison:end -->
 
 | Per-replica point | Isolated latency speedup | Socket request throughput ratio | Socket prefill throughput ratio | Socket decode throughput ratio |
@@ -123,7 +123,7 @@ The following configuration, accuracy statements and roofline estimates belong
 to the older experiment; they do not certify the current main runtime or supply
 a matched real-weight naive baseline.
 
-![DSV4-Flash CPU wall-time — baseline vs optimized vs roofline, EMR and GNR](plots/dsv4_node_walltime_v5.png)
+![DSV4-Flash CPU wall-time — baseline vs optimized vs roofline, EMR and GNR](https://bharat-kaul.github.io/sglang-cpu-opt/images/b58eb27d3b5d1e5251f0d28b56cabd9e88bdc1d898f943b54218c32a9dbce98d/docs/plots/dsv4_node_walltime_v5.png)
 
 **43L two-depth extrapolation** (4L+8L dummy-weight proxy, **real-router guard ON** so routing matches the
 real ~59 distinct experts/B=32 — see the mode-collapse note below). **Baseline** = fully naive (eager DSA +
@@ -382,7 +382,7 @@ lever on the **Amdahl bound** `share × (1 − floor/measured)` before committin
 
 ## Decode (TPOT) — attribution (corrected, real-router phase-split, job 392782)
 
-![Decode wall-time progression vs roofline](plots/e2e_decode_progression_v7.png)
+![Decode wall-time progression vs roofline](https://bharat-kaul.github.io/sglang-cpu-opt/images/20cd6a97765e77ee2003716c702ed22b1ba60804d39821ac830a74bd059c743a/docs/plots/e2e_decode_progression_v7.png)
 
 **What actually runs at decode (optimized path, dispatch-provenance-verified):** the heavy compute is **C/AMX
 kernels, all dispatched** — the dispatch-provenance shows `eager=0` for `sparse_attend`, `moe`, `compressor`,
@@ -409,7 +409,7 @@ All node-comparison numbers above use this guard.
 
 The full segregated ledger (prefill vs decode, stage-by-stage) is below.
 
-![DSv4-Flash CPU end-to-end wall time — progressive improvement](plots/e2e_walltime_v3.png)
+![DSv4-Flash CPU end-to-end wall time — progressive improvement](https://bharat-kaul.github.io/sglang-cpu-opt/images/47313d452ade1a85d9cf7e03aa17ce7476ec60529c92b88aa4bec5547c712b93/docs/plots/e2e_walltime_v3.png)
 
 Solid bar = measured & integrated (fingerprint-gated); dashed = pending Phase-2 integration.
 

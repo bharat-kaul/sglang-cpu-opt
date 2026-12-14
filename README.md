@@ -1,5 +1,8 @@
 # sglang-cpu-opt — Automated CPU Model Enablement for SGLang
 
+[Chart gallery (DSv4 and GLM5, all published reports)](https://bharat-kaul.github.io/sglang-cpu-opt/).
+Documentation PNGs are served from this site; the original rasters remain versioned in Git.
+
 **North Star:** Deliver an AI Systems Performance Engineering Agentic Workflow along with skill files to automate day-0 support for new AI inference models with accuracy and performance.
 
 **How:** An **agentic workflow** (parameterized skill files + agents) that takes a newly
@@ -19,7 +22,7 @@ A reusable **spine-and-leaf playbook** (a phase-gated methodology **spine** + pe
 >
 > **Bird's-eye view of the agentic workflow & skills** — the staged, measure-first methodology behind the North Star (HW characterization → analysis → roofline → coverage → reuse/author → validate → certify), with all **32 skills** mapped to each stage.
 
-![Staged agentic workflow for Day-0 CPU model enablement: 32 skills mapped from HW characterization through roofline, kernel reuse and authoring, validation and certification](docs/agentic-workflow-slide.png)
+![Staged agentic workflow for Day-0 CPU model enablement: 32 skills mapped from HW characterization through roofline, kernel reuse and authoring, validation and certification](https://bharat-kaul.github.io/sglang-cpu-opt/images/49d6a36061ab34f1bc6865f0c0f40b8d47b8f330061b982454c77e52300328ff/docs/agentic-workflow-slide.png)
 
 > Interactive version: [docs/agentic-workflow-slide.html](docs/agentic-workflow-slide.html) (open in a browser).
 
@@ -197,7 +200,7 @@ reference on task?* — are now answered the honest way, with an apples-to-apple
 
 **(B) The task gap was a REAL port bug — found by binding the comparator correctly, then localized to one line.**
 
-![DSV4-Flash CPU gsm8k accuracy progression vs the same-checkpoint GPU oracle](docs/plots/dsv4_accuracy_progression_v1.png)
+![DSV4-Flash CPU gsm8k accuracy progression vs the same-checkpoint GPU oracle](https://bharat-kaul.github.io/sglang-cpu-opt/images/7c76f766a589ee6f30855ce91763955a0260acc2d98f581b7c5d05188b6c45ba/docs/plots/dsv4_accuracy_progression_v1.png)
 
 | Row | gsm8k | Note |
 |---|---|---|
@@ -267,12 +270,12 @@ view** — in the **reuse leg (Thesis 1)** measured = the *reused donor* kernel;
 leg (Thesis 2)** measured = *our authored* kernel — and **Thesis 2 additionally carries a whole-model
 end-to-end wall-time roofline-vs-measured chart** (the full enablement, not just one op).
 - **Thesis 1 — donor-kernel optimization** (OLMo-2-7B, BF16, GNR): [report](plugin/validate/results/olmo2_7b_donor_roofline.md)
-  · ![chart](plugin/validate/results/olmo2_7b_donor_roofline.png) — reused donor GEMMs run at 0.94–1.26× the donor's own efficiency (wiring preserved) yet only **42–60% of the AMX ceiling** → headroom. Backend is oneDNN/LIBXSMM BRGEMM (best-in-class inner loop), so the gap is **composition/memory-traffic**, not tile-loop quality.
+  · ![chart](https://bharat-kaul.github.io/sglang-cpu-opt/images/b1455b5bbd99c4b9e4c3cf507cf942f392205c9db13d310477b7dd72313bd95a/plugin/validate/results/olmo2_7b_donor_roofline.png) — reused donor GEMMs run at 0.94–1.26× the donor's own efficiency (wiring preserved) yet only **42–60% of the AMX ceiling** → headroom. Backend is oneDNN/LIBXSMM BRGEMM (best-in-class inner loop), so the gap is **composition/memory-traffic**, not tile-loop quality.
 - **Thesis 2 — new-kernel authoring** · DeepSeek-V4-Flash (authored DSA kernels; MXFP4 W4A16 MoE; EMR).
   **(a) Per-kernel roofline vs baseline vs C/C++** — the authored DSA kernels against their own roofline
   (same view as Thesis 1):
 
-  ![DeepSeek-V4-Flash per-kernel roofline vs baseline vs C/C++ (DSA kernels, M=32 streaming)](docs/plots/operating_point_v6.png)
+  ![DeepSeek-V4-Flash per-kernel roofline vs baseline vs C/C++ (DSA kernels, M=32 streaming)](https://bharat-kaul.github.io/sglang-cpu-opt/images/320e572c8cfd78be781770b5f6770aea6f40581ea225fe878f38724d8e2a225d/docs/plots/operating_point_v6.png)
 
   Full per-kernel ledger, M-sweep, and GNR-vs-EMR: **[kernel performance journey](docs/kernel-pilot-performance.md)**.
 
@@ -282,7 +285,7 @@ end-to-end wall-time roofline-vs-measured chart** (the full enablement, not just
   This is not a controlled baseline-to-current speedup measurement.
 
   <!-- dsv4-comparison:start -->
-  ![Baseline versus EMR optimized versus GNR, with run types labeled](docs/plots/dsv4_baseline_emr_gnr_20261112_v5.png)
+  ![Baseline versus EMR optimized versus GNR, with run types labeled](https://bharat-kaul.github.io/sglang-cpu-opt/images/e3c816e025ddaf7a5b14a4cbc2fea5ddecab7ae4d6c0577f23006632fc3a04a2/docs/plots/dsv4_baseline_emr_gnr_20261112_v5.png)
 
   **Analytical central/optimistic targets:** prefill **203/298 tok/s (EMR), 321/473
   (GNR)**; decode **88/129 (EMR), 125/180 (GNR)**. These are conditional scenarios,
@@ -295,7 +298,7 @@ end-to-end wall-time roofline-vs-measured chart** (the full enablement, not just
   decode median did not. Socket concurrency differs: two EMR versus three GNR
   replicas, with the same batch per replica.
 
-  ![Measured short real-weight GNR versus EMR comparison](docs/plots/dsv4_socket_walltime_402060_402075.png)
+  ![Measured short real-weight GNR versus EMR comparison](https://bharat-kaul.github.io/sglang-cpu-opt/images/fd6db7a74f41583540f571753e487748c3f5da02e69bb063fc3e18aebe3dae75/docs/plots/dsv4_socket_walltime_402060_402075.png)
   <!-- dsv4-comparison:end -->
 
   **[Canonical timing tables, spread, protocol and provenance](docs/e2e-wall-time.md#node-comparison--baseline-vs-optimized-emr-gnr-vs-roofline).**
