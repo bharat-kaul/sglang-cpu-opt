@@ -1,7 +1,7 @@
 {
   "documents": {
     "origin/docs/glm5-kernel-performance-journey:README.md": {
-      "commit": "5b77505587b1e6e84e1dfba792706ba210ba10c4",
+      "commit": "64ea45d0308f97dd31fedd9a1787fbb5764b7672",
       "images": [
         "images/0b37c4fb1b5527a406318280dfd8a9ab8ba41c348f19c11cd492ee66f556dea6/docs/plots/dsv4_accuracy_full_20261109.png",
         "images/320e572c8cfd78be781770b5f6770aea6f40581ea225fe878f38724d8e2a225d/docs/plots/operating_point_v6.png",
@@ -13,14 +13,14 @@
       "page": "README.md"
     },
     "origin/docs/glm5-kernel-performance-journey:docs/dev/DSv4-accuracy-closure.md": {
-      "commit": "5b77505587b1e6e84e1dfba792706ba210ba10c4",
+      "commit": "64ea45d0308f97dd31fedd9a1787fbb5764b7672",
       "images": [
         "images/0b37c4fb1b5527a406318280dfd8a9ab8ba41c348f19c11cd492ee66f556dea6/docs/plots/dsv4_accuracy_full_20261109.png"
       ],
       "page": "docs/dev/DSv4-accuracy-closure.md"
     },
     "origin/docs/glm5-kernel-performance-journey:docs/e2e-wall-time.md": {
-      "commit": "5b77505587b1e6e84e1dfba792706ba210ba10c4",
+      "commit": "64ea45d0308f97dd31fedd9a1787fbb5764b7672",
       "images": [
         "images/20cd6a97765e77ee2003716c702ed22b1ba60804d39821ac830a74bd059c743a/docs/plots/e2e_decode_progression_v7.png",
         "images/47313d452ade1a85d9cf7e03aa17ce7476ec60529c92b88aa4bec5547c712b93/docs/plots/e2e_walltime_v3.png",
@@ -31,7 +31,7 @@
       "page": "docs/e2e-wall-time.md"
     },
     "origin/docs/glm5-kernel-performance-journey:docs/glm5-end-to-end-performance.md": {
-      "commit": "5b77505587b1e6e84e1dfba792706ba210ba10c4",
+      "commit": "64ea45d0308f97dd31fedd9a1787fbb5764b7672",
       "images": [
         "images/017efe01b0321da6678f87d7cb46043b5f3620c1ada6d88e8eb536f49af79f6f/docs/plots/glm5/e2e_speedups_v3.png",
         "images/0cc05c24c9fdf8b87305f31d825c3324e0a624fd72443c8b23686b48dc83ba2f/docs/plots/glm5/e2e_attribution_v3.png",
@@ -40,7 +40,7 @@
       "page": "docs/glm5-end-to-end-performance.md"
     },
     "origin/docs/glm5-kernel-performance-journey:docs/glm5-kernel-performance-journey.md": {
-      "commit": "5b77505587b1e6e84e1dfba792706ba210ba10c4",
+      "commit": "64ea45d0308f97dd31fedd9a1787fbb5764b7672",
       "images": [
         "images/035b8ec2c7815ce8af351ddd07ccd4e66432cb632eafa774f9d0b5382a357099/docs/plots/glm5/prefill_warm_v1.png",
         "images/0d6970c11b0e884507e14fade27de091f8618f252e2417ebaa01b0cd18ff633e/docs/plots/glm5/journeys_m32_v4.png",
@@ -74,7 +74,7 @@
       "page": "docs/glm5-kernel-performance-journey.md"
     },
     "origin/docs/glm5-kernel-performance-journey:docs/kernel-pilot-performance.md": {
-      "commit": "5b77505587b1e6e84e1dfba792706ba210ba10c4",
+      "commit": "64ea45d0308f97dd31fedd9a1787fbb5764b7672",
       "images": [
         "images/0ecdfcbeaefd1c41f729f7fffbaca150a6590b86fa66e4f41eab788c517b93e0/docs/plots/kernel_journeys_msweep_v2.png",
         "images/24972d2708bb526d70c24def18df0381f356315fa640e8b22a46c67e1d0cc117/docs/plots/roofline_msweep_v6.png",
@@ -84,14 +84,14 @@
       "page": "docs/kernel-pilot-performance.md"
     },
     "origin/docs/glm5-kernel-performance-journey:docs/methodology-playbook.md": {
-      "commit": "5b77505587b1e6e84e1dfba792706ba210ba10c4",
+      "commit": "64ea45d0308f97dd31fedd9a1787fbb5764b7672",
       "images": [
         "images/c6175672e5611ca4aede7d69ac1cb9c8e20d281444e1c734b68339cc68e3b483/docs/spine-leaf-slide_v2.png"
       ],
       "page": "docs/methodology-playbook.md"
     },
     "origin/dsv4-tree-pilot:README.md": {
-      "commit": "c5d30a33c780b9e084d850522245676e4b236ef3",
+      "commit": "99c84ebc6b780542ad6214f70be71ac35f506dcd",
       "images": [
         "images/320e572c8cfd78be781770b5f6770aea6f40581ea225fe878f38724d8e2a225d/docs/plots/operating_point_v6.png",
         "images/49d6a36061ab34f1bc6865f0c0f40b8d47b8f330061b982454c77e52300328ff/docs/agentic-workflow-slide.png",
@@ -103,7 +103,7 @@
       "page": "README.md"
     },
     "origin/dsv4-tree-pilot:docs/e2e-wall-time.md": {
-      "commit": "c5d30a33c780b9e084d850522245676e4b236ef3",
+      "commit": "99c84ebc6b780542ad6214f70be71ac35f506dcd",
       "images": [
         "images/20cd6a97765e77ee2003716c702ed22b1ba60804d39821ac830a74bd059c743a/docs/plots/e2e_decode_progression_v7.png",
         "images/47313d452ade1a85d9cf7e03aa17ce7476ec60529c92b88aa4bec5547c712b93/docs/plots/e2e_walltime_v3.png",
@@ -114,7 +114,7 @@
       "page": "docs/e2e-wall-time.md"
     },
     "origin/dsv4-tree-pilot:docs/kernel-pilot-performance.md": {
-      "commit": "c5d30a33c780b9e084d850522245676e4b236ef3",
+      "commit": "99c84ebc6b780542ad6214f70be71ac35f506dcd",
       "images": [
         "images/0ecdfcbeaefd1c41f729f7fffbaca150a6590b86fa66e4f41eab788c517b93e0/docs/plots/kernel_journeys_msweep_v2.png",
         "images/24972d2708bb526d70c24def18df0381f356315fa640e8b22a46c67e1d0cc117/docs/plots/roofline_msweep_v6.png",
@@ -124,14 +124,14 @@
       "page": "docs/kernel-pilot-performance.md"
     },
     "origin/dsv4-tree-pilot:docs/methodology-playbook.md": {
-      "commit": "c5d30a33c780b9e084d850522245676e4b236ef3",
+      "commit": "99c84ebc6b780542ad6214f70be71ac35f506dcd",
       "images": [
         "images/c6175672e5611ca4aede7d69ac1cb9c8e20d281444e1c734b68339cc68e3b483/docs/spine-leaf-slide_v2.png"
       ],
       "page": "docs/methodology-playbook.md"
     },
     "origin/main:README.md": {
-      "commit": "ca3b23d81d0e88be4e22092f3e6d47adb41f095e",
+      "commit": "9660f5eaf90b3e45e0542662e19f41d5b0d6a86e",
       "images": [
         "images/0b37c4fb1b5527a406318280dfd8a9ab8ba41c348f19c11cd492ee66f556dea6/docs/plots/dsv4_accuracy_full_20261109.png",
         "images/320e572c8cfd78be781770b5f6770aea6f40581ea225fe878f38724d8e2a225d/docs/plots/operating_point_v6.png",
@@ -143,14 +143,14 @@
       "page": "README.md"
     },
     "origin/main:docs/dev/DSv4-accuracy-closure.md": {
-      "commit": "ca3b23d81d0e88be4e22092f3e6d47adb41f095e",
+      "commit": "9660f5eaf90b3e45e0542662e19f41d5b0d6a86e",
       "images": [
         "images/0b37c4fb1b5527a406318280dfd8a9ab8ba41c348f19c11cd492ee66f556dea6/docs/plots/dsv4_accuracy_full_20261109.png"
       ],
       "page": "docs/dev/DSv4-accuracy-closure.md"
     },
     "origin/main:docs/e2e-wall-time.md": {
-      "commit": "ca3b23d81d0e88be4e22092f3e6d47adb41f095e",
+      "commit": "9660f5eaf90b3e45e0542662e19f41d5b0d6a86e",
       "images": [
         "images/20cd6a97765e77ee2003716c702ed22b1ba60804d39821ac830a74bd059c743a/docs/plots/e2e_decode_progression_v7.png",
         "images/47313d452ade1a85d9cf7e03aa17ce7476ec60529c92b88aa4bec5547c712b93/docs/plots/e2e_walltime_v3.png",
@@ -161,7 +161,7 @@
       "page": "docs/e2e-wall-time.md"
     },
     "origin/main:docs/kernel-pilot-performance.md": {
-      "commit": "ca3b23d81d0e88be4e22092f3e6d47adb41f095e",
+      "commit": "9660f5eaf90b3e45e0542662e19f41d5b0d6a86e",
       "images": [
         "images/0ecdfcbeaefd1c41f729f7fffbaca150a6590b86fa66e4f41eab788c517b93e0/docs/plots/kernel_journeys_msweep_v2.png",
         "images/24972d2708bb526d70c24def18df0381f356315fa640e8b22a46c67e1d0cc117/docs/plots/roofline_msweep_v6.png",
@@ -171,7 +171,7 @@
       "page": "docs/kernel-pilot-performance.md"
     },
     "origin/main:docs/methodology-playbook.md": {
-      "commit": "ca3b23d81d0e88be4e22092f3e6d47adb41f095e",
+      "commit": "9660f5eaf90b3e45e0542662e19f41d5b0d6a86e",
       "images": [
         "images/c6175672e5611ca4aede7d69ac1cb9c8e20d281444e1c734b68339cc68e3b483/docs/spine-leaf-slide_v2.png"
       ],
@@ -179,8 +179,8 @@
     }
   },
   "sources": {
-    "origin/docs/glm5-kernel-performance-journey": "5b77505587b1e6e84e1dfba792706ba210ba10c4",
-    "origin/dsv4-tree-pilot": "c5d30a33c780b9e084d850522245676e4b236ef3",
-    "origin/main": "ca3b23d81d0e88be4e22092f3e6d47adb41f095e"
+    "origin/docs/glm5-kernel-performance-journey": "64ea45d0308f97dd31fedd9a1787fbb5764b7672",
+    "origin/dsv4-tree-pilot": "99c84ebc6b780542ad6214f70be71ac35f506dcd",
+    "origin/main": "9660f5eaf90b3e45e0542662e19f41d5b0d6a86e"
   }
 }
