@@ -1,0 +1,46 @@
+{
+  "mhc_pre_prologue": {
+    "c_kernel": 9,
+    "eager": 0
+  },
+  "sinkhorn": {
+    "c_kernel": 9,
+    "eager": 0
+  },
+  "mhc_combine_norm": {
+    "c_kernel": 9,
+    "eager": 0
+  },
+  "q_norm_rope": {
+    "c_kernel": 5,
+    "eager": 0
+  },
+  "k_norm_rope": {
+    "c_kernel": 5,
+    "eager": 0
+  },
+  "sparse_attend": {
+    "c_kernel": 4,
+    "eager": 0
+  },
+  "rope_inplace": {
+    "c_kernel": 6,
+    "eager": 0
+  },
+  "moe": {
+    "c_kernel": 4,
+    "eager": 0
+  },
+  "compressor": {
+    "c_kernel": 2,
+    "eager": 0
+  },
+  "indexer": {
+    "c_kernel": 2,
+    "eager": 0
+  },
+  "topk": {
+    "c_kernel": 2,
+    "eager": 0
+  }
+}

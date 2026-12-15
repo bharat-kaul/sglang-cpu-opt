@@ -1,0 +1,30 @@
+{
+  "sinkhorn": {
+    "c_kernel": 9,
+    "eager": 0
+  },
+  "combine": {
+    "c_kernel": 9,
+    "eager": 0
+  },
+  "sparse_attend": {
+    "c_kernel": 4,
+    "eager": 0
+  },
+  "moe": {
+    "c_kernel": 4,
+    "eager": 0
+  },
+  "compressor": {
+    "c_kernel": 2,
+    "eager": 0
+  },
+  "indexer": {
+    "c_kernel": 2,
+    "eager": 0
+  },
+  "topk": {
+    "c_kernel": 2,
+    "eager": 0
+  }
+}
