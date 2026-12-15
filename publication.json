@@ -1,7 +1,7 @@
 {
   "documents": {
-    "a9f518ee0586c135146abd8342536adc3a6ca7c4:README.md": {
-      "commit": "a9f518ee0586c135146abd8342536adc3a6ca7c4",
+    "05211e969d1214d31c07af8b1e4928308daedd12:README.md": {
+      "commit": "05211e969d1214d31c07af8b1e4928308daedd12",
       "images": [
         "images/0b37c4fb1b5527a406318280dfd8a9ab8ba41c348f19c11cd492ee66f556dea6/docs/plots/dsv4_accuracy_full_20261109.png",
         "images/320e572c8cfd78be781770b5f6770aea6f40581ea225fe878f38724d8e2a225d/docs/plots/operating_point_v6.png",
@@ -12,15 +12,15 @@
       ],
       "page": "README.md"
     },
-    "a9f518ee0586c135146abd8342536adc3a6ca7c4:docs/dev/DSv4-accuracy-closure.md": {
-      "commit": "a9f518ee0586c135146abd8342536adc3a6ca7c4",
+    "05211e969d1214d31c07af8b1e4928308daedd12:docs/dev/DSv4-accuracy-closure.md": {
+      "commit": "05211e969d1214d31c07af8b1e4928308daedd12",
       "images": [
         "images/0b37c4fb1b5527a406318280dfd8a9ab8ba41c348f19c11cd492ee66f556dea6/docs/plots/dsv4_accuracy_full_20261109.png"
       ],
       "page": "docs/dev/DSv4-accuracy-closure.md"
     },
-    "a9f518ee0586c135146abd8342536adc3a6ca7c4:docs/e2e-wall-time.md": {
-      "commit": "a9f518ee0586c135146abd8342536adc3a6ca7c4",
+    "05211e969d1214d31c07af8b1e4928308daedd12:docs/e2e-wall-time.md": {
+      "commit": "05211e969d1214d31c07af8b1e4928308daedd12",
       "images": [
         "images/20cd6a97765e77ee2003716c702ed22b1ba60804d39821ac830a74bd059c743a/docs/plots/e2e_decode_progression_v7.png",
         "images/47313d452ade1a85d9cf7e03aa17ce7476ec60529c92b88aa4bec5547c712b93/docs/plots/e2e_walltime_v3.png",
@@ -30,17 +30,17 @@
       ],
       "page": "docs/e2e-wall-time.md"
     },
-    "a9f518ee0586c135146abd8342536adc3a6ca7c4:docs/glm5-end-to-end-performance.md": {
-      "commit": "a9f518ee0586c135146abd8342536adc3a6ca7c4",
+    "05211e969d1214d31c07af8b1e4928308daedd12:docs/glm5-end-to-end-performance.md": {
+      "commit": "05211e969d1214d31c07af8b1e4928308daedd12",
       "images": [
-        "images/0b8bbab57ba2925aa5e3a4e326558eeb8901a6450ccb38dfeaf90fea9f0d58c3/docs/plots/glm5/e2e_attribution_v6.png",
-        "images/352f40a4fbcfed5340bd6c5354566a369eec081bb2844815b73b9ecc53faeb6c/docs/plots/glm5/e2e_speedups_v6.png",
-        "images/47b16cb2d83457d1d687759bfebcdf0b3f6feacd4602183c2e66c3b2258c16ad/docs/plots/glm5/e2e_progression_v6.png"
+        "images/0b8bbab57ba2925aa5e3a4e326558eeb8901a6450ccb38dfeaf90fea9f0d58c3/docs/plots/glm5/e2e_attribution_v7.png",
+        "images/64683f4d0d224b5f70a1a88683efb893c216364695705ec29b5856244c23091b/docs/plots/glm5/e2e_speedups_v7.png",
+        "images/c0c17821b390baac6aa229109c4c6423e9e8f6b0d73c0193b8d0fc783d60da03/docs/plots/glm5/e2e_progression_v7.png"
       ],
       "page": "docs/glm5-end-to-end-performance.md"
     },
-    "a9f518ee0586c135146abd8342536adc3a6ca7c4:docs/glm5-kernel-performance-journey.md": {
-      "commit": "a9f518ee0586c135146abd8342536adc3a6ca7c4",
+    "05211e969d1214d31c07af8b1e4928308daedd12:docs/glm5-kernel-performance-journey.md": {
+      "commit": "05211e969d1214d31c07af8b1e4928308daedd12",
       "images": [
         "images/035b8ec2c7815ce8af351ddd07ccd4e66432cb632eafa774f9d0b5382a357099/docs/plots/glm5/prefill_warm_v1.png",
         "images/0d6970c11b0e884507e14fade27de091f8618f252e2417ebaa01b0cd18ff633e/docs/plots/glm5/journeys_m32_v4.png",
@@ -73,8 +73,8 @@
       ],
       "page": "docs/glm5-kernel-performance-journey.md"
     },
-    "a9f518ee0586c135146abd8342536adc3a6ca7c4:docs/kernel-pilot-performance.md": {
-      "commit": "a9f518ee0586c135146abd8342536adc3a6ca7c4",
+    "05211e969d1214d31c07af8b1e4928308daedd12:docs/kernel-pilot-performance.md": {
+      "commit": "05211e969d1214d31c07af8b1e4928308daedd12",
       "images": [
         "images/0ecdfcbeaefd1c41f729f7fffbaca150a6590b86fa66e4f41eab788c517b93e0/docs/plots/kernel_journeys_msweep_v2.png",
         "images/24972d2708bb526d70c24def18df0381f356315fa640e8b22a46c67e1d0cc117/docs/plots/roofline_msweep_v6.png",
@@ -83,8 +83,8 @@
       ],
       "page": "docs/kernel-pilot-performance.md"
     },
-    "a9f518ee0586c135146abd8342536adc3a6ca7c4:docs/methodology-playbook.md": {
-      "commit": "a9f518ee0586c135146abd8342536adc3a6ca7c4",
+    "05211e969d1214d31c07af8b1e4928308daedd12:docs/methodology-playbook.md": {
+      "commit": "05211e969d1214d31c07af8b1e4928308daedd12",
       "images": [
         "images/c6175672e5611ca4aede7d69ac1cb9c8e20d281444e1c734b68339cc68e3b483/docs/spine-leaf-slide_v2.png"
       ],
@@ -92,6 +92,6 @@
     }
   },
   "sources": {
-    "a9f518ee0586c135146abd8342536adc3a6ca7c4": "a9f518ee0586c135146abd8342536adc3a6ca7c4"
+    "05211e969d1214d31c07af8b1e4928308daedd12": "05211e969d1214d31c07af8b1e4928308daedd12"
   }
 }
