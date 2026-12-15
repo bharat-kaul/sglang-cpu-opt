@@ -112,7 +112,7 @@ the flagship below, and **GLM-5.3-Flash**, whose kernel and full-model results a
 **two genuinely novel op families** — DeepSeek Sparse Attention (lightning-indexer + KV-compressor +
 top-k sparse-MLA) and MHC hash-clustering — while everything else is covered by the DeepSeek-V2 CPU donors.
 
-> **Deep dives for this model:** 🧩 **[Kernel performance journey](docs/kernel-pilot-performance.md)** (per-kernel roofline → baseline → C/C++, + GNR-vs-EMR) · ⏱️ **[End-to-end wall time](docs/e2e-wall-time.md)** (baseline→optimized tok/s + roofline calc) · ✅ **[Full accuracy evaluation](docs/dev/DSv4-accuracy-closure.md)** (CPU 95.04%, matched GPU 94.97%) · 🔎 **[Prefill/decode review brief](docs/dsv4-prefill-decode-review-brief.md)** (code map + perf data + tried & ruled out) · 📐 **[Per-GEMM regime analysis](docs/dsv4-gemm-regime-analysis.md)** (compute- vs BW- vs latency-bound).
+> **Deep dives for this model:** 🧩 **[Kernel performance journey](docs/kernel-pilot-performance.md)** (per-kernel Q1/Q2/Q3 roofline cards → baseline → C/C++) · ⏱️ **[End-to-end wall time](docs/e2e-wall-time.md)** (Stage 1+2 progression + EMR/GNR vs. roofline) · 📦 **[Upstream PR-handoff package](docs/dsv4-pr-handoff.md)** (upstream file map + one-command reproduction) · ✅ **[Full accuracy evaluation](docs/dev/DSv4-accuracy-closure.md)** (CPU 95.04% / Stage 1+2 94.89%, matched GPU 94.97%) · 🔎 **[Prefill/decode review brief](docs/dsv4-prefill-decode-review-brief.md)** · 📐 **[Per-GEMM regime analysis](docs/dsv4-gemm-regime-analysis.md)**.
 
 - **Scope** — scope-discovery surfaced the *true* scope (DSA + MHC **plus** a runtime infra layer, not
   the "4 DSA kernels" a static op-scan implied) → [coverage/scope](plugin/coverage/deepseek_v4_flash_coverage.yaml).
