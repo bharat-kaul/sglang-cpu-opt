@@ -11,7 +11,7 @@ hand-optimized kernels or creating new kernels (having distilled knowhow into sk
 A reusable **spine-and-leaf playbook** (a phase-gated methodology **spine** + per-technique optimization **leaf** skills) drives every enablement. Two proven paths:
 - **Thesis 1 — reuse known kernels:** OLMo-2-7B (BF16 + auto-INT8) and OLMoE enabled; **accuracy parity 1.0**; peer-relative within donor-kernel efficiency (eff_rel 0.94–1.26). → [details](#thesis-1--throughput-all-known-kernels--proven)
 - **Thesis 2 — author new kernels:** **DeepSeek-V4-Flash** — novel DSA + MHC kernels authored & validated; **full matched GSM8K evaluation: CPU 1246/1311 (95.04%), GPU 1245/1311 (94.97%)**, with zero invalid answers. No aggregate CPU deficit in this run; not a claim of numerical equivalence or statistically significant superiority. **Baseline→optimized 2.19× prefill / 1.59× decode** remains a separate performance measurement. → [accuracy result and reproduction](docs/dev/DSv4-accuracy-closure.md)
-- **Second architecture — GLM-5.3-Flash:** native/fused kernels + socket-local TP2 deliver **9.85× B1 / 17.60× B8 decode speedups** on EMR (D0 → D9, three-node replicated final timings; B8 baseline: one process). Full-set GSM8K on D6 TP2 scored **1261/1319 (95.60%) vs. GPU 1254/1319 (95.07%)** (7.10× lower cost); D9 verified **16/16 exact GSM8K Q256 tokens** (`cos=0.9969`). → [executive summary and deep dives](#2--glm-53-flash--kernel-gains-translated-into-full-model-speedups)
+- **Second architecture — GLM-5.3-Flash:** native/fused kernels + socket-local TP2 deliver **9.81× B1 / 17.89× B8 decode speedups** on EMR (D0 → D10 consolidated `eager==0` plugin package, three-node replicated final timings; B8 baseline: one process). Full-set GSM8K on the **exact final D10 build** scored **1254/1319 (95.07%) vs. GPU 1254/1319 (95.07%)** (0.00 pp delta, `3.018 tok/s` mean, `10.03` EMR node-h, **10.58× lower cost**). → [executive summary and deep dives](#2--glm-53-flash--kernel-gains-translated-into-full-model-speedups)
 - **Dig deeper:** 📘 [methodology playbook](docs/methodology-playbook.md) · 📗 [kernel-optimization playbook](docs/standalone-kernel-optimization-playbook.md) · 🧩 [kernel performance journey](docs/kernel-pilot-performance.md) · ⏱️ [end-to-end wall time](docs/e2e-wall-time.md)
 
 > **Start here:** [THESIS_SUMMARY.md](THESIS_SUMMARY.md) — the one-page summary.
@@ -275,13 +275,12 @@ whole model fit **one NUMA domain at tp=1**. Bridges + status: [dtype_bridge_gat
 
 #### 2 · GLM-5.3-Flash — kernel gains translated into full-model speedups
 
-**Delivered:** **9.85× B1 / 17.60× B8 full-model decode speedups** on a second architecture:
+**Delivered:** **9.81× B1 / 17.89× B8 full-model decode speedups** (`eager==0` strict provenance) on a second architecture:
 45 layers combining **34 KDA + 11 MLA attention layers**, with FP8 routed experts.
 Measurements use the real checkpoint on Intel Xeon Platinum 8592+ (**Emerald
-Rapids**). The latest D9 configuration uses **TP2, socket-local DRAM, 32 workers
-per rank (64 cores total)** with AVX-512 `mhc_v2` and all-C++ MLA decode
-(`kpool_decode_update_tp2` + `mla_decode_dense_tp2` + `mla_bmm_heads_tp2`),
-with final timing medians from **three independent EMR nodes** (`429483`–`429485`). The D0 seven-switch baseline uses TP1, 16 workers and interleaved
+Rapids**). The final D10 consolidated plugin package (`plugin/kernels/glm5/`, single default-ON launcher `launch_glm5_cpu.sh`, `eager==0` strict provenance) uses **TP2, socket-local DRAM, 32 workers
+per rank (64 cores total)** with fused KDA decode+gated-norm, AVX-512 `mhc_v2`, AVX-512 `rmsnorm`, and all-C++ MLA decode,
+with final timing medians from **three independent EMR nodes** (`429645`–`429647`) and `perf` attribution (`429648`). The D0 seven-switch baseline uses TP1, 16 workers and interleaved
 memory: these are combined kernel, integration and runtime-configuration gains.
 
 > **Deep dives for this model:** 🧩 **[Kernel performance journey](https://github.com/bharat-kaul/sglang-cpu-opt/blob/docs/glm5-kernel-performance-journey/docs/glm5-kernel-performance-journey.md)** (17 families, native/fused implementations, measured gains and roofline gaps) · ⏱️ **[End-to-end performance improvement](https://github.com/bharat-kaul/sglang-cpu-opt/blob/docs/glm5-kernel-performance-journey/docs/glm5-end-to-end-performance.md)** (baseline→optimized timings, three-node spread, accuracy and reproduction).
@@ -292,10 +291,10 @@ memory: these are combined kernel, integration and runtime-configuration gains.
   improved **294.63 → 68.29 ms (4.29× paired median)** for M=32 split across five
   fresh requests. These are distinct kernel/caller comparisons, not additive
   model speedups.
-- **Full-model decode:** B1 GSM8K Q256 improves **3,156.5 → 320.6 ms/token
-  (9.85×; 3.12 tok/s)**; B8 improves **13,310.1 → 756.1 ms/step
-  (17.60×; 10.58 aggregate tok/s)**. B1 D0 and D9 are three-process medians;
-  B8 D0 is a single-process anchor, while D9 is a three-process median.
+- **Full-model decode:** B1 GSM8K Q256 improves **3,156.5 → 321.8 ms/token
+  (9.81×; 3.11 tok/s)**; B8 improves **13,310.1 → 743.8 ms/step
+  (17.89×; 10.76 aggregate tok/s)**. B1 D0 and D10 are three-process medians;
+  B8 D0 is a single-process anchor, while D10 is a three-process median.
   These are full-model forward measurements, **not HTTP serving throughput
   or long-context benchmarks**; the latest report does not establish new TP2
   prefill results.
@@ -304,7 +303,7 @@ memory: these are combined kernel, integration and runtime-configuration gains.
   projections, single-thread MLA dispatch, and socket-local TP2** with shared-memory
   all-reduce. D4/D5 intermediate stages are single-process screens, not replicated
   final results.
-- **Full-set accuracy on D6 TP2 (and D9 parity check):** **1,261/1,319 (95.60%)** versus
+- **Full-set accuracy on the exact final D10 build (`429650_[0-13]`):** **1,254/1,319 (95.07%)** vs. H200 GPU **1,254/1,319 (95.07%)** (`0.00 pp` delta, `3.018 tok/s` mean across `71,061` tokens in `10.03` EMR node-h, **10.58× lower** compute than TP1). Earlier D6 TP2: **1,261/1,319 (95.60%)** versus
   independent TP4 H200 GPU **1,254/1,319 (95.07%)** under the frozen brief-working
   GSM8K protocol. TP2 had **8 invalid, 0 truncated** answers; GPU had **5 invalid,
   1 truncated**. The **+0.53 percentage-point** observed difference is not a claim
@@ -320,7 +319,7 @@ memory: these are combined kernel, integration and runtime-configuration gains.
 streaming bound; it is not a matched achievable mixed-op ceiling. Per-kernel
 models remain provisional, and **no whole-family achievable ceiling is certified**.
 Parallel-expert MoE and TP2 are now implemented milestones, not pending work.
-Published evidence: [docs revision `a9f518e`](https://github.com/bharat-kaul/sglang-cpu-opt/blob/a9f518ee0586c135146abd8342536adc3a6ca7c4/docs/glm5-end-to-end-performance.md).
+Published evidence: [docs revision `05211e9`](https://github.com/bharat-kaul/sglang-cpu-opt/blob/05211e969d1214d31c07af8b1e4928308daedd12/docs/glm5-end-to-end-performance.md).
 
 ## Roofline target vs measured (published with every result)
 Publication requires the **roofline achievable target** alongside the **measured**
@@ -409,24 +408,24 @@ end-to-end wall-time roofline-vs-measured chart** (the full enablement, not just
   The chart is the original wave, not a replacement for the later implementation
   decisions recorded in that report.
 
-  **(b) End-to-end: D0 → D9 decode progression and full-set evaluation cost.**
+  **(b) End-to-end: D0 → D10 decode progression and full-set evaluation cost.**
   Real 45-layer checkpoint; D0 is the seven-switch TP1 baseline at 16 workers,
   D9 is **TP2 with socket-local DRAM, 32 workers/rank (64 cores total)** +
   AVX-512 `mhc_v2` + all-C++ MLA decode.
   B1 decode improves **3,156.5 → 320.6 ms/token (9.85×; 3.12 tok/s)**.
   D0/D6/D7/D8/D9 B1 timings are three-process medians; D4/D5 are single-process screens.
 
-  ![GLM-5.3-Flash B1 decode progression from D0 to D9: native kernels, fusion and socket-local TP2](https://bharat-kaul.github.io/sglang-cpu-opt/images/47b16cb2d83457d1d687759bfebcdf0b3f6feacd4602183c2e66c3b2258c16ad/docs/plots/glm5/e2e_progression_v6.png)
+  ![GLM-5.3-Flash B1 decode progression from D0 to D10: native kernels, fusion and socket-local TP2](https://bharat-kaul.github.io/sglang-cpu-opt/images/c0c17821b390baac6aa229109c4c6423e9e8f6b0d73c0193b8d0fc783d60da03/docs/plots/glm5/e2e_progression_v7.png)
 
-  [Open GLM B1 progression chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/47b16cb2d83457d1d687759bfebcdf0b3f6feacd4602183c2e66c3b2258c16ad/docs/plots/glm5/e2e_progression_v6.png) if the embed is blank.
+  [Open GLM B1 progression chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/c0c17821b390baac6aa229109c4c6423e9e8f6b0d73c0193b8d0fc783d60da03/docs/plots/glm5/e2e_progression_v7.png) if the embed is blank.
 
   B8 decode improves **13,310.1 → 756.1 ms/step (17.60×; 10.58 aggregate tok/s)**.
   Its D0 anchor is single-process; D6/D7/D8/D9 are three-process medians. Full-set GSM8K
   compute cost on D6 TP2 falls **7.10×**, with **95.60% TP2 CPU accuracy vs. 95.07% GPU**.
 
-  ![GLM-5.3-Flash B8 decode progression and full 1319-question GSM8K campaign cost](https://bharat-kaul.github.io/sglang-cpu-opt/images/352f40a4fbcfed5340bd6c5354566a369eec081bb2844815b73b9ecc53faeb6c/docs/plots/glm5/e2e_speedups_v6.png)
+  ![GLM-5.3-Flash B8 decode progression and full 1319-question GSM8K campaign cost](https://bharat-kaul.github.io/sglang-cpu-opt/images/64683f4d0d224b5f70a1a88683efb893c216364695705ec29b5856244c23091b/docs/plots/glm5/e2e_speedups_v7.png)
 
-  [Open GLM B8 and evaluation-cost chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/352f40a4fbcfed5340bd6c5354566a369eec081bb2844815b73b9ecc53faeb6c/docs/plots/glm5/e2e_speedups_v6.png) if the embed is blank.
+  [Open GLM B8 and evaluation-cost chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/64683f4d0d224b5f70a1a88683efb893c216364695705ec29b5856244c23091b/docs/plots/glm5/e2e_speedups_v7.png) if the embed is blank.
 
   The timing ladder uses short full-model forward workloads,
   **not HTTP serving throughput or long-context benchmarks**.
