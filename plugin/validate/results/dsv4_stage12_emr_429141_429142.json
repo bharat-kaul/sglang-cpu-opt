@@ -1,0 +1,505 @@
+{
+  "jobs": {
+    "ab": "429141",
+    "tp2": "429142"
+  },
+  "git_sha": "8d38859b4790d4cfe1b8d4f80f64b56127911ab5",
+  "arms": {
+    "base": {
+      "nodes": [
+        "pcl-spr10.sc.intel.com",
+        "pcl-spr14.sc.intel.com",
+        "pcl-sprh10.sc.intel.com"
+      ],
+      "tp": 1,
+      "provenance_node0": {
+        "sinkhorn": {
+          "c_kernel": 9,
+          "eager": 0
+        },
+        "combine": {
+          "c_kernel": 9,
+          "eager": 0
+        },
+        "sparse_attend": {
+          "c_kernel": 4,
+          "eager": 0
+        },
+        "moe": {
+          "c_kernel": 4,
+          "eager": 0
+        },
+        "compressor": {
+          "c_kernel": 2,
+          "eager": 0
+        },
+        "indexer": {
+          "c_kernel": 2,
+          "eager": 0
+        },
+        "topk": {
+          "c_kernel": 2,
+          "eager": 0
+        }
+      },
+      "workloads": {
+        "B1_S128_G16": {
+          "prefill_median": 60.981,
+          "prefill_range": [
+            59.787,
+            61.432
+          ],
+          "decode_median": 4.912,
+          "decode_range": [
+            4.824,
+            4.95
+          ],
+          "decode_step_ms_median": 203.589,
+          "sample_output_sha256s": [
+            "e96ffd047e0046cffdf1f8cd10548c5da85dbc2016911f98c70805851975bbe4"
+          ]
+        },
+        "B32_S128_G8": {
+          "prefill_median": 146.711,
+          "prefill_range": [
+            145.71,
+            152.423
+          ],
+          "decode_median": 38.365,
+          "decode_range": [
+            37.444,
+            39.234
+          ],
+          "decode_step_ms_median": 834.092,
+          "sample_output_sha256s": [
+            "bd3bbe4b4f2282850f5553777beaa2d21c3cefc5a035093d75e24fd1913ab5aa"
+          ]
+        },
+        "B1_S1024_G8": {
+          "prefill_median": 122.919,
+          "prefill_range": [
+            120.668,
+            123.641
+          ],
+          "decode_median": 4.762,
+          "decode_range": [
+            4.285,
+            4.939
+          ],
+          "decode_step_ms_median": 209.982,
+          "sample_output_sha256s": [
+            "943327db97256c99ef57edfa018540a64e439c836dc6735be01c3b9731998fee"
+          ]
+        }
+      }
+    },
+    "stage1": {
+      "nodes": [
+        "pcl-spr10.sc.intel.com",
+        "pcl-spr14.sc.intel.com",
+        "pcl-sprh10.sc.intel.com"
+      ],
+      "tp": 1,
+      "provenance_node0": {
+        "mhc_pre_prologue": {
+          "c_kernel": 9,
+          "eager": 0
+        },
+        "sinkhorn": {
+          "c_kernel": 9,
+          "eager": 0
+        },
+        "mhc_combine_norm": {
+          "c_kernel": 9,
+          "eager": 0
+        },
+        "q_norm_rope": {
+          "c_kernel": 5,
+          "eager": 0
+        },
+        "k_norm_rope": {
+          "c_kernel": 5,
+          "eager": 0
+        },
+        "sparse_attend": {
+          "c_kernel": 4,
+          "eager": 0
+        },
+        "rope_inplace": {
+          "c_kernel": 6,
+          "eager": 0
+        },
+        "moe": {
+          "c_kernel": 4,
+          "eager": 0
+        },
+        "compressor": {
+          "c_kernel": 2,
+          "eager": 0
+        },
+        "indexer": {
+          "c_kernel": 2,
+          "eager": 0
+        },
+        "topk": {
+          "c_kernel": 2,
+          "eager": 0
+        }
+      },
+      "workloads": {
+        "B1_S128_G16": {
+          "prefill_median": 65.529,
+          "prefill_range": [
+            64.875,
+            65.961
+          ],
+          "decode_median": 5.236,
+          "decode_range": [
+            5.23,
+            5.336
+          ],
+          "decode_step_ms_median": 190.994,
+          "sample_output_sha256s": [
+            "e96ffd047e0046cffdf1f8cd10548c5da85dbc2016911f98c70805851975bbe4"
+          ]
+        },
+        "B32_S128_G8": {
+          "prefill_median": 189.167,
+          "prefill_range": [
+            187.333,
+            191.744
+          ],
+          "decode_median": 41.179,
+          "decode_range": [
+            40.859,
+            45.672
+          ],
+          "decode_step_ms_median": 777.09,
+          "sample_output_sha256s": [
+            "7ce24dbc3ea903a3047eca7df49d03c09bbbc002bb76779076cf35a33328286b"
+          ]
+        },
+        "B1_S1024_G8": {
+          "prefill_median": 162.977,
+          "prefill_range": [
+            162.347,
+            172.036
+          ],
+          "decode_median": 5.026,
+          "decode_range": [
+            4.8,
+            5.38
+          ],
+          "decode_step_ms_median": 198.962,
+          "sample_output_sha256s": [
+            "943327db97256c99ef57edfa018540a64e439c836dc6735be01c3b9731998fee"
+          ]
+        }
+      }
+    },
+    "stage12": {
+      "nodes": [
+        "pcl-spr10.sc.intel.com",
+        "pcl-spr14.sc.intel.com",
+        "pcl-sprh10.sc.intel.com"
+      ],
+      "tp": 1,
+      "provenance_node0": {
+        "mhc_pre_prologue": {
+          "c_kernel": 9,
+          "eager": 0
+        },
+        "sinkhorn": {
+          "c_kernel": 9,
+          "eager": 0
+        },
+        "mhc_combine_norm": {
+          "c_kernel": 9,
+          "eager": 0
+        },
+        "q_norm_rope": {
+          "c_kernel": 5,
+          "eager": 0
+        },
+        "k_norm_rope": {
+          "c_kernel": 5,
+          "eager": 0
+        },
+        "sparse_attend": {
+          "c_kernel": 4,
+          "eager": 0
+        },
+        "rope_inplace": {
+          "c_kernel": 6,
+          "eager": 0
+        },
+        "moe": {
+          "c_kernel": 4,
+          "eager": 0
+        },
+        "compressor": {
+          "c_kernel": 2,
+          "eager": 0
+        },
+        "indexer": {
+          "c_kernel": 2,
+          "eager": 0
+        },
+        "topk": {
+          "c_kernel": 2,
+          "eager": 0
+        }
+      },
+      "workloads": {
+        "B1_S128_G16": {
+          "prefill_median": 72.849,
+          "prefill_range": [
+            72.253,
+            75.621
+          ],
+          "decode_median": 5.354,
+          "decode_range": [
+            5.246,
+            5.479
+          ],
+          "decode_step_ms_median": 186.761,
+          "sample_output_sha256s": [
+            "e96ffd047e0046cffdf1f8cd10548c5da85dbc2016911f98c70805851975bbe4"
+          ]
+        },
+        "B32_S128_G8": {
+          "prefill_median": 192.327,
+          "prefill_range": [
+            188.094,
+            197.458
+          ],
+          "decode_median": 45.703,
+          "decode_range": [
+            43.385,
+            48.075
+          ],
+          "decode_step_ms_median": 700.177,
+          "sample_output_sha256s": [
+            "7ce24dbc3ea903a3047eca7df49d03c09bbbc002bb76779076cf35a33328286b"
+          ]
+        },
+        "B1_S1024_G8": {
+          "prefill_median": 171.976,
+          "prefill_range": [
+            168.691,
+            178.469
+          ],
+          "decode_median": 5.384,
+          "decode_range": [
+            5.217,
+            5.539
+          ],
+          "decode_step_ms_median": 185.745,
+          "sample_output_sha256s": [
+            "943327db97256c99ef57edfa018540a64e439c836dc6735be01c3b9731998fee"
+          ]
+        }
+      }
+    },
+    "stage12_tp2": {
+      "nodes": [
+        "pcl-spr06.sc.intel.com",
+        "pcl-sprh09.sc.intel.com",
+        "pcl-sprh06.sc.intel.com"
+      ],
+      "tp": 2,
+      "provenance_node0": {
+        "mhc_pre_prologue": {
+          "c_kernel": 9,
+          "eager": 0
+        },
+        "sinkhorn": {
+          "c_kernel": 9,
+          "eager": 0
+        },
+        "mhc_combine_norm": {
+          "c_kernel": 9,
+          "eager": 0
+        },
+        "q_norm_rope": {
+          "c_kernel": 5,
+          "eager": 0
+        },
+        "k_norm_rope": {
+          "c_kernel": 5,
+          "eager": 0
+        },
+        "sparse_attend": {
+          "c_kernel": 4,
+          "eager": 0
+        },
+        "rope_inplace": {
+          "c_kernel": 6,
+          "eager": 0
+        },
+        "moe": {
+          "c_kernel": 4,
+          "eager": 0
+        },
+        "compressor": {
+          "c_kernel": 2,
+          "eager": 0
+        },
+        "indexer": {
+          "c_kernel": 2,
+          "eager": 0
+        },
+        "topk": {
+          "c_kernel": 2,
+          "eager": 0
+        }
+      },
+      "workloads": {
+        "B1_S128_G16": {
+          "prefill_median": 95.873,
+          "prefill_range": [
+            93.953,
+            97.394
+          ],
+          "decode_median": 5.764,
+          "decode_range": [
+            5.495,
+            5.773
+          ],
+          "decode_step_ms_median": 173.501,
+          "sample_output_sha256s": [
+            "0fe3a22a6048923d6438d01888b97c4a225ac86f932b87b0bcbcefb1e33c9c87"
+          ]
+        },
+        "B32_S128_G8": {
+          "prefill_median": 211.988,
+          "prefill_range": [
+            209.936,
+            215.186
+          ],
+          "decode_median": 51.94,
+          "decode_range": [
+            51.81,
+            56.329
+          ],
+          "decode_step_ms_median": 616.101,
+          "sample_output_sha256s": [
+            "acce3cdd941d0a0410bd48e201ac9f935abdfc5c95ac909791727a3ec5897e73"
+          ]
+        },
+        "B64_S128_G8": {
+          "prefill_median": 212.558,
+          "prefill_range": [
+            208.273,
+            214.882
+          ],
+          "decode_median": 72.954,
+          "decode_range": [
+            71.698,
+            74.808
+          ],
+          "decode_step_ms_median": 877.269,
+          "sample_output_sha256s": [
+            "6dc5f2e6449305ecb18ad2daa7544a15f9091a31f63d0a139bee9ea709fab708"
+          ]
+        },
+        "B1_S1024_G8": {
+          "prefill_median": 185.013,
+          "prefill_range": [
+            179.72,
+            185.191
+          ],
+          "decode_median": 5.597,
+          "decode_range": [
+            5.043,
+            6.314
+          ],
+          "decode_step_ms_median": 178.67,
+          "sample_output_sha256s": [
+            "40a3119e5e1053571eb0bee2299bbfe59e60899ddbd6ef0b69309e7bca549c3f"
+          ]
+        }
+      }
+    }
+  },
+  "paired_speedups": {
+    "B1_S128_G16": {
+      "stage1": {
+        "prefill_median": 1.0737,
+        "prefill_range": [
+          1.0639,
+          1.096
+        ],
+        "decode_median": 1.078,
+        "decode_range": [
+          1.066,
+          1.0842
+        ]
+      },
+      "stage12": {
+        "prefill_median": 1.2085,
+        "prefill_range": [
+          1.1858,
+          1.2401
+        ],
+        "decode_median": 1.09,
+        "decode_range": [
+          1.0875,
+          1.1069
+        ]
+      }
+    },
+    "B32_S128_G8": {
+      "stage1": {
+        "prefill_median": 1.2769,
+        "prefill_range": [
+          1.258,
+          1.2982
+        ],
+        "decode_median": 1.0733,
+        "decode_range": [
+          1.0414,
+          1.2197
+        ]
+      },
+      "stage12": {
+        "prefill_median": 1.2955,
+        "prefill_range": [
+          1.2821,
+          1.3199
+        ],
+        "decode_median": 1.1913,
+        "decode_range": [
+          1.1058,
+          1.2839
+        ]
+      }
+    },
+    "B1_S1024_G8": {
+      "stage1": {
+        "prefill_median": 1.3208,
+        "prefill_range": [
+          1.3181,
+          1.4257
+        ],
+        "decode_median": 1.0554,
+        "decode_range": [
+          0.9719,
+          1.2555
+        ]
+      },
+      "stage12": {
+        "prefill_median": 1.4252,
+        "prefill_range": [
+          1.3724,
+          1.4434
+        ],
+        "decode_median": 1.1632,
+        "decode_range": [
+          1.0901,
+          1.2175
+        ]
+      }
+    }
+  }
+}

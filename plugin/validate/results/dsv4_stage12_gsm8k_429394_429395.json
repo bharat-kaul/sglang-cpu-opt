@@ -1,0 +1,91 @@
+{
+  "jobs": [
+    "429394",
+    "429395"
+  ],
+  "git_sha": "8d38859",
+  "config": "stage12 (EMR 1-socket 32t warm, DSA_CKERNEL=1, CK_ELEMENTWISE=1, CK_MHC_GLUE=1, MOE_SINGLE_REGION=1, MXFP4_CLAMP=1, SHARED_CLAMP=1, CHUNK_ACCUM=1, CK_STRICT=1)",
+  "correct": 1244,
+  "total": 1311,
+  "accuracy_pct": 94.89,
+  "invalid": 0,
+  "matched_gpu_reference": {
+    "correct": 1245,
+    "total": 1311,
+    "accuracy_pct": 94.97
+  },
+  "delta_vs_gpu_pp": -0.08,
+  "total_emr_node_hours": 4.15,
+  "provenance_ops": [
+    "compressor",
+    "indexer",
+    "k_norm_rope",
+    "mhc_combine_norm",
+    "mhc_pre_prologue",
+    "moe",
+    "q_norm_rope",
+    "rope_inplace",
+    "sinkhorn",
+    "sparse_attend",
+    "topk"
+  ],
+  "provenance_eager_total": 0,
+  "shards": [
+    {
+      "shard": 0,
+      "correct": 153,
+      "total": 164,
+      "invalid": 0,
+      "wall_s": 1822.3
+    },
+    {
+      "shard": 1,
+      "correct": 158,
+      "total": 164,
+      "invalid": 0,
+      "wall_s": 1888.8
+    },
+    {
+      "shard": 2,
+      "correct": 156,
+      "total": 164,
+      "invalid": 0,
+      "wall_s": 1843.4
+    },
+    {
+      "shard": 3,
+      "correct": 159,
+      "total": 164,
+      "invalid": 0,
+      "wall_s": 1840.4
+    },
+    {
+      "shard": 4,
+      "correct": 152,
+      "total": 164,
+      "invalid": 0,
+      "wall_s": 1909.1
+    },
+    {
+      "shard": 5,
+      "correct": 156,
+      "total": 164,
+      "invalid": 0,
+      "wall_s": 1903.2
+    },
+    {
+      "shard": 6,
+      "correct": 153,
+      "total": 164,
+      "invalid": 0,
+      "wall_s": 1844.3
+    },
+    {
+      "shard": 7,
+      "correct": 157,
+      "total": 163,
+      "invalid": 0,
+      "wall_s": 1898.5
+    }
+  ]
+}

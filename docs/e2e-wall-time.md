@@ -5,6 +5,32 @@ kernel is integrated into the serving path. This is the **Phase 2** deliverable 
 [methodology playbook](methodology-playbook.md#phase-2--north-star-end-to-end-wall-time); the per-kernel
 standalone results live on the [kernel-pilot performance page](kernel-pilot-performance.md).
 
+## Stage 1 + Stage 2 Performance Improvement Journey (2026-12-14, Real-Weight EMR)
+
+Auditing the `main` serving path uncovered three wiring/fusion gaps: (1) serving sparse attention called a naive scalar loop instead of an active-key-compacted oneDNN SGEMM + AVX-512 Cephes `exp512_ps`, (2) `indexer_topk` ran twice back-to-back while `indexer_logits` materialized a `[N, S, D]` broadcast copy of shared `ck[S, D]`, (3) Q/K norm+RoPE and MHC pre/post glue ran eager PyTorch, and (4) `fused_experts_cpu` / `shared_expert_cpu` launched **4 + 3 separate OpenMP fork-join regions** per layer.
+
+- **Stage 1 (All-C++/AVX-512 wiring):** fixed duplicate `indexer_topk`, added zero-copy `indexer_logits_shared`, replaced scalar `sparse_attend_masked` with per-query active-key-compacted oneDNN SGEMM + AVX-512 `exp512_ps`, and ported Q/K norm+RoPE and MHC pre/combine+norm/post to AVX-512 C++ ([dsv4_elementwise.cpp](../plugin/kernels/dsa_pilot/dsv4_elementwise.cpp)).
+- **Stage 2 (Single-region cooperative MoE + Socket-local TP2):** collapsed all 4 routed MXFP4 MoE stages and all 3 shared-expert stages into **one `#pragma omp parallel` region** per call with flat dynamic `(mb, nb)` decode scheduling ([dsv4_moe_single_region.h](../plugin/kernels/dsv4_moe_single_region.h), verified **bit-exact** `max_diff = 0.0` against the original multi-region path), plus dual-socket local-DRAM **TP2** (`32t/rank`, 64 cores total).
+
+![DeepSeek-V4-Flash Stage 1+2 real-weight EMR progression](https://bharat-kaul.github.io/sglang-cpu-opt/images/c9b05427ca675287eb00687ec65ffb87de0d029fcf9675d8790875378fc8b57e/docs/plots/dsv4_stage12_emr_v1.png)
+
+[Open Stage 1+2 progression chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/c9b05427ca675287eb00687ec65ffb87de0d029fcf9675d8790875378fc8b57e/docs/plots/dsv4_stage12_emr_v1.png) if the embed is blank. · [Vector chart](plots/dsv4_stage12_emr_v1.svg) · [Committed JSON summary](../plugin/validate/results/dsv4_stage12_emr_429141_429142.json) · [Chart generator](../plugin/validate/plot_dsv4_stage12.py).
+
+### 3-Node Replicated Real-Weight EMR Results (Jobs `429141` A/B Rotated Order + `429142` TP2)
+
+| Workload | `base` (`main`, 1-sock 32t) | `stage1` (All-C++ AVX-512) | `stage12` (+1-Region MoE) | Paired `stage12 / base` (3-node range) | `stage12_tp2` (2-sock 64c) | `tp2 / base` |
+|---|---:|---:|---:|---:|---:|---:|
+| **B1 / S128 Prefill** | 60.98 tok/s | 65.53 tok/s (1.07×) | **72.85 tok/s** | **1.209×** [1.186–1.240×] | **95.87 tok/s** | **1.57×** |
+| **B1 / S128 Decode** | 4.91 tok/s (203.6 ms) | 5.24 tok/s (1.08×) | **5.35 tok/s** (186.8 ms) | **1.090×** [1.087–1.107×] | **5.76 tok/s** (173.5 ms) | **1.17×** |
+| **B32 / S128 Prefill** | 146.71 tok/s | 189.17 tok/s (1.28×) | **192.33 tok/s** | **1.295×** [1.282–1.320×] | **211.99 tok/s** | **1.44×** |
+| **B32 / S128 Decode** | 38.37 tok/s (834.1 ms) | 41.18 tok/s (1.07×) | **45.70 tok/s** (700.2 ms) | **1.191×** [1.106–1.284×] | **51.94 tok/s** (616.1 ms) | **1.35×** |
+| **B1 / S1024 Prefill** | 122.92 tok/s | 162.98 tok/s (1.32×) | **171.98 tok/s** | **1.425×** [1.372–1.443×] | **185.01 tok/s** | **1.51×** |
+| **B1 / S1024 Decode** | 4.76 tok/s (210.0 ms) | 5.03 tok/s (1.06×) | **5.38 tok/s** (185.7 ms) | **1.163×** [1.090–1.218×] | **5.60 tok/s** (178.7 ms) | **1.18×** |
+| **B64 / S128 Decode** | — | — | — | — | **72.95 tok/s** (877.3 ms) | — |
+
+- **Strict dispatch provenance (`INTEL_CPU_DSV4_CK_STRICT=1`):** **`eager == 0`** across all 11 hot ops (`compressor`, `indexer`, `k_norm_rope`, `mhc_combine_norm`, `mhc_pre_prologue`, `moe`, `q_norm_rope`, `rope_inplace`, `sinkhorn`, `sparse_attend`, `topk`).
+- **Same-build full 1,311-question GSM8K signoff (jobs `429394` + `429395`, staggered 8 shards, 4.15 EMR node-hours):** **1,244 / 1,311 (94.89%)** with **0 invalid** answers and **`eager == 0`** across all 8 shards — **−0.08 pp** vs. matched GPU (**1,245 / 1,311 = 94.97%**) and **−0.15 pp** vs. prior cold/8t CPU (**1,246 / 1,311 = 95.04%**). [Committed GSM8K summary](../plugin/validate/results/dsv4_stage12_gsm8k_429394_429395.json).
+
 ## Node comparison — baseline vs optimized (EMR, GNR) vs roofline
 
 ### Baseline versus EMR optimized versus GNR (2026-11-12)
