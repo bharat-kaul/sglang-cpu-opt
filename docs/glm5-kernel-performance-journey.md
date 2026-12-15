@@ -7,7 +7,7 @@
 The overview above shows the original optimization wave. For the **subsequent
 implementation decisions**, see [the seven opt-in caller gains and ten retained
 families](#implemented-caller-gains). For **full-model 45-layer end-to-end
-performance (D0 → D8 progressive journey: 9.25× B1 decode, 16.91× B8 decode on
+performance (D0 → D9 progressive journey: 9.85× B1 decode, 17.60× B8 decode on
 TP2 dual-socket local DRAM) and full 1,319-question GSM8K signoff on D6 (95.60%
 TP2 CPU vs. 95.07% H200 GPU)**, see [GLM-5.3-Flash End-to-End CPU Performance](./glm5-end-to-end-performance.md).
 
