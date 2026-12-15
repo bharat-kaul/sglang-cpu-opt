@@ -76,6 +76,16 @@ you either keep optimizing or declare "at ceiling":
    consider **authoring your own contraction**. Closing on assertion is the anti-pattern; a measured loss is a
    first-class, published disposition.
 
+## Hardware-utilization floor check ("retained" ≠ "at hardware limit")
+Retaining an existing kernel after local trials proves only that no tested replacement beat it —
+not that the op or model is near the machine's limit. Every end-to-end performance report must
+display:
+- **% of node cores active** and **effective decode weight bandwidth**
+  (`active_weight_bytes / step_time`) against the node's calibrated DRAM triad (`machine_constants.json`).
+- Any weight-streaming decode run using **<50% of node cores** or **<25% of calibrated DRAM BW**
+  is automatically tagged **"hardware-underutilized — not at ceiling"** (GLM-5.3-Flash ran 16 of
+  128 cores at ~9–23 GB/s on a 287 GB/s/socket node while 10/17 families were "retained").
+
 ## Anti-pitfalls
 - Never use max turbo for the compute ceiling; AMX throttles the all-core clock.
 - Confirm the intended ISA actually ran (e.g. `ONEDNN_VERBOSE=1` showing

@@ -44,6 +44,7 @@ request/numerical settings and complete layer/logit evidence before accepting mo
 | 2 | `kernel-capability-registry` | after decomposition | contracts loaded |
 | 3 | `coverage-gate` | graph + registry ready | enumerate native coverage and functional gaps; hand gaps to new-kernel leg |
 | 4 | `cpu-model-wiring` / `cpu-serving-integration` | scope known | source-faithful reference bring-up; temporary fallback is not completion |
+| 4a | [cheap-e2e-debug](../../shared/cheap-e2e-debug/SKILL.md) | design at KPI framing; execute once real-weight generation is viable | bounded scored diagnostic + performance proxy; does not satisfy gate 5 |
 | 5a | `accuracy-oracle` | reference path runnable | bring-up parity, then full-shape/depth parity before optimization |
 | 5b | `model-profile-hotspots` | representative model runnable | measured priority; no low-ROI exemptions |
 | 5c | `cpu-optimization-playbook` | baseline available | every standalone kernel accepted, including fusion exploration; human review |
@@ -74,13 +75,53 @@ campaign without declaring numerical equivalence, default promotion or a green
 enablement certificate. Further per-op correctness obligations remain separate.
 See [the worked accuracy closure](../../../../docs/dev/DSv4-accuracy-closure.md).
 
+## Running a campaign without a human dispatcher
+
+At kickoff, recover the user's decisions from the current campaign record. Ask
+once for **missing decisions**, not for permission to repeat an approved step.
+Record the acceptance target and debug proxy separately; authorized actions,
+resources and caps by partition (including staging/cleanup), concurrency,
+retry limits, and whether production changes or publication are in scope.
+An idle node, a successful pilot, and an unspent balance are not authorization.
+
+**Goal check before each diagnostic successor:** name the acceptance decision
+its outcomes could change. If every outcome leads to the same action, skip
+the probe. Track cumulative diagnostic rounds and elapsed time against the
+original limit; do not reset it by renaming the hypothesis. Within scope,
+advance on actionable evidence without asking. At the limit, return to the
+main path if unblocked; if a material risk remains, request a decision before
+extending the investigation. Changing the goal or lowering the acceptance bar
+always requires human agreement.
+
+Use the existing campaign ledger and completion watchers (`high-information-runs`).
+For each pending action record: prerequisites, exact input/contract identity,
+pass/fail/inconclusive criteria, successor on each outcome, and remaining
+authority. Set these **before** submission. For example:
+
+| Observed event | Act without a nudge | Stop or escalate when |
+|---|---|---|
+| Independent setup dominates the critical path | Split by request/example, preserve order within each request, verify a serial overlap, then time the joined workload on its intended hardware. | The join cannot preserve state or the split would change the scored workload. |
+| Clean pilot terminates, parses and covers its declared cases | Start the frozen confirmation shards **if expansion is in scope**. Run a separate warm performance replay; do not score profiler output. | A required gate failed, or the pilot contract forbids expansion. A wrong answer is a score, not a harness failure. |
+| CPU and GPU differ | Use saved same-history evidence and a matched control first. Run the next authorized CPU comparison directly. | A new GPU capture is needed outside scope, or the predeclared diagnostic limit is reached without an actionable defect. |
+| External benchmark preflight fails | Record the incompatible checkpoint, scorer, modality or context limit; screen the next candidate within scope. Continue independent debug work. | No candidate qualifies and matching the published protocol requires new engineering or a changed goal. Never relabel a proxy. |
+
+On completion **or resume**, reconcile the ledger against scheduler receipts,
+job exits and validated artifacts. Attach to existing jobs; if a submit is
+ambiguous, reconcile it before any retry. A duplicate wake must not submit a
+duplicate job. Advance all ready, authorized successors before sending a status
+update. A watcher that only prints "eligible" is a notification, not a handoff:
+name the controller or agent that consumes it. If one branch needs approval,
+pause that branch, not the campaign. Report a verified milestone, a real
+blocker (decision, alternatives and cost), or completion; do not end at
+"I recommend doing X next" when X is ready and authorized.
+
 ## Step 0a — FRAME THE PERFORMANCE KPI (surface this to the user FIRST, do not assume)
 
 Performance has no single number: an autoregressive model runs **prefill** (M = S·B, compute-bound,
 sets time-to-first-token) and **decode** (M = batch B, memory/dispatch-bound, dominates wall time for
 any real output length and sets per-output-token latency). The "sweet spot" M, the ceiling, the kernel
 priorities, and even which win counts all DEPEND on the target. So before `establish-achievable-performance`,
-**ASK THE USER** (use the ask-questions tool) which KPI defines success, and fix the operating point from it:
+use the user's confirmed KPI or **ask if missing**, and fix the operating point from it:
 
 - **Throughput serving** (many concurrent requests) → batch **B large** (e.g. 32/64) → decode runs at
   M=B, off the M=1 cliff, near the kernels' sweet spot → headline = **aggregate decode tok/s**.

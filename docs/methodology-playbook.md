@@ -862,6 +862,8 @@ The [publisher](../plugin/validate/publish_doc_images.py) changes image transpor
 only: it does not regenerate plots or alter performance numbers. Keep the numeric
 tables/inline views as accessible fallbacks, not a claim that a PNG has rendered.
 
+> - **Diagnose browser vs. repo separately:** when an image fails to render in a browser, test a known-good page on `main` in the *same* browser first and inspect the failed network request (`naturalWidth == 0` / `requestFailed`) before iterating on Markdown syntax or assuming a cache/format bug.
+
 
 ---
 

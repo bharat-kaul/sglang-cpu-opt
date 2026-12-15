@@ -43,12 +43,25 @@ layer to touch. (This session's evidence: the presumed hotspot was wrong 4× in 
 the "AMX" MoE cost 1.9 s/call — a *kernel* ~1000× above its floor whose isolated GEMM is
 0.33 ms, so the gap is integration/config, not the kernel.)
 
-## The layered method (cheapest first)
-1. **Boundary timers (cheap, always first).** Wrap the hot op boundaries with an
-   env-gated, per-rank, DCE-safe timer and TAG each `kernel|torch|framework|parent`
-   (`parent` = contains other timed leaves; excluded from the split). Print a split
-   over leaf ops at exit. Deterministic and tp-safe (each rank prints its own) —
-
+## Decode critical-path replay
+- **One-token critical-path replay.** Freeze a real token, prefix/cache state, routing,
+  precision, batch and CPU placement. Recreate that state before each replay and
+  verify the output. Time the entire decode boundary cleanly; instrument a separate
+  replay and report its perturbation. Use exclusive nested wall timers; keep an
+  explicit unattributed row. Do not sum worker wait times or inclusive parent/child
+  times as elapsed latency. A master-thread parallel-region tail includes teardown
+  and excludes waits inside the body; it is not total barrier time.
+- **Rank recoverable milliseconds, not percent spent.** Replay hot calls in model
+  order on their actual operands; distinguish measured native-call time, the best
+  same-contract implementation, and a read-only bandwidth reference that does not
+  compute the answer. Where no credible target exists, mark recoverable time
+  unknown. Confirm any proposed saving on clean full-step wall time before promotion.
+  Dummy weights can exercise instrumentation but cannot establish real MoE locality.
+- **Reconcile full-model buckets against single-layer fixtures before closing.** Compare
+  each major E2E module bucket against `num_layers × standalone_caller_ms`. Whenever
+  `measured_e2e_bucket_ms > 1.25 × expected_bucket_ms` (or an integration wave reports a
+  suspiciously flat `~1.00×` on decode), audit the live call path for unwired Phase-1 native
+  kernels or single-layer-only hooks before treating the bucket as irreducible cost.
 ## The layered method (cheapest first)
 1. **Boundary timers (cheap, always first).** Wrap the hot op boundaries with an
    env-gated, per-rank, DCE-safe timer and TAG each `kernel|torch|framework|parent`

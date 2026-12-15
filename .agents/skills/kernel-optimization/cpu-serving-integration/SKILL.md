@@ -129,6 +129,26 @@ expensive full-scale load cycles only on the final accuracy/perf run.
   exactly (there is usually an in-tree torch accessor for the write; mirror it for read).
 - **v==k + sink** is the MLA-absorbed shortcut that makes the torch attention simple.
 
+## Phase-1 → Phase-2 Wiring Closure Audit (mandatory before any E2E timing closes)
+Distilled from GLM-5.3-Flash, where 7 follow-up switches were wired onto the unoptimized reference base
+without carrying over the Phase-1 native decode base layer (`_glm5_native_kda`, composed
+`block64_handoff.moe`, all-layer native mHC) — leaving **2.4×–2.7×** of already-qualified speedups
+unused while E2E decode appeared flat (`1.001×`):
+
+1. **No orphaned qualified kernels (dispatch-coverage check).** On a real prefill + decode step,
+   every qualified Phase-1 C/C++ kernel in the campaign manifest must record `calls > 0` on its target
+   phase (or carry an explicit, reviewed exclusion). Fail closed if any Python loop or reference
+   fallback executes on a hot module (>2% of step time).
+2. **Single-layer-to-full-model reconciliation.** Compare `measured_e2e_bucket_ms` against
+   `num_layers × standalone_caller_ms` for every major module. Any ratio **> 1.25×** blocks phase
+   closure and forces a call-path/wiring inspection before reporting results (GLM: KDA `918 ms` vs
+   `34 × 7.6 ms = 259 ms` → 3.5×; MoE `1,733 ms` vs `42 × 13.7 ms = 577 ms` → 3.0× immediately
+   exposed unwired fallbacks).
+3. **All-layer promotion (never leave a fixture wired to one layer).** Single-layer fixtures are for
+   authoring and parity only. Promote every layer-uniform kernel across all matching layers and assert
+   `wired_layers == total_matching_layers` (GLM: promoting `mhc_pre/post` from layer 4 only to all 45
+   layers cut `layer other` from `171 → 66 ms`, a 7–9% E2E win).
+
 ## Gate — the workflow's PROOF deliverable
 Enablement is only "done" when the model **RUNS end-to-end on CPU**, is **accuracy-parity
 vs a trusted reference** (accuracy-oracle, real weights), AND has a **published

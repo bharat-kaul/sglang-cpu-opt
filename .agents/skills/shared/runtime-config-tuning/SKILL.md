@@ -176,6 +176,15 @@ not a sum of isolated rates or a domain-count multiplier.
 3. Change ONE knob at a time; re-measure vs the floor; keep what moves it.
 4. Re-run `roofline-validation`; if the op now sits at its floor, the config was the lever.
 
+## Full hardware-envelope sweep (don't stop at 8 vs. 16 threads)
+Once the Phase-1 native base layer is wired into the full model, run a fixed-config **hardware-envelope
+sweep** across `{16t, 32t, full-socket, full-node / TP-per-socket}` × `{spin=0, spin>0}` (e.g.
+`GOMP_SPINCOUNT=3000` under passive wait). Testing only small core counts (such as 8 vs. 16 on a
+128-core node) misses both spin-wait wins and structural scaling walls. If throughput plateaus or
+regresses before full-socket/full-node (GLM-5.3-Flash: `64t` and `128t` regressed on TP1 because
+`block64_handoff.moe` ran 8 sequential per-expert OpenMP regions over cross-socket interleaved memory),
+record the exact scaling blocker as a top-ranked gap-ledger item rather than stopping at 16 cores.
+
 ## Boundary with the other skills
 - `overhead-attribution` DECIDES this is the lever (kernel-tagged, far from floor, isolated-fast).
 - `sub-numa-clustering` owns the SNC math (domains, effective tp, capacity/divisibility).

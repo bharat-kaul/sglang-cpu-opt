@@ -66,6 +66,9 @@ Enable a new all-known-kernels model on CPU, no fork. Load in this order:
 Driven by the `model-enablement` agent.
 
 ## `shared/` — used by BOTH legs
+- [cheap-e2e-debug](shared/cheap-e2e-debug/SKILL.md) — choose a quick scored
+  real-weight task for debugging and performance replay; bound investigation
+  by its impact on the actual acceptance decision.
 - `adversarial-self-audit` — PRE-SUBMIT gate for ANY reviewed artifact (gate/validator/parser/record/
   review-response): fix the vulnerability CLASS not the shown instance, validate by FALSIFICATION not
   confirmation, test adversarial cases through the FULL entry path, and apply provenance to your OWN
