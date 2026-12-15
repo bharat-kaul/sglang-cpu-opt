@@ -885,6 +885,13 @@ the standalone-kernel page** so the gap analysis ships alongside the speedup —
 | **gap class** | **RECOVERABLE** (roofline *is* the operative bound and measured is below it) · **WRONG-CEILING** (selection/dispatch/recurrence — a byte/FLOP roofline is not the bound; low % is diagnostic, not owed) · **AT-CEILING** (meets the roof, or cache-resident so the nominal roof under-counts) |
 | root cause | *why* perf is lost — attributed, not guessed (which bytes, which overhead, which serial dependency) |
 | opportunity | the concrete lever + **expected effect** (e.g. "bf16-KV halves the dominant read → floor 50→25 µs, ~1.5×") |
+
+> **Mandatory Q1 / Q2 / Q3 completeness contract:** Every kernel row on a model's standalone kernel page
+> must explicitly answer **(Q1)** compute-roofline FLOPs gap per datatype (FP32, BF16, …), reason, and
+> fix mechanism; **(Q2)** memory-BW roofline gap + kernel `AI` vs. machine ridge `AI`, reason, and fix
+> mechanism; and **(Q3)** if neither compute- nor BW-bound, why the kernel is **latency-bound** and the
+> mechanisms to mitigate that latency. See
+> [standalone-kernel-optimization-playbook.md](standalone-kernel-optimization-playbook.md#mandatory-critical-questions-every-kernel-performance-report-must-answer-q1--q2--q3).
 | **owning phase** | where the fix is realized (see mapping below) |
 | status | open · in-flight · closed · owed-to-Phase-2 |
 

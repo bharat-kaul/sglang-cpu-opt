@@ -138,6 +138,33 @@ before optimizing.
 **Purpose.** Name the bound so you apply the *right* lever; most of the win comes from choosing correctly here.
 
 **How:** compute the byte/FLOP contract → `floor = max(bytes/BW, FLOPs/peak)` vs the nominal peak; the
+
+### Mandatory Critical Questions Every Kernel Performance Report Must Answer (Q1 / Q2 / Q3)
+
+No standalone kernel optimization page (for any model) is complete until it answers **all three**
+questions explicitly for **every** kernel in the model's journey:
+
+- **Q1 — Compute roofline gap (per datatype: FP32, BF16, INT8, …):**
+  - **(a) Gap:** What is the kernel's achieved GFLOP/s and FLOPs gap from the specified compute roofline
+    (peak machine FLOPs or reproducible measured microbenchmark FLOPs) for each relevant datatype?
+  - **(b) Reason:** Why does this gap exist (e.g., overheads, latency, small problem size / tile underfill,
+    low utilization, memory-bound regime, non-GEMM ops)?
+  - **(c) Mechanisms:** What concrete mechanisms (if any) can close or reduce this gap (e.g., ISA/dtype
+    switch, AMX/AVX-512 tiling, custom microkernel, fusion)?
+- **Q2 — Memory-bandwidth roofline gap (kernel AI vs. machine ridge AI):**
+  - **(a) Gap:** What is the kernel's achieved memory bandwidth (GB/s) and bandwidth gap from the memory
+    slope, and how does the kernel's Arithmetic Intensity (`AI = FLOPs / byte`) compare to the machine's
+    ridge point (`ridge = compute_ceiling / memory_BW`)?
+  - **(b) Reason:** Why does this gap exist (e.g., overheads, latency, small working set / size-limited
+    operative BW, gather/strided access, cache residency, memory-path contention)?
+  - **(c) Mechanisms:** What concrete mechanisms (if any) can close or reduce this gap (e.g., lower-precision
+    storage/streaming, prefetch, cache blocking/reuse, eliminating intermediate DRAM round-trips)?
+- **Q3 — Latency-bound kernels (neither compute-bound nor memory-BW-bound):**
+  - If a kernel sits far below **both** the compute ceiling and the memory-BW slope, classify it explicitly
+    as **latency-bound** (selection / dispatch / allocation / recurrence / fork-join overhead), explain
+    **why** it is latency-bound, and state the **concrete mechanisms** to eliminate or mitigate that latency
+    (e.g., adaptive serial dispatch at low M, fewer/coarser tiles, preallocated scratch, collapsing per-op
+    OpenMP fork-join regions into a single cooperative region).
 arithmetic intensity vs the ridge `peak/BW` tells BW- vs compute-bound. Then classify the **regime** and route:
 
 | regime | signal | lever (stages that help) |

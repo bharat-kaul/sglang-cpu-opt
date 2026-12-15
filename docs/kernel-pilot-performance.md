@@ -183,6 +183,43 @@ the "recurrence-bound" label was wrong (recurrence is 6%, 94% is dispatch), and 
 open recoverable row is mirrored into the actionable backlog: integration-class → the
 [Phase-2 carry-forward levers](#phase-2-carry-forward-levers-integration-class-from-standalone-analysis) table.
 
+### Explicit Q1 / Q2 / Q3 Roofline Gap Audit (M=32, S=1024, Streaming)
+
+Every kernel below is evaluated against the same EMR nominal reference ceilings used throughout this page:
+- **Compute ceilings:** **FP32 = 7.78 TFLOP/s** (`7,780 GFLOP/s`, ridge = **21.7 FLOP/B**); **BF16 AMX = 124.5 TFLOP/s** (`124,500 GFLOP/s`, ridge = **347.4 FLOP/B**).
+- **Memory-BW ceiling:** **DRAM = 358.4 GB/s**.
+- **Source timings:** 3-replicate streaming medians from [operating_point.json](../plugin/validate/results/operating_point.json).
+
+#### Q1 — Compute Roofline Gap (Per Datatype: FP32 & BF16), Reason, and Fix Mechanisms
+
+| Kernel | Native dtype | Achieved GFLOP/s | Q1(a) Compute gap vs. FP32 (7.78 TF) | Q1(a) Compute gap vs. BF16 AMX (124.5 TF) | Q1(b) Reason for compute gap | Q1(c) Mechanisms to fix / reduce gap |
+|---|---|---:|---:|---:|---|---|
+| **indexer logits †** | BF16 AMX (epilogue FP32/BF16) | 2,568.3 | 33.0% (67.0% gap) | **2.1%** (**97.9% gap**) | Small-GEMM AMX tile underfill (`K=128, H=64`) + ~62% convert/pack/alloc/dispatch overhead; kernel AI (`30.2`) ≪ BF16 ridge (`347.4`) so memory/dispatch dominate. | Merge 2 parallel regions; shared-KV zero-copy entry (`indexer_logits_shared`, shipped Stage 1); adaptive FP32 AVX-512 at low M/S (accuracy-gated). |
+| **indexer top-k** | Int/FP32 cmp | 0.0 (cmp only) | N/A (0 FLOPs) | N/A (0 FLOPs) | Comparison/selection op (`std::nth_element`), not float arithmetic. | None on FLOPs; see Q3 (latency/selection). |
+| **compressor** | FP32 | 98.9 | **1.3%** (**98.7% gap**) | 0.08% (99.9% gap) | Deeply memory-BW-bound (`AI = 0.37` ≪ FP32 ridge `21.7`) + transcendentals (`exp`). | Already at **75% DRAM BW** via hand-inlined AVX-512 Cephes `exp512_ps`; BF16 rejected (non-conformant + slower cold). |
+| **sparse attend †** | FP32 (`at::bmm`) | **4,616.3** | **59.3%** (**40.7% gap**) | 3.7% (96.3% gap) | **Compute-bound** (`AI = 51.3` > FP32 ridge `21.7`); 88% of time is inside oneDNN `at::bmm` at ~66% FP32 peak (small-batch donor limit) + 12% softmax. | 4 BF16-AMX variants in `sparse_attend.cpp` lost to FP32 due to cast/pack overhead; standalone blockwise BF16 AMX (`sparse_attn.cpp` on `dsv4-tree-pilot`) achieved **2.15×** over FP32 once inputs stay native BF16 without per-call upcast. |
+| **MHC sinkhorn** | FP32 | 4.9 | **0.1%** (**99.9% gap**) | 0.004% (100% gap) | Tiny 4×4 matrix recurrence (1.6 µs = 6%); 94% is fixed OpenMP dispatch + 3 tensor allocations. | Not compute-limited; see Q3 (latency). |
+| **MHC combine** | FP32 | 19.0 | **0.2%** (**99.8% gap**) | 0.02% (100% gap) | Deeply memory-BW-bound (`AI = 0.20` ≪ FP32 ridge `21.7`) on a small 2.6 MB working set. | Not compute-limited; see Q2 (operative BW). |
+
+#### Q2 — Memory-Bandwidth Roofline Gap (Kernel AI vs. Machine Ridge AI), Reason, and Fix Mechanisms
+
+| Kernel | Bytes (MB) | Kernel AI (FLOP/B) | Machine ridge (FLOP/B) | Achieved BW (GB/s) | Q2(a) BW gap vs. 358.4 GB/s | Q2(b) Reason for BW gap | Q2(c) Mechanisms to fix / reduce gap |
+|---|---:|---:|---:|---:|---:|---|---|
+| **indexer logits †** | 17.97 | 30.23 | 347.4 (BF16) / 21.7 (FP32) | 85.0 | **23.7%** (**76.3% gap**) | KV read itself runs at ~483 GB/s (L3-assisted, only 11% of latency); overall BW is diluted by small-GEMM brgemm (~32%) and tile-dispatch/pack (~57%). | Keep KV native BF16 (halves KV traffic, ~46 µs); zero-copy shared `ck[S,D]` (shipped Stage 1); merge parallel regions. |
+| **indexer top-k** | 0.26 | 0.00 | N/A | 6.6 | **1.8%** (**98.2% gap**) | Tiny 262 KB working set; dominated by O(S) `nth_element` comparisons (46%) and dispatch (54%). | Not BW-limited; see Q3. |
+| **compressor** | 17.10 | 0.37 | 21.7 (FP32) | **268.9** | **75.0%** (**25.0% gap**) | **Memory-BW-bound** after AVX-512 Cephes `exp512_ps`; remaining 25% is irreducible `exp` instruction issue + cold DRAM stream overhead. | At DRAM+exp wall for FP32; fuse with upstream `compute_kv_score` / downstream RMSNorm to keep 17 MB hot in L3 (warm = 37 µs). |
+| **sparse attend †** | 41.90 | 51.25 | 21.7 (FP32) / 347.4 (BF16) | 90.1 | **25.1%** (**74.9% gap**) | **Compute-bound in FP32** (`AI 51.3 > 21.7`), so FP32 GEMM time (276 µs floor) exceeds DRAM time (117 µs). | Switch to native BF16 AMX (where `AI 51.3 < 347.4` flips the op back to BW-bound) + active-key compaction (shipped Stage 1). |
+| **MHC sinkhorn** | 0.006 | 21.67 | 21.7 (FP32) | 0.2 | **0.1%** (**99.9% gap**) | 6 KB working set; 94% fixed dispatch + allocation latency. | Not BW-limited; see Q3. |
+| **MHC combine** | 2.62 | 0.20 | 21.7 (FP32) | **95.6** | **26.7%** (**73.3% gap**) | **Size-limited operative BW:** 2.6 MB working set already reads at bare `torch.sum` proxy BW (~85–95 GB/s) — startup/barrier tail prevents saturating 358 GB/s DRAM peak. | Fuse `hc_combine + RMSNorm` (`mhc_combine_rmsnorm_cpu`, shipped Stage 1) and run inside a single cooperative layer region to eliminate standalone barrier tail. |
+
+#### Q3 — Latency-Bound Kernels (Neither Compute- Nor BW-Bound): Root Cause & Mitigation
+
+| Kernel | Bound classification | Why it is latency-bound | Mechanisms to eliminate / mitigate latency |
+|---|---|---|---|
+| **MHC sinkhorn** | **Latency-bound** (dispatch + alloc) | 20-iter 4×4 recurrence is only **1.6 µs (6%)**; **94%** is OpenMP team spinup + 3 small output allocations (flat vs. M). | **Done:** adaptive serial dispatch (`rows ≤ 512`, 1.15–2.09× win at low M). **Next:** fuse `hc_pre` prologue + Sinkhorn + `hc_combine` + RMSNorm into one C++ call with stack/reused scratch (no 3 intermediate tensor allocs) inside a cooperative layer region. |
+| **indexer top-k** | **Latency / selection-bound** | Tiny 262 KB tensor; **46%** `std::nth_element` comparison latency + **54%** parallel-region launch/read overhead. Within-row chunking lost (0.46–0.93×) at `k=512`. | **Done:** `std::nth_element` (12.8× over sort), serial path at `N=1`, removed duplicate `indexer_topk` call in serving (Stage 1). **Next:** fuse causal mask + top-k directly into `indexer_logits` epilogue to remove `logits[N, S]` staging and one fork-join. |
+| **indexer logits †** (at small M/S) | **Mixed latency / small-GEMM-bound** | Fixed ~170 µs per-call tile-dispatch + q-pack/alloc floor dominates for `M < 32` (only 11% KV read). | **Done:** fused q-pack + `TPT=1` adaptive tiling (1.51–1.99×), shared-KV zero-copy entry + FP32 AVX-512 small-S path (Stage 1). **Next:** merge the 2 parallel regions (`qpack` + `brgemm`) into one `#pragma omp parallel` region. |
+
 #### What didn't work, and why (rejected / negative-result optimizations)
 
 Negative results are **first-class** here: every attempted lever, its measured outcome, and the **root cause**,

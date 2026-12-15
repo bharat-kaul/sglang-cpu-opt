@@ -86,6 +86,21 @@ display:
   is automatically tagged **"hardware-underutilized — not at ceiling"** (GLM-5.3-Flash ran 16 of
   128 cores at ~9–23 GB/s on a 287 GB/s/socket node while 10/17 families were "retained").
 
+## Mandatory Reporting Gate: Critical Roofline Questions (Q1 / Q2 / Q3)
+Every published kernel performance report (for any model) MUST answer these three questions explicitly
+per kernel — a single "% of roofline" column is insufficient:
+
+1. **Q1 (Compute roofline — per datatype FP32, BF16, …):**
+   - *(a)* Kernel's achieved GFLOP/s and FLOPs gap from the specified compute ceiling (peak or measured) for each relevant datatype.
+   - *(b)* Root cause of the gap (overheads, latency, problem size / tile underfill, utilization, or BW-limited).
+   - *(c)* Concrete mechanisms (if any) to fix or reduce the gap.
+2. **Q2 (Memory-BW roofline — kernel AI vs. machine ridge AI):**
+   - *(a)* Kernel's achieved GB/s, memory-BW gap from the slope, and kernel Arithmetic Intensity (`AI = FLOPs/byte`) versus the machine ridge (`compute_ceiling / BW`).
+   - *(b)* Root cause of the gap (overheads, latency, problem size / operative-BW limit, memory-path bottlenecks, or compute-limited).
+   - *(c)* Concrete mechanisms (if any) to fix or reduce the gap.
+3. **Q3 (Latency-bound attribution):**
+   - If the kernel is neither compute-bound nor memory-BW-bound, explicitly classify it as **latency-bound**, explain **why** (dispatch, allocation, selection, serial recurrence, OpenMP fork-join), and state the **mechanisms** required to eliminate/mitigate the latency.
+
 ## Anti-pitfalls
 - Never use max turbo for the compute ceiling; AMX throttles the all-core clock.
 - Confirm the intended ISA actually ran (e.g. `ONEDNN_VERBOSE=1` showing
