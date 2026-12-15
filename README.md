@@ -11,7 +11,7 @@ hand-optimized kernels or creating new kernels (having distilled knowhow into sk
 A reusable **spine-and-leaf playbook** (a phase-gated methodology **spine** + per-technique optimization **leaf** skills) drives every enablement. Two proven paths:
 - **Thesis 1 — reuse known kernels:** OLMo-2-7B (BF16 + auto-INT8) and OLMoE enabled; **accuracy parity 1.0**; peer-relative within donor-kernel efficiency (eff_rel 0.94–1.26). → [details](#thesis-1--throughput-all-known-kernels--proven)
 - **Thesis 2 — author new kernels:** **DeepSeek-V4-Flash** — novel DSA + MHC kernels authored & validated; **full matched GSM8K evaluation: CPU 1246/1311 (95.04%), GPU 1245/1311 (94.97%)**, with zero invalid answers. No aggregate CPU deficit in this run; not a claim of numerical equivalence or statistically significant superiority. **Baseline→optimized 2.19× prefill / 1.59× decode** remains a separate performance measurement. → [accuracy result and reproduction](docs/dev/DSv4-accuracy-closure.md)
-- **Second architecture — GLM-5.3-Flash:** native kernel integration delivers **2.07–2.86× full-model speedups** across five tested workloads on EMR (three-node replicated). Separately, full-set GSM8K scored **94.92% CPU vs. 95.07% GPU**. → [executive summary and deep dives](#2--glm-53-flash--kernel-gains-translated-into-full-model-speedups)
+- **Second architecture — GLM-5.3-Flash:** native/fused kernels + socket-local TP2 deliver **8.24× B1 / 13.91× B8 decode speedups** on EMR, with three-node replicated final timings (B8 baseline: one process). Full-set GSM8K on the final TP2 build scored **1261/1319 (95.60%) vs. GPU 1254/1319 (95.07%)**; campaign compute cost fell **7.10×**. → [executive summary and deep dives](#2--glm-53-flash--kernel-gains-translated-into-full-model-speedups)
 - **Dig deeper:** 📘 [methodology playbook](docs/methodology-playbook.md) · 📗 [kernel-optimization playbook](docs/standalone-kernel-optimization-playbook.md) · 🧩 [kernel performance journey](docs/kernel-pilot-performance.md) · ⏱️ [end-to-end wall time](docs/e2e-wall-time.md)
 
 > **Start here:** [THESIS_SUMMARY.md](THESIS_SUMMARY.md) — the one-page summary.
@@ -276,11 +276,13 @@ whole model fit **one NUMA domain at tp=1**. Bridges + status: [dtype_bridge_gat
 
 #### 2 · GLM-5.3-Flash — kernel gains translated into full-model speedups
 
-**Delivered:** **2.07–2.86× full-model speedups** on a second architecture:
+**Delivered:** **8.24× B1 / 13.91× B8 full-model decode speedups** on a second architecture:
 45 layers combining **34 KDA + 11 MLA attention layers**, with FP8 routed experts.
 Measurements use the real checkpoint on Intel Xeon Platinum 8592+ (**Emerald
-Rapids**), TP1, 16 workers, memory interleaved across two sockets, and medians
-from **three independent EMR nodes**.
+Rapids**). The final D6 configuration uses **TP2, socket-local DRAM, 32 workers
+per rank (64 cores total)**, with final timing medians from **three independent
+EMR nodes**. The D0 seven-switch baseline uses TP1, 16 workers and interleaved
+memory: these are combined kernel, integration and runtime-configuration gains.
 
 > **Deep dives for this model:** 🧩 **[Kernel performance journey](https://github.com/bharat-kaul/sglang-cpu-opt/blob/docs/glm5-kernel-performance-journey/docs/glm5-kernel-performance-journey.md)** (17 families, native/fused implementations, measured gains and roofline gaps) · ⏱️ **[End-to-end performance improvement](https://github.com/bharat-kaul/sglang-cpu-opt/blob/docs/glm5-kernel-performance-journey/docs/glm5-end-to-end-performance.md)** (baseline→optimized timings, three-node spread, accuracy and reproduction).
 
@@ -290,29 +292,33 @@ from **three independent EMR nodes**.
   improved **294.63 → 68.29 ms (4.29× paired median)** for M=32 split across five
   fresh requests. These are distinct kernel/caller comparisons, not additive
   model speedups.
-- **Full-model results:** versus the all-off baseline, B1 eight-token prefill
-  improved **2.86×** and decode **2.51×**; B8 prefill (eight one-token requests)
-  improved **2.07×** and decode **2.71×**, reaching **1.63 aggregate tok/s**.
-  On the separate 79-token GSM8K Q256 prompt, B1 decode improved
-  **3,156.5 → 1,308.2 ms/token (2.41×)** versus the earlier seven-switch baseline.
-  These are short full-model forward workloads, **not HTTP serving throughput
-  or long-context benchmarks**.
-- **What made the gains reach the model:** wire native KDA decode into all 34 KDA
-  layers, composed MoE/FFN into all 42 MoE layers, native mHC pre/post into all
-  45 layers, and tune OpenMP spin-wait. Kernel availability alone had left the
-  earlier integration's B1 decode essentially unchanged.
-- **Accuracy, separately measured:** the earlier integration scored
-  **1,252/1,319 (94.92%)** versus an independent TP4 H200 GPU reference at
-  **1,254/1,319 (95.07%)**, a **−0.15 percentage-point** difference under the
-  frozen GSM8K protocol. The subsequently wired native stack matched baseline
-  full-vocabulary logits exactly on the tested performance workloads; this is
-  **not a fresh full-set accuracy evaluation of that stack**.
+- **Full-model decode:** B1 GSM8K Q256 improves **3,156.5 → 383.0 ms/token
+  (8.24×; 2.61 tok/s)**; B8 improves **13,310.1 → 957.0 ms/step
+  (13.91×; 8.36 aggregate tok/s)**. B1 D0 and D6 are three-process medians;
+  B8 D0 is a single-process anchor, while D6 is a three-process median.
+  These are full-model forward measurements, **not HTTP serving throughput
+  or long-context benchmarks**; the latest report does not establish new TP2
+  prefill results.
+- **What unlocked the gains:** native KDA, composed MoE/FFN and all-layer mHC
+  integration, followed by **parallel-across-experts MoE, fused KDA BF16
+  projections, single-thread MLA dispatch, and socket-local TP2** with shared-memory
+  all-reduce. D4/D5 intermediate stages are single-process screens, not replicated
+  final results.
+- **Full-set accuracy on the final TP2 build:** **1,261/1,319 (95.60%)** versus
+  independent TP4 H200 GPU **1,254/1,319 (95.07%)** under the frozen brief-working
+  GSM8K protocol. TP2 had **8 invalid, 0 truncated** answers; GPU had **5 invalid,
+  1 truncated**. The **+0.53 percentage-point** observed difference is not a claim
+  of numerical equivalence or statistically significant superiority.
+- **Actual evaluation cost:** **106.14 → 14.96 EMR node-hours (7.10× reduction)**,
+  with **2.605 tok/s mean decode throughput across 69,741 generated tokens**;
+  the TP2 campaign completed in **1h 47m across 10 nodes**. This campaign mean
+  is separate from the short-probe timing medians.
 
-**Remaining scope:** parallel-across-expert MoE/socket-local TP2 and MLA
-absorption/decode remain optimization opportunities. The kernel report supplies
-provisional subgraph roofline models, but **no verified whole-family achievable
-ceiling**; best-possible performance is not claimed. These results are from
-opt-in diagnostic replays; **production defaults were not changed**.
+**Roofline status:** the latest report adds an idealized decode weight/state
+streaming bound; it is not a matched achievable mixed-op ceiling. Per-kernel
+models remain provisional, and **no whole-family achievable ceiling is certified**.
+Parallel-expert MoE and TP2 are now implemented milestones, not pending work.
+Published evidence: [docs revision `515aa94`](https://github.com/bharat-kaul/sglang-cpu-opt/blob/515aa9464d9c3bb033dead46ea2c93b00d50843c/docs/glm5-end-to-end-performance.md).
 
 ## Roofline target vs measured (published with every result)
 Publication requires the **roofline achievable target** alongside the **measured**
@@ -391,28 +397,40 @@ end-to-end wall-time roofline-vs-measured chart** (the full enablement, not just
   The chart is the original wave, not a replacement for the later implementation
   decisions recorded in that report.
 
-  **(b) End-to-end: baseline versus wired native stack.**
-  Real 45-layer checkpoint, TP1, 16 workers, memory interleaved across two EMR
-  sockets; **three-node replicated results**. Prefill improves **2.07–2.86×**
-  and decode **2.41–2.71×** across the five tested workloads. B8 decode reaches
-  **1.63 aggregate tok/s**.
+  **(b) End-to-end: D0 → D6 decode progression and full-set evaluation cost.**
+  Real 45-layer checkpoint; D0 is the seven-switch TP1 baseline at 16 workers,
+  D6 is **TP2 with socket-local DRAM, 32 workers/rank (64 cores total)**.
+  B1 decode improves **3,156.5 → 383.0 ms/token (8.24×; 2.61 tok/s)**.
+  D0/D6 B1 timings are three-process medians; D4/D5 are single-process screens.
 
-  ![GLM-5.3-Flash full-model prefill and decode throughput: baseline versus optimized on EMR](https://bharat-kaul.github.io/sglang-cpu-opt/images/017efe01b0321da6678f87d7cb46043b5f3620c1ada6d88e8eb536f49af79f6f/docs/plots/glm5/e2e_speedups_v3.png)
+  ![GLM-5.3-Flash B1 decode progression from D0 to D6: native kernels, fusion and socket-local TP2](https://bharat-kaul.github.io/sglang-cpu-opt/images/1e0b30b444022a713016ba9d5a33eb7c6bccbe202afd9c31db11fc824c348f0e/docs/plots/glm5/e2e_progression_v4.png)
 
-  [Open GLM end-to-end chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/017efe01b0321da6678f87d7cb46043b5f3620c1ada6d88e8eb536f49af79f6f/docs/plots/glm5/e2e_speedups_v3.png) if the embed is blank.
+  [Open GLM B1 progression chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/1e0b30b444022a713016ba9d5a33eb7c6bccbe202afd9c31db11fc824c348f0e/docs/plots/glm5/e2e_progression_v4.png) if the embed is blank.
 
-  The baseline is all-off except GSM8K Q256 decode, which uses the earlier
-  seven-switch integration. These are short full-model forward workloads,
+  B8 decode improves **13,310.1 → 957.0 ms/step (13.91×; 8.36 aggregate tok/s)**.
+  Its D0 anchor is single-process; D6 is a three-process median. Full-set GSM8K
+  compute cost falls **7.10×**, with **95.60% TP2 CPU accuracy vs. 95.07% GPU**.
+
+  ![GLM-5.3-Flash B8 decode progression and full 1319-question GSM8K campaign cost](https://bharat-kaul.github.io/sglang-cpu-opt/images/dea005b25069e4618a9a22da3c3ebf66d3184ee48c8416c508097d8d3caf20dc/docs/plots/glm5/e2e_speedups_v4.png)
+
+  [Open GLM B8 and evaluation-cost chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/dea005b25069e4618a9a22da3c3ebf66d3184ee48c8416c508097d8d3caf20dc/docs/plots/glm5/e2e_speedups_v4.png) if the embed is blank.
+
+  The timing ladder uses short full-model forward workloads,
   **not HTTP serving throughput or long-context benchmarks**.
-  **[Canonical timings, baseline definitions, spread, accuracy and reproduction](https://github.com/bharat-kaul/sglang-cpu-opt/blob/docs/glm5-kernel-performance-journey/docs/glm5-end-to-end-performance.md).**
+  **[Canonical timings, estimator/job provenance, accuracy and reproduction](https://github.com/bharat-kaul/sglang-cpu-opt/blob/docs/glm5-kernel-performance-journey/docs/glm5-end-to-end-performance.md).**
 
-  **Whole-model achievable roofline: TARGET PENDING for both prefill and decode.**
-  A workload-matched analytical model for this thread/socket configuration,
-  including native FP8 conversion, KDA recurrence and memory locality, is still
-  needed. The isolated subgraph floors above are not an end-to-end ceiling;
-  **no percentage attained is claimed**. Remaining opportunities include
-  parallel-across-expert MoE/socket-local TP2 and MLA absorption/decode.
-  Both PNGs are unchanged copies of the detailed reports' versioned charts.
+  **(c) Decode analytical bandwidth bound versus measured.**
+  The report models **22.69 GB/step at B1** and **65.81 GB/step at B8**, using
+  **287.1 GB/s per 64-core socket** and ideal two-socket scaling to **574.2 GB/s**.
+  It reports bounds of **25.30 tok/s B1 / 69.80 aggregate tok/s B8**, with D6
+  measured at **10.3% / 12.0% of those idealized bounds**.
+  These are **not percentages of a matched achievable roofline**: D6 uses only
+  **32 cores/socket**, and the model omits FP8 conversion, non-GEMM KDA/MLA
+  compute and synchronization. The report's proposed 40–60% mixed-op target
+  range is a heuristic, not a validated workload-specific target.
+  **Achievable mixed-op target remains pending; no new TP2 prefill target or
+  result is supplied.** All three GLM PNGs are unchanged copies from the
+  detailed reports at `515aa94`.
 - Regenerate from a `model-profile-hotspots` run: `python plugin/validate/roofline_vs_measured.py
   --in <profile.json> --out-prefix plugin/validate/results/<name>`.
 
