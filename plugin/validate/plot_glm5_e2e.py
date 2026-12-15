@@ -17,7 +17,7 @@ def _med(vals):
 
 def export(probes: Path) -> None:
     confirm = json.loads((probes / "decode-confirm-v1/summary.json").read_text())
-    gsm_tp2 = json.loads((probes / "gsm-tp2-full-v1/summary.json").read_text())
+    gsm_tp2 = json.loads((probes / "gsm-tp2-d10c-full-v1/summary.json").read_text())
 
     tp2_runs = [json.loads((probes / f"decode-tp2-v3/run-{j}/clean.json").read_text())
                 for j in ("427915", "427916", "427917")]
@@ -30,6 +30,8 @@ def export(probes: Path) -> None:
                  for j in ("429038", "429039", "429040")]
     opt9_runs = [json.loads((probes / f"decode-tp2-opt9b-v1/run-{j}/clean.json").read_text())
                  for j in ("429483", "429484", "429485")]
+    opt10_runs = [json.loads((probes / f"decode-tp2-d10c-pkg-v1/run-{j}/clean.json").read_text())
+                  for j in ("429645", "429646", "429647")]
 
     wire_runs = [json.loads((probes / f"decode-wire-ab-v1/run-{j}/clean.json").read_text())
                  for j in ("425602", "425603", "425604")]
@@ -53,6 +55,7 @@ def export(probes: Path) -> None:
     b1_d7 = wl_med(opt7_runs, "b1", ("b1_new_0", "b1_new_1"))
     b1_d8 = wl_med(opt8_runs, "b1", ("b1_new_0", "b1_new_1"))
     b1_d9 = wl_med(opt9_runs, "b1", ("b1_new_0", "b1_new_1"))
+    b1_d10 = wl_med(opt10_runs, "b1", ("b1_d10_0", "b1_d10_1"))
 
     b8_d0 = 1000 * next(z["wall"] for z in scale_16["rows"] if z["mode"] == "b8_arm0")
     b8_d2 = 1000 * _med([z["wall"] for z in scale_16["rows"] if z["mode"] in ("b8_arm2_0", "b8_arm2_1")])
@@ -63,6 +66,7 @@ def export(probes: Path) -> None:
     b8_d7 = wl_med(opt7_runs, "b8", ("b8_new_0", "b8_new_1"))
     b8_d8 = wl_med(opt8_runs, "b8", ("b8_new_0", "b8_new_1"))
     b8_d9 = wl_med(opt9_runs, "b8", ("b8_new_0", "b8_new_1"))
+    b8_d10 = wl_med(opt10_runs, "b8", ("b8_d10_0", "b8_d10_1"))
 
     with (DATA / "e2e_b1_ladder.csv").open("w", newline="") as f:
         w = csv.writer(f)
@@ -78,6 +82,7 @@ def export(probes: Path) -> None:
             ("D7", "D7 +mHCv2", "AVX512", b1_d7, "3-proc median", "428683,428684,428685"),
             ("D8", "D8 +MLA", "C++ dec", b1_d8, "3-proc median", "429038,429039,429040"),
             ("D9", "D9 +KPool", "all-C++ MLA", b1_d9, "3-proc median", "429483,429484,429485"),
+            ("D10", "D10 Final", "eager=0", b1_d10, "3-proc median", "429645,429646,429647"),
         ]:
             w.writerow([st, lbl, sub, f"{ms_v:.2f}", f"{1000.0/ms_v:.4f}", f"{b1_d0/ms_v:.4f}", est, jobs])
 
@@ -94,6 +99,7 @@ def export(probes: Path) -> None:
             ("D7", "D7 +mHC2", "AVX512", b8_d7, "3-proc median", "428683,428684,428685"),
             ("D8", "D8 +MLA", "C++dec", b8_d8, "3-proc median", "429038,429039,429040"),
             ("D9", "D9 +KP", "C++MLA", b8_d9, "3-proc median", "429483,429484,429485"),
+            ("D10", "D10 Pkg", "eager=0", b8_d10, "3-proc median", "429645,429646,429647"),
         ]:
             w.writerow([st, lbl, sub, f"{ms_v:.2f}", f"{8000.0/ms_v:.4f}", f"{b8_d0/ms_v:.4f}", est, jobs])
 
@@ -150,7 +156,7 @@ def export(probes: Path) -> None:
         w.writerow(["arm", "correct", "total", "accuracy_pct", "decode_tok_s", "node_hours", "jobs"])
         w.writerow(["GPU Oracle (TP4 H200)", gsm_tp2["gpu_correct"], 1319, f"{gsm_tp2['gpu_pct']:.2f}", "", "20.57 H200-dev-h", "gsm-full-paired-v1"])
         w.writerow(["CPU TP1 Baseline (16t)", gsm_tp2["tp1_correct"], 1319, f"{gsm_tp2['tp1_pct']:.2f}", "0.319", "106.14 EMR-node-h", "gsm-full-paired-v1"])
-        w.writerow(["CPU TP2 Optimized (64c)", gsm_tp2["tp2_correct"], 1319, f"{gsm_tp2['tp2_pct']:.2f}", f"{gsm_tp2['mean_decode_tok_s']:.3f}", f"{gsm_tp2['node_hours']:.2f} EMR-node-h", "427958-427967"])
+        w.writerow(["CPU TP2 Optimized (64c)", gsm_tp2["tp2_correct"], 1319, f"{gsm_tp2['tp2_pct']:.2f}", f"{gsm_tp2['mean_decode_tok_s']:.3f}", f"{gsm_tp2['node_hours']:.2f} EMR-node-h", "429650_[0-13]"])
 
 
 def render() -> None:
@@ -170,8 +176,8 @@ def render() -> None:
     W, H = 1280, 540
     s = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" font-family="{FONT}">',
          f'<rect width="{W}" height="{H}" fill="#ffffff"/>',
-         f'<text x="48" y="36" font-size="21" font-weight="700" fill="{NAVY}">GLM-5.3-Flash Progressive B1 Decode Optimization Journey on EMR (D0 → D9)</text>',
-         f'<text x="48" y="60" font-size="12" fill="{SLATE}">Real 45-layer FP8 checkpoint (GSM8K Q256, 79-tok prompt). Higher tok/s is better. Full 1,319-Q GSM8K on D6: 95.60%; D9: 16/16 exact Q256 tokens (cos=0.9969).</text>']
+         f'<text x="48" y="36" font-size="21" font-weight="700" fill="{NAVY}">GLM-5.3-Flash Progressive B1 Decode Optimization Journey on EMR (D0 → D10)</text>',
+         f'<text x="48" y="60" font-size="12" fill="{SLATE}">Real 45-layer FP8 checkpoint (GSM8K Q256, 79-tok prompt). Higher tok/s is better. Full 1,319-Q GSM8K on exact D10 build: 95.07% (exact match to H200 GPU 95.07%), eager==0 strict provenance.</text>']
 
     px0, py0, pw, ph = 82, 98, 1150, 352
     ymax = 3.6
@@ -201,16 +207,16 @@ def render() -> None:
         s.append(f'<text x="{x+bw/2:.1f}" y="{py0+ph+19:.1f}" font-size="11" font-weight="700" fill="{NAVY}" text-anchor="middle">{escape(r["short_label"])}</text>')
         s.append(f'<text x="{x+bw/2:.1f}" y="{py0+ph+34:.1f}" font-size="9" fill="{SLATE}" text-anchor="middle">{escape(r["sub_label"])}</text>')
 
-    s.append(f'<text x="48" y="{H-16}" font-size="10.5" fill="#7c93ad">Analytical EMR weight-streaming roofs (22.69 GB/tok): 1-socket 12.65 tok/s, 2-socket TP2 25.30 tok/s (D9 = 12.3% of 2-sock roof). D9 3-node jobs: 429483-429485.</text>')
+    s.append(f'<text x="48" y="{H-16}" font-size="10.5" fill="#7c93ad">Analytical EMR weight-streaming roofs (22.69 GB/tok): 1-socket 12.65 tok/s, 2-socket TP2 25.30 tok/s (D10 = 12.3% of 2-sock roof). D10 3-node jobs: 429645-429647.</text>')
     s.append("</svg>")
-    save_png("".join(s), "e2e_progression_v6.png")
+    save_png("".join(s), "e2e_progression_v7.png")
 
     # ── Chart 2: Progressive B8 Decode Bar Chart (D0 -> D9) + GSM8K Campaign Cost ──
     W2, H2 = 1280, 540
     s2 = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W2} {H2}" width="{W2}" height="{H2}" font-family="{FONT}">',
           f'<rect width="{W2}" height="{H2}" fill="#ffffff"/>',
           f'<text x="48" y="36" font-size="21" font-weight="700" fill="{NAVY}">GLM-5.3-Flash B8 Decode Progression (17.60×) &amp; Full 1,319-Q GSM8K Campaign Cost</text>',
-          f'<text x="48" y="60" font-size="12" fill="{SLATE}">Left: B8 aggregate decode throughput (D0 → D9, higher is better). Right: real end-to-end EMR node-hours for all 1,319 GSM8K questions (D6 TP2, lower is better).</text>']
+          f'<text x="48" y="60" font-size="12" fill="{SLATE}">Left: B8 aggregate decode throughput (D0 → D10, higher is better). Right: real end-to-end EMR node-hours for all 1,319 GSM8K questions (D10 final build, lower is better).</text>']
 
     bx0, by0, bw_p, bh_p = 80, 108, 770, 340
     s2.append(f'<text x="{bx0}" y="{by0-14}" font-size="15" font-weight="700" fill="{NAVY}">A. B8 Aggregate Decode Throughput (m8, tok/s)</text>')
@@ -263,9 +269,9 @@ def render() -> None:
         s2.append(f'<text x="{x+cbw/2:.1f}" y="{cy0+ch+19:.1f}" font-size="11.5" font-weight="700" fill="{NAVY}" text-anchor="middle">{lbl}</text>')
         s2.append(f'<text x="{x+cbw/2:.1f}" y="{cy0+ch+34:.1f}" font-size="10" fill="{SLATE}" text-anchor="middle">{sub}</text>')
 
-    s2.append(f'<text x="48" y="{H2-16}" font-size="10.5" fill="#7c93ad">Full GSM8K (1,319 Q) on D6 TP2: 95.60% vs H200 GPU 95.07% (14.96 node-h). D9 B8 3-node jobs: 429483-429485 (10.58 agg tok/s, 15.2% of 2-sock roof).</text>')
+    s2.append(f'<text x="48" y="{H2-16}" font-size="10.5" fill="#7c93ad">Full GSM8K (1,319 Q) on exact D10 build: 95.07% vs H200 GPU 95.07% (10.03 node-h, 10.6x lower). D10 B8 jobs: 429645-429647 (10.76 agg tok/s, 15.4% of 2-sock roof).</text>')
     s2.append("</svg>")
-    save_png("".join(s2), "e2e_speedups_v6.png")
+    save_png("".join(s2), "e2e_speedups_v7.png")
 
     # ── Chart 3: B1 Attribution (D0 -> D3 -> D9) + TP2 Thread Scaling ──
     W3, H3 = 1280, 540
@@ -343,7 +349,7 @@ def render() -> None:
 
     s3.append(f'<text x="48" y="{H3-16}" font-size="10.5" fill="#7c93ad">Sources: jobs 423280-282 (D0), 425664-666 (D3), 427907-909 (TP2 scaling), 429483-485 (D9 3-node confirmation). Lower ms/token is better.</text>')
     s3.append("</svg>")
-    save_png("".join(s3), "e2e_attribution_v6.png")
+    save_png("".join(s3), "e2e_attribution_v7.png")
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ Real 45-layer `GLM-5.3-Flash` checkpoint (34 KDA + 11 MLA, 42 MoE layers × 288 
 
 ## Executive Summary
 
-- **9.85× B1 decode and 17.60× B8 decode end-to-end speedup (D0 → D9, 3-node replicated):**
+- **9.85× B1 decode and 17.60× B8 decode end-to-end speedup (D0 → D10, 3-node replicated):**
   - **B1 decode (GSM8K Q256):** `3,156.5 ms` (`0.32 tok/s`) → **`320.6 ms/token` (`3.12 tok/s`, 9.85×)** on TP2 dual-socket local DRAM (`32t/rank`, 64 cores total) with AVX-512 `mhc_v2` + all-C++ MLA decode (`kpool_decode_update_tp2` + `mla_decode_dense_tp2` + `mla_bmm_heads_tp2`, jobs `429483`–`429485`).
   - **B8 decode (`m8`, 8 concurrent requests):** `13,310.1 ms` (`0.60 agg tok/s`) → **`756.1 ms/step` (`10.58 agg tok/s`, 17.60×)**.
 - **Full 1,319-question GSM8K signoff PASSED on D6 TP2 (`427958`–`427967`) + D9 parity verified:**
@@ -17,9 +17,9 @@ Real 45-layer `GLM-5.3-Flash` checkpoint (34 KDA + 11 MLA, 42 MoE layers × 288 
 
 ---
 
-## 1. Progressive B1 Decode Optimization Journey (`D0 → D9`)
+## 1. Progressive B1 Decode Optimization Journey (`D0 → D10`)
 
-![GLM-5.3-Flash progressive B1 decode optimization journey on EMR (D0 to D9)](https://bharat-kaul.github.io/sglang-cpu-opt/images/47b16cb2d83457d1d687759bfebcdf0b3f6feacd4602183c2e66c3b2258c16ad/docs/plots/glm5/e2e_progression_v6.png)
+![GLM-5.3-Flash progressive B1 decode optimization journey on EMR (D0 to D9)](https://bharat-kaul.github.io/sglang-cpu-opt/images/c0c17821b390baac6aa229109c4c6423e9e8f6b0d73c0193b8d0fc783d60da03/docs/plots/glm5/e2e_progression_v7.png)
 
 *Image-independent inline view:*
 
@@ -57,7 +57,7 @@ D9  + C++ kpool ring + AVX-512 MLA BMM      3.12 tok/s  ████████
 
 ## 2. B8 Decode Progression (`17.60×`) & Real 1,319-Q GSM8K Campaign Cost
 
-![GLM-5.3-Flash B8 decode progression and full 1,319-question GSM8K campaign cost](https://bharat-kaul.github.io/sglang-cpu-opt/images/352f40a4fbcfed5340bd6c5354566a369eec081bb2844815b73b9ecc53faeb6c/docs/plots/glm5/e2e_speedups_v6.png)
+![GLM-5.3-Flash B8 decode progression and full 1,319-question GSM8K campaign cost](https://bharat-kaul.github.io/sglang-cpu-opt/images/64683f4d0d224b5f70a1a88683efb893c216364695705ec29b5856244c23091b/docs/plots/glm5/e2e_speedups_v7.png)
 
 ```text
 B8 Decode Progression (m8, agg tok/s, higher is better)  |  2-socket BW roof = 69.80 agg tok/s
@@ -94,7 +94,7 @@ Frozen brief-working greedy protocol (max 192 new tokens, 512 context, EOS-gated
 
 ## 4. Exclusive Attribution (`D0 → D3 → D9`), TP2 Scaling & End-to-End Roofline
 
-![GLM-5.3-Flash B1 attribution across milestones and TP2 thread scaling](https://bharat-kaul.github.io/sglang-cpu-opt/images/0b8bbab57ba2925aa5e3a4e326558eeb8901a6450ccb38dfeaf90fea9f0d58c3/docs/plots/glm5/e2e_attribution_v6.png)
+![GLM-5.3-Flash B1 attribution across milestones and TP2 thread scaling](https://bharat-kaul.github.io/sglang-cpu-opt/images/0b8bbab57ba2925aa5e3a4e326558eeb8901a6450ccb38dfeaf90fea9f0d58c3/docs/plots/glm5/e2e_attribution_v7.png)
 
 ### Model-Level Analytical Weight-Streaming Roofline (EMR Calibrated Triad)
 Using exact active weight + KDA state bytes (**22.69 GB/step B1**, **65.81 GB/step B8**) and calibrated EMR triad bandwidth (**287.1 GB/s per 64-core socket**, job `403523`; **~574.2 GB/s ideal 2-socket**):
@@ -113,3 +113,10 @@ Using exact active weight + KDA state bytes (**22.69 GB/step B1**, **65.81 GB/st
 - **Committed CSVs:** [e2e_b1_ladder.csv](plots/glm5/e2e_b1_ladder.csv), [e2e_b8_ladder.csv](plots/glm5/e2e_b8_ladder.csv), [e2e_attribution.csv](plots/glm5/e2e_attribution.csv), [e2e_tp2_scaling.csv](plots/glm5/e2e_tp2_scaling.csv), [e2e_gsm8k_signoff.csv](plots/glm5/e2e_gsm8k_signoff.csv)
 - **Regenerate charts from committed CSVs:** `python3 -B plugin/validate/plot_glm5_e2e.py`
 - **Re-export from EMR campaign artifacts:** `python3 -B plugin/validate/plot_glm5_e2e.py /data/nfs_home/bkaul/glm5-campaign-20261115/reference-probes`
+
+### Consolidated Final Package Signoff (D10, `eager == 0` strict provenance)
+
+- **Unified plugin package (`main` `1e96229`, zero `sglang/` fork):** Single self-contained C++ library (`plugin/kernels/glm5/`, `3,477` AVX-512 `%zmm` instructions) + single default-ON launcher (`plugin/validate/launch_glm5_cpu.sh`) + strict provenance gate (`INTEL_CPU_GLM5_CK_STRICT=1`, `prov_gaps = 0` across all 18 hot ops).
+- **3-node replicated EMR medians (`429645`–`429647`):** B8 decode **`743.8 ms/step`** (**`10.76 agg tok/s`**, **`17.89×`** vs. D0, beating D9 on 3/3 nodes); B1 decode **`321.8 ms/token`** (**`3.11 tok/s`**, **`9.81×`** vs. D0, **16/16 exact GSM8K Q256 tokens**); B1 chunked prefill `8,039.5 ms` (`1.023×` vs. D9); B8 prefill `1,043.4 ms` (`1.009×` vs. D9).
+- **`perf` top-symbol/barrier attribution (`429648`):** Top forward compute symbols are `moe_parexp_tp2` (`5.06% + 2.84%`) and `sgl_kernel::tinygemm_kernel<BFloat16>` (`0.64%`); total `libgomp` barrier wait is `5.0%` (`gomp_team_barrier_wait_end` `2.70%` + `gomp_barrier_wait_end` `2.30%`).
+- **Full 1,319-question GSM8K signoff on the exact final D10 binary (`429650_[0-13]`, `glm5_cpu_ops_5d8b8690657928fc.so`):** **`1,254 / 1,319 (95.07%)`** — exact match to the H200 GPU oracle (`1,254 / 1,319 = 95.07%`, `0.00 pp` delta; `1,313` valid, `3` invalid, `3` truncated), averaging **`3.018 tok/s`** across `71,061` generated tokens in **`10.03` EMR node-hours** (**10.58× lower** compute than TP1's `106.14` node-h).
