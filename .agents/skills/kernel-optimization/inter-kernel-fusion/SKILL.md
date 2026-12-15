@@ -23,8 +23,20 @@ which must pass its own standalone gate under the
    (e.g. scores → softmax → PV each materialized). Fix: FUSE into one kernel with an on-chip
    epilogue (online-softmax, `SiLU·mul` in the store) so the intermediate never hits memory —
    raises arithmetic intensity, the classic BW win.
-4. **Serialization.** A must fully finish before B starts on the same thread pool, with a
-   barrier between. Fix: pipeline/overlap across tiles or ranks, or fuse so there is no barrier.
+4. **Serialization & OpenMP region boundaries.** A must fully finish before B starts on the same
+   thread pool, with a fork-join barrier between. Treat **OpenMP fork-join boundaries** as first-class
+   fusion seams — even *inside* a nominally "fused" kernel (`fused_experts_cpu` / `shared_expert_cpu`
+   run 4 + 3 separate parallel regions per layer, driving ~55–61% idle `gomp_barrier_wait_end` spin in
+   DSv4 B=32 warm decode). Fix: collapse multi-stage kernels and adjacent layer glue into **one
+   `#pragma omp parallel` region** with in-region barriers, and use flat dynamic `(expert, tile)`
+   scheduling in low-M decode (`!use_brgemm`) where there is no cross-block weight reuse.
+
+## Completeness rules (distilled from DSv4 audit)
+- **Audit BOTH prefill and decode graphs.** A decode-only seam inventory misses prefill-dominant
+  fusions (e.g., MXFP4/FP8 weight unpack + stage-1.5 activation epilogue).
+- **Verify every claimed fusion in C++ source.** Never trust a doc summary ("compressor + RMSNorm
+  fused") without opening the kernel — confirm the epilogue is actually inside the C++ loop rather
+  than a trailing eager PyTorch cast + norm in Python.
 
 ## Method (measure the seam, not the kernels)
 1. Establish source-faithful baselines for both neighbors. Do not defer all fusion

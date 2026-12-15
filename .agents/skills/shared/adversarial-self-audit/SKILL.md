@@ -230,6 +230,10 @@ clean review = make all three moves YOURSELF first. The audit question is not "d
 - [ ] **Closure ≠ promotion:** arithmetic acceptance kept separate from speed; bit-exact proven by diff not
       cosine; neutral/loss dispositions recorded with number+mechanism; no UNRATIFIED threshold or BLOCKED
       gate flipped by a perf result.
+- [ ] **Serving-variant identity & same-build PR handoff:** verify the exact C++ symbol/ISA dispatched in
+      serving matches the promoted standalone kernel (no slower scalar twin, duplicate call, or hidden
+      broadcast copy), verify every claimed fusion directly in C++ source, and run full task accuracy on
+      the **exact same build/flags** as the published E2E performance before PR handoff.
 
 ## Scope
 

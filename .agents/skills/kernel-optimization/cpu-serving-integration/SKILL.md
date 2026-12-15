@@ -148,6 +148,26 @@ unused while E2E decode appeared flat (`1.001×`):
    authoring and parity only. Promote every layer-uniform kernel across all matching layers and assert
    `wired_layers == total_matching_layers` (GLM: promoting `mhc_pre/post` from layer 4 only to all 45
    layers cut `layer other` from `171 → 66 ms`, a 7–9% E2E win).
+4. **Serving-variant identity (same kernel, not a slower twin).** Dispatch provenance must bind the
+   **exact C++ symbol/variant** executed in serving — not just `c_kernel > 0` — and confirm it matches
+   the promoted standalone kernel's algorithm/ISA (DSv4: standalone benchmarked oneDNN `at::bmm` +
+   AVX-512 `exp512_ps`, while serving dispatched a naive scalar `sparse_attend_masked` twin; meanwhile
+   `indexer_topk` was invoked twice back-to-back and `indexer_logits` materialized a `[N,S,D]` broadcast
+   copy of shared `ck[S,D]`). Audit every `"fused_*"` CPU helper to ensure it is native C++/intrinsics
+   and not a multi-pass eager PyTorch port (`_cpu_fused_q_norm_rope`, `_cpu_fused_k_norm_rope_flashmla`),
+   and never reference symbols absent from the installed `sgl_kernel` wheel without an in-plugin or
+   private donor build.
+
+## PR-Handoff Readiness Gate (before handing local plugin work to an upstream PR team)
+1. **Single default-ON preset:** expose one clean, reproducible SGLang launch with native kernels
+   default-ON (no 10–15 opt-in env-flag jungle that silently falls back to eager PyTorch).
+2. **Same-build accuracy + performance closure:** run full-set task accuracy (e.g., full GSM8K) on the
+   **exact same final optimized build and runtime config** that produced the headline E2E numbers —
+   never ship a split where accuracy was measured on a cold/8-thread config and performance on a
+   different warm/32-thread config.
+3. **Upstream file-mapping spec:** include a concise table mapping each local C++/Python file to its
+   target upstream path (`sgl-kernel/csrc/cpu/`, `sglang/srt/models/`) plus a one-command SGLang
+   reproduction and before/after `perf` + `eager == 0` provenance artifacts.
 
 ## Gate — the workflow's PROOF deliverable
 Enablement is only "done" when the model **RUNS end-to-end on CPU**, is **accuracy-parity
