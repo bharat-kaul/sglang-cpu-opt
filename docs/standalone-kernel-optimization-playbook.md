@@ -165,6 +165,20 @@ questions explicitly for **every** kernel in the model's journey:
     **why** it is latency-bound, and state the **concrete mechanisms** to eliminate or mitigate that latency
     (e.g., adaptive serial dispatch at low M, fewer/coarser tiles, preallocated scratch, collapsing per-op
     OpenMP fork-join regions into a single cooperative region).
+
+**Standard per-kernel Markdown template (place at the top of every kernel's deep-dive section, before detailed prose):**
+
+```markdown
+| Review Question | Answer (`<operating point>`, streaming, `<node>`) |
+|---|---|
+| **Q1a. Compute roofline gap (by dtype)** | Achieved `X GFLOP/s` — `Y%` of FP32 (`<peak>`, `100-Y%` gap); `Z%` of BF16 AMX (`<peak>`, `100-Z%` gap). |
+| **Q1b. Reason for compute gap** | ... |
+| **Q1c. Mechanisms to fix compute gap** | ... |
+| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Achieved `A GB/s` (`B%` of `<BW>`, `100-B%` gap); kernel `AI = C FLOP/B` vs. ridge `<FP32>` / `<BF16>`. |
+| **Q2b. Reason for memory-BW gap** | ... |
+| **Q2c. Mechanisms to fix memory-BW gap** | ... |
+| **Q3. Latency-bound? (Why & mitigation)** | Yes / No — ... |
+```
 arithmetic intensity vs the ridge `peak/BW` tells BW- vs compute-bound. Then classify the **regime** and route:
 
 | regime | signal | lever (stages that help) |

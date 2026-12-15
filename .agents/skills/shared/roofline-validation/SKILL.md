@@ -101,6 +101,8 @@ per kernel — a single "% of roofline" column is insufficient:
 3. **Q3 (Latency-bound attribution):**
    - If the kernel is neither compute-bound nor memory-BW-bound, explicitly classify it as **latency-bound**, explain **why** (dispatch, allocation, selection, serial recurrence, OpenMP fork-join), and state the **mechanisms** required to eliminate/mitigate the latency.
 
+**Required per-kernel format:** place a **2-column `Review Question | Answer` table** (rows: `Q1a`, `Q1b`, `Q1c`, `Q2a`, `Q2b`, `Q2c`, `Q3`) at the top of each kernel's deep-dive section, followed by the detailed explanation below the table. See `docs/standalone-kernel-optimization-playbook.md` for the exact Markdown template.
+
 ## Anti-pitfalls
 - Never use max turbo for the compute ceiling; AMX throttles the all-core clock.
 - Confirm the intended ISA actually ran (e.g. `ONEDNN_VERBOSE=1` showing
