@@ -479,15 +479,25 @@ def _install_hc_pre_cpu() -> None:
         if not cpu_torch:
             return _orig_hc_pre(self, x, hc_fn, hc_scale, hc_base, norm, forward_batch)
         _t = time.perf_counter()
-        x_flat = x.flatten(1).float()
-        _tacc("mhc.hc_pre.upcast", _t, "torch")
-        _t = time.perf_counter()
-        rsqrt = torch.rsqrt(x_flat.square().mean(-1, keepdim=True) + self.rms_norm_eps)
-        _tacc("mhc.hc_pre.rmsnorm", _t, "torch")
-        _t = time.perf_counter()
-        gemm = F.linear(x_flat, hc_fn)
-        _tacc("mhc.hc_pre.gemm", _t, "torch")
-        mixes = (gemm * rsqrt).unsqueeze(1)
+        _used_ck_pre = False
+        try:
+            from . import _dsa_ckernels as _ck
+
+            if _ck.enabled("mhc_glue"):
+                x_flat, mixes = _ck.mhc_pre_prologue(x, hc_fn, self.rms_norm_eps)
+                _used_ck_pre = True
+        except Exception:
+            _used_ck_pre = False
+        if not _used_ck_pre:
+            x_flat = x.flatten(1).float()
+            _tacc("mhc.hc_pre.upcast", _t, "torch")
+            _t = time.perf_counter()
+            rsqrt = torch.rsqrt(x_flat.square().mean(-1, keepdim=True) + self.rms_norm_eps)
+            _tacc("mhc.hc_pre.rmsnorm", _t, "torch")
+            _t = time.perf_counter()
+            gemm = F.linear(x_flat, hc_fn)
+            _tacc("mhc.hc_pre.gemm", _t, "torch")
+            mixes = (gemm * rsqrt).unsqueeze(1)
         pre, post, comb = _dv4._get_mhc_ops().hc_split_sinkhorn(
             mixes, hc_scale, hc_base, self.hc_mult, self.hc_sinkhorn_iters, self.hc_eps
         )
@@ -496,18 +506,21 @@ def _install_hc_pre_cpu() -> None:
         with _dv4.use_symmetric_memory(
             _dv4.get_tp_group(), disabled=not _dv4.is_allocation_symmetric()
         ):
-            # Monolith increment 4: fuse the final hc_combine + the caller's post-norm into ONE cooperative
-            # region (removes one fork-join per hc_pre call). Gated; eager fallback + optional parity assert.
-            _coop = _os.environ.get("INTEL_CPU_DSV4_COOP_MHC") == "1" and norm is not None
+            # Fuse hc_combine + caller's post-norm into ONE AVX-512 C++ pass (in-plugin extension).
+            _coop = (
+                (_os.environ.get("INTEL_CPU_DSV4_COOP_MHC") == "1" or _used_ck_pre)
+                and norm is not None
+            )
             if _coop:
                 try:
+                    from . import _dsa_ckernels as _ck
+
                     _preS = pre.squeeze(1)
                     _w = getattr(norm, "weight", None)
                     _eps = getattr(norm, "variance_epsilon", self.rms_norm_eps)
                     _wt = _w.data if hasattr(_w, "data") else _w
-                    y_fused = torch.ops.sgl_kernel.coop_hc_combine_rmsnorm_f32_cpu(
-                        x_flat.contiguous(), _preS.float().contiguous(), _wt.contiguous(),
-                        self.hc_mult, float(_eps),
+                    y_fused = _ck.mhc_combine_rmsnorm(
+                        x_flat, _preS, _wt, self.hc_mult, float(_eps), x.dtype
                     )
                     if _os.environ.get("INTEL_CPU_DSV4_DSA_CKERNEL_CHECK") == "1":
                         y_ref = norm(hc_combine(x_flat, _preS, self.hc_mult, x.dtype))
@@ -1717,12 +1730,18 @@ def _install_dsv4_rope_cpu_fix() -> None:
 
 
 def _cpu_fused_q_norm_rope(q_input, q_output, eps, freqs_cis, positions):
-    # Torch port of dsv4 fused_q_norm_rope (elementwise.py). Reference = the AOT test
-    # oracle (_ref_rmsnorm_self + _ref_rope_interleaved): RMSNorm-self over head_dim
-    # (no weight), then interleaved RoPE on the LAST rope_dim, writing into q_output.
+    # AVX-512 C++ fast path when DSA_CKERNEL=1; torch port kept as reference/fallback.
     import torch
 
     freqs_real = torch.view_as_real(freqs_cis).flatten(-2)  # [max_pos, rope_dim]
+    try:
+        from . import _dsa_ckernels as _ck
+
+        if _ck.enabled("elementwise") and q_input.dim() == 3:
+            _ck.fused_q_norm_rope(q_input, q_output, eps, freqs_real, positions)
+            return
+    except Exception:
+        pass
     rope_dim = freqs_real.shape[-1]
     head_dim = q_input.shape[-1]
     nope = head_dim - rope_dim
@@ -1750,6 +1769,16 @@ def _cpu_fused_rope_inplace(q, k, freqs_cis, positions, inverse=False):
     import torch
 
     freqs_real = torch.view_as_real(freqs_cis).flatten(-2)
+    try:
+        from . import _dsa_ckernels as _ck
+
+        if _ck.enabled("elementwise"):
+            for t in (q, k):
+                if t is not None and t.dim() == 3:
+                    _ck.fused_rope_inplace(t, freqs_real, positions, inverse=inverse)
+            return
+    except Exception:
+        pass
     rope_dim = freqs_real.shape[-1]
     freq = freqs_real[positions.long()].reshape(-1, rope_dim // 2, 2)
     fr = freq[..., 0].unsqueeze(1)
@@ -1849,23 +1878,33 @@ def _cpu_fused_k_norm_rope_flashmla(
     import sglang.kernels.ops.attention.dsv4.index_buf_accessor as _iba
 
     freqs_real = torch.view_as_real(freqs_cis).flatten(-2)
-    rope_dim = freqs_real.shape[-1]
-    nope_dim = kv.shape[-1] - rope_dim
-    x = kv.float()
-    # RMSNorm over the full head_dim (kv_weight spans nope+rope), then RoPE the last rope_dim.
-    xn = x * torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + eps) * kv_weight.float()
-    normed = xn[:, :nope_dim]
-    if kv.shape[0] > 0:
-        freq = freqs_real[positions.long()].reshape(-1, rope_dim // 2, 2)
-        rp = xn[:, nope_dim:].reshape(-1, rope_dim // 2, 2)
-        xr, xi = rp[..., 0], rp[..., 1]
-        fr, fi = freq[..., 0], freq[..., 1]
-        roped = torch.stack([xr * fr - xi * fi, xr * fi + xi * fr], dim=-1).reshape(
-            -1, rope_dim
-        )
-    else:
-        roped = xn[:, nope_dim:]
-    kv_out = torch.cat([normed, roped], dim=-1).to(torch.bfloat16)
+    _used_ck_k = False
+    try:
+        from . import _dsa_ckernels as _ck
+
+        if _ck.enabled("elementwise") and kv.dim() == 2 and _os.environ.get("INTEL_CPU_DSV4_KROPE_SHADOW") != "1":
+            kv_out = _ck.fused_k_norm_rope(kv, kv_weight, eps, freqs_real, positions)
+            _used_ck_k = True
+    except Exception:
+        _used_ck_k = False
+    if not _used_ck_k:
+        rope_dim = freqs_real.shape[-1]
+        nope_dim = kv.shape[-1] - rope_dim
+        x = kv.float()
+        # RMSNorm over the full head_dim (kv_weight spans nope+rope), then RoPE the last rope_dim.
+        xn = x * torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + eps) * kv_weight.float()
+        normed = xn[:, :nope_dim]
+        if kv.shape[0] > 0:
+            freq = freqs_real[positions.long()].reshape(-1, rope_dim // 2, 2)
+            rp = xn[:, nope_dim:].reshape(-1, rope_dim // 2, 2)
+            xr, xi = rp[..., 0], rp[..., 1]
+            fr, fi = freq[..., 0], freq[..., 1]
+            roped = torch.stack([xr * fr - xi * fi, xr * fi + xi * fr], dim=-1).reshape(
+                -1, rope_dim
+            )
+        else:
+            roped = xn[:, nope_dim:]
+        kv_out = torch.cat([normed, roped], dim=-1).to(torch.bfloat16)
     # K-path shadow: independent complex-multiply rope + nope-only-vs-full RMS scope check.
     if _os.environ.get("INTEL_CPU_DSV4_KROPE_SHADOW") == "1" and kv.shape[0] > 0 and _KROPE_DBG["n"] < 4:
         _KROPE_DBG["n"] += 1
@@ -4113,14 +4152,20 @@ def _install_mhc_cpu() -> None:
             return (post_layer_mix * x.unsqueeze(1) + term2).type_as(x)
 
         def _mhc_post_dispatch(x, residual, post, comb):
-            # Monolith increment 5: route the MHC post-boundary to the vectorized cooperative kernel
-            # (coop_hc_post, 56x faster than the torch einsum). Gated; parity assert under CHECK=1; fallback.
-            if _os.environ.get("INTEL_CPU_DSV4_COOP_MHC") == "1":
+            # Route MHC post-boundary to in-plugin AVX-512 C++ kernel when DSA_CKERNEL=1 or COOP_MHC=1.
+            _use_c_post = _os.environ.get("INTEL_CPU_DSV4_COOP_MHC") == "1"
+            if not _use_c_post:
                 try:
-                    out = torch.ops.sgl_kernel.coop_hc_post_cpu(
-                        x.contiguous(), residual.contiguous(),
-                        comb.float().contiguous(), post.float().contiguous(), comb.shape[1],
-                    )
+                    from . import _dsa_ckernels as _ck
+
+                    _use_c_post = _ck.enabled("mhc_glue")
+                except Exception:
+                    _use_c_post = False
+            if _use_c_post:
+                try:
+                    from . import _dsa_ckernels as _ck
+
+                    out = _ck.mhc_post(x, residual, post, comb)
                     if _os.environ.get("INTEL_CPU_DSV4_DSA_CKERNEL_CHECK") == "1":
                         ref = _mhc_post_cpu(x, residual, post.unsqueeze(-1), comb)
                         _cos = torch.nn.functional.cosine_similarity(
@@ -4840,8 +4885,11 @@ def _cpu_forward_c4_indexer(self, x, q_lora, forward_batch, c4_indexer, *args, *
         _use_ck_idx = False
     if _use_ck_idx:
         try:
-            kv_bc = ck.unsqueeze(0).expand(q.shape[0], ck.shape[0], ck.shape[1]).contiguous()  # [N,S,chd]
-            logits = _dix.indexer_logits(q, kv_bc, w)  # fused relu*weight*sum (C); marks c_kernel
+            def _idx_oracle():
+                sc = torch.einsum("nhd,sd->nhs", q, ck)
+                return (torch.relu(sc) * w.unsqueeze(-1)).sum(dim=1)
+
+            logits = _ck.indexer_logits_shared(q, ck, w, _idx_oracle)  # zero-copy shared ck[S,D]
         except Exception as _e:  # noqa: BLE001 — degenerate shapes (tiny S) -> eager oracle fallback
             if _ck.strict():
                 raise

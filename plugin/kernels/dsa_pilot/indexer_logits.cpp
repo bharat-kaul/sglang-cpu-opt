@@ -336,8 +336,109 @@ torch::Tensor indexer_logits_amxbmm(torch::Tensor q, torch::Tensor kv, torch::Te
   return logits;
 }
 
+// Shared-KV serving entry: q[N,H,D], ck[S,D] (shared across all N queries — NO [N,S,D] broadcast copy),
+// weight[N,H] -> logits[N,S] fp32. Same numerical contract as indexer_logits (small-S FP32 AVX-512 matmul;
+// larger-S BF16 AMX tiled brgemm reading the single shared ck once).
+torch::Tensor indexer_logits_shared(torch::Tensor q, torch::Tensor ck, torch::Tensor weight) {
+  TORCH_CHECK(q.dim() == 3 && ck.dim() == 2 && weight.dim() == 2, "q [N,H,D], ck [S,D], weight [N,H]");
+  TORCH_CHECK(q.device().is_cpu() && ck.device().is_cpu() && weight.device().is_cpu(), "CPU tensors only");
+  TORCH_CHECK(q.size(2) == ck.size(1), "q/ck head_dim mismatch");
+  TORCH_CHECK(weight.size(0) == q.size(0) && weight.size(1) == q.size(1), "weight must be [N,H]");
+  const int64_t N = q.size(0), H = q.size(1), D = q.size(2), S = ck.size(0);
+  if (N == 0 || S == 0) return torch::empty({N, S}, torch::kFloat32);
+
+  const char* _smax = std::getenv("INDEXER_FP32_SMAX");
+  const int64_t s_fp32_max = _smax ? atol(_smax) : 64;
+  auto wf = weight.to(torch::kFloat32).contiguous();
+  auto logits = torch::empty({N, S}, torch::kFloat32);
+  const float* wp = wf.data_ptr<float>();
+  float* lp_all = logits.data_ptr<float>();
+
+  if (S <= s_fp32_max) {
+    auto qf = q.to(torch::kFloat32).contiguous();
+    auto ckf = ck.to(torch::kFloat32).contiguous();
+    // Single FP32 GEMM: [N*H, D] x [D, S] -> [N, H, S]
+    auto scores = at::matmul(qf.reshape({N * H, D}), ckf.t()).reshape({N, H, S}).contiguous();
+    const float* sp = scores.data_ptr<float>();
+    at::parallel_for(0, N * S, 64, [&](int64_t i0, int64_t i1) {
+      for (int64_t i = i0; i < i1; ++i) {
+        const int64_t n = i / S, s = i % S;
+        const float* sn = sp + n * H * S + s;
+        const float* w = wp + n * H;
+        float acc = 0.f;
+        for (int64_t h = 0; h < H; ++h) {
+          float v = static_cast<float>(static_cast<at::BFloat16>(sn[h * S]));
+          float rv = v > 0.f ? v : 0.f;
+          float wb = static_cast<float>(static_cast<at::BFloat16>(w[h]));
+          acc += static_cast<float>(static_cast<at::BFloat16>(rv * wb));
+        }
+        lp_all[i] = static_cast<float>(static_cast<at::BFloat16>(acc));
+      }
+    });
+    return logits;
+  }
+
+  // Large-S AMX tiled path: convert shared ck[S,D] to BF16 ONCE (not N times).
+  auto qf = q.to(torch::kFloat32).contiguous();
+  auto ckb = ck.to(torch::kBFloat16).contiguous();
+  const bool vnni = at::native::cpublas::could_pack(torch::kBFloat16);
+  const int64_t nthr = at::get_num_threads();
+  const int64_t tpt = (N >= 64 ? 2 : 1);
+  int64_t tpn = std::max<int64_t>(1, (tpt * nthr + N - 1) / N);
+  int64_t Sb = std::max<int64_t>(16, ((S + tpn - 1) / tpn + 15) / 16 * 16);
+  Sb = std::min<int64_t>(Sb, 1024);
+  const int64_t ntiles = (S + Sb - 1) / Sb;
+
+  auto qpack = torch::empty({N, D * H}, torch::kBFloat16);
+  const float* qfp = qf.data_ptr<float>();
+  at::parallel_for(0, N, 0, [&](int64_t n0, int64_t n1) {
+    std::vector<at::BFloat16> qTbuf((size_t)(D * H));
+    for (int64_t n = n0; n < n1; ++n) {
+      const float* qn = qfp + n * H * D;
+      for (int64_t h = 0; h < H; ++h)
+        for (int64_t d = 0; d < D; ++d)
+          qTbuf[d * H + h] = static_cast<at::BFloat16>(qn[h * D + d]);
+      if (vnni) {
+        at::native::cpublas::pack(D, H, H, H, torch::kBFloat16, torch::kBFloat16,
+                                  qTbuf.data(), qpack[n].data_ptr<at::BFloat16>());
+      } else {
+        std::memcpy(qpack[n].data_ptr<at::BFloat16>(), qTbuf.data(), D * H * sizeof(at::BFloat16));
+      }
+    }
+  });
+
+  const at::BFloat16* ckbp = ckb.data_ptr<at::BFloat16>();
+  at::parallel_for(0, N * ntiles, 1, [&](int64_t a, int64_t b) {
+    std::vector<float> Cbuf(Sb * H);
+    float* C = Cbuf.data();
+    for (int64_t it = a; it < b; ++it) {
+      const int64_t n = it / ntiles, ti = it % ntiles, s0 = ti * Sb;
+      const int64_t sb = std::min(Sb, S - s0);
+      const at::BFloat16* A = ckbp + s0 * D;
+      const at::BFloat16* B = qpack[n].data_ptr<at::BFloat16>();
+      at::native::cpublas::brgemm(sb, H, D, D, H, H, /*add_C=*/false, A, B, C, vnni);
+      const float* w = wp + n * H;
+      float* lp = lp_all + n * S + s0;
+      for (int64_t r = 0; r < sb; ++r) {
+        const float* row = C + r * H;
+        float acc = 0.f;
+        for (int64_t h = 0; h < H; ++h) {
+          float v = static_cast<float>(static_cast<at::BFloat16>(row[h]));
+          float rv = v > 0.f ? v : 0.f;
+          float wb = static_cast<float>(static_cast<at::BFloat16>(w[h]));
+          acc += static_cast<float>(static_cast<at::BFloat16>(rv * wb));
+        }
+        lp[r] = static_cast<float>(static_cast<at::BFloat16>(acc));
+      }
+    }
+    at::native::cpublas::brgemm_release(vnni);
+  });
+  return logits;
+}
+
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
   m.def("indexer_logits", &indexer_logits, "DSA indexer logits (single tiled path, integration entry)");
+  m.def("indexer_logits_shared", &indexer_logits_shared, "DSA indexer logits with shared ck[S,D] (zero broadcast copy)");
   m.def("indexer_logits_fused", &indexer_logits_fused, "DSA indexer logits (fused epilogue)");
   m.def("indexer_logits_tiled", &indexer_logits_tiled, "DSA indexer logits (tiled brgemm + fused epilogue, no DRAM scores)");
   m.def("indexer_logits_fp32avx", &indexer_logits_fp32avx, "DSA indexer logits via fp32 at::bmm score (AVX-512) [EXPERIMENTAL, ISA-adaptive test]");

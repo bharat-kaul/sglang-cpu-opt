@@ -381,13 +381,9 @@ torch::Tensor sparse_attend_scorehybrid(torch::Tensor q, torch::Tensor kv, torch
   return at::bmm(scores, kc);                                                 // fp32 value GEMM (donor, unchanged)
 }
 
-// SERVING-INTEGRATION variant (graph-loop analysis): matches _batched_mla_attend's structure — a
-// SHARED latent kv[K,D] (k==v, concatenated main+extra sources) with a PER-QUERY mask[N,K] (1=attend),
-// per-head sink. Fused scalar online-softmax: scores/probs NEVER materialize to DRAM. Masked keys are
-// skipped (p=0, == masked_fill(-inf)); an all-masked row -> out 0 (== the eager empty-row path).
-// q:[N,H,D]; kv:[K,D]; mask:[N,K] (bool/uint8); sink:[H]; scale (pass softmax_scale) -> out:[N,H,D] fp32.
-torch::Tensor sparse_attend_masked(torch::Tensor q, torch::Tensor kv, torch::Tensor mask,
-                                   torch::Tensor sink, double scale_) {
+// SERVING-INTEGRATION variant (scalar fallback kept for A/B): shared latent kv[K,D] + per-query mask[N,K].
+torch::Tensor sparse_attend_masked_scalar(torch::Tensor q, torch::Tensor kv, torch::Tensor mask,
+                                          torch::Tensor sink, double scale_) {
   TORCH_CHECK(q.device().is_cpu() && kv.device().is_cpu() && mask.device().is_cpu() && sink.device().is_cpu(),
               "CPU tensors only");
   TORCH_CHECK(std::isfinite(scale_), "scale must be finite");
@@ -400,6 +396,7 @@ torch::Tensor sparse_attend_masked(torch::Tensor q, torch::Tensor kv, torch::Ten
   auto sc = sink.to(torch::kFloat32).contiguous();
   auto mc = mask.to(torch::kBool).contiguous();
   const int64_t N = qc.size(0), H = qc.size(1), D = qc.size(2), K = kc.size(0);
+  if (N == 0 || K == 0) return torch::zeros({N, H, D}, torch::kFloat32);
   const float scale = scale_ > 0 ? (float)scale_ : (float)(1.0 / std::sqrt((double)D));
   auto out = torch::zeros({N, H, D}, torch::kFloat32);
   const float* qp = qc.data_ptr<float>();
@@ -414,10 +411,10 @@ torch::Tensor sparse_attend_masked(torch::Tensor q, torch::Tensor kv, torch::Ten
       const int64_t n = i / H, h = i % H;
       const float* qrow = qp + (n * H + h) * D;
       const bool* mrow = mp + n * K;
-      float m = sp[h], l = 1.f;                    // sink: logit sp[h], weight exp(0)=1, no value
+      float m = sp[h], l = 1.f;
       for (int64_t d = 0; d < D; ++d) acc[d] = 0.f;
       for (int64_t kk = 0; kk < K; ++kk) {
-        if (!mrow[kk]) continue;                   // masked key -> p=0 (== masked_fill(-inf))
+        if (!mrow[kk]) continue;
         const float* kvr = kp + kk * D;
         float s = 0.f;
         #pragma omp simd reduction(+ : s)
@@ -430,7 +427,7 @@ torch::Tensor sparse_attend_masked(torch::Tensor q, torch::Tensor kv, torch::Ten
         for (int64_t d = 0; d < D; ++d) acc[d] = acc[d] * corr + e * kvr[d];
         m = mnew;
       }
-      float inv = 1.f / l;                          // all-masked row: l=1 (sink only), acc=0 -> out 0
+      float inv = 1.f / l;
       float* orow = op + (n * H + h) * D;
       #pragma omp simd
       for (int64_t d = 0; d < D; ++d) orow[d] = acc[d] * inv;
@@ -439,9 +436,92 @@ torch::Tensor sparse_attend_masked(torch::Tensor q, torch::Tensor kv, torch::Ten
   return out;
 }
 
+// SERVING-INTEGRATION fast path: single oneDNN FP32 SGEMM for Q@K^T (shares K across all N*H rows,
+// avoiding the 64x KV re-read of the scalar loop) + fused in-place AVX-512 Cephes exp512_ps masked
+// softmax (+per-head sink) + single oneDNN FP32 SGEMM for P@V. Matches the FP32 oracle (~1 ULP exp).
+torch::Tensor sparse_attend_masked(torch::Tensor q, torch::Tensor kv, torch::Tensor mask,
+                                   torch::Tensor sink, double scale_) {
+  TORCH_CHECK(q.device().is_cpu() && kv.device().is_cpu() && mask.device().is_cpu() && sink.device().is_cpu(),
+              "CPU tensors only");
+  TORCH_CHECK(std::isfinite(scale_), "scale must be finite");
+  TORCH_CHECK(q.dim() == 3 && kv.dim() == 2 && mask.dim() == 2 && sink.dim() == 1, "bad dims");
+  TORCH_CHECK(q.size(2) == kv.size(1), "q/kv head_dim mismatch");
+  TORCH_CHECK(mask.size(0) == q.size(0) && mask.size(1) == kv.size(0), "mask must be [N,K]");
+  TORCH_CHECK(sink.size(0) == q.size(1), "sink must be [H]");
+  if (std::getenv("INTEL_CPU_DSV4_SPARSE_SCALAR") != nullptr) {
+    return sparse_attend_masked_scalar(q, kv, mask, sink, scale_);
+  }
+  auto qc = q.to(torch::kFloat32).contiguous();
+  auto kc = kv.to(torch::kFloat32).contiguous();
+  auto sc = sink.to(torch::kFloat32).contiguous();
+  auto mc = mask.to(torch::kBool).contiguous();
+  const int64_t N = qc.size(0), H = qc.size(1), D = qc.size(2), K = kc.size(0);
+  if (N == 0 || K == 0) return torch::zeros({N, H, D}, torch::kFloat32);
+  const float scale = scale_ > 0 ? (float)scale_ : (float)(1.0 / std::sqrt((double)D));
+
+  // Single oneDNN SGEMM: [N*H, D] x [D, K] -> [N*H, K]
+  auto scores = at::matmul(qc.reshape({N * H, D}), kc.t());
+  const float* sp = sc.data_ptr<float>();
+  const bool* mp = mc.data_ptr<bool>();
+  float* sdp = scores.data_ptr<float>();
+
+  at::parallel_for(0, N * H, 0, [&](int64_t i0, int64_t i1) {
+    for (int64_t i = i0; i < i1; ++i) {
+      const int64_t n = i / H, h = i % H;
+      const bool* mrow = mp + n * K;
+      float* row = sdp + i * K;
+      float m = sp[h];
+      // Pass 1: apply mask & scale, find row max (including sink).
+      for (int64_t kk = 0; kk < K; ++kk) {
+        if (mrow[kk]) {
+          float s = row[kk] * scale;
+          row[kk] = s;
+          if (s > m) m = s;
+        } else {
+          row[kk] = -INFINITY;
+        }
+      }
+      // Pass 2: AVX-512 Cephes exp512_ps (masked lanes forced to 0.0f cleanly).
+      float l = std::exp(sp[h] - m);
+      int64_t kk = 0;
+#if defined(__AVX512F__)
+      const __m512 vm = _mm512_set1_ps(m);
+      const __m512 vzero = _mm512_setzero_ps();
+      __m512 vacc = vzero;
+      for (; kk + 16 <= K; kk += 16) {
+        __m128i mb = _mm_loadu_si128(reinterpret_cast<const __m128i*>(mrow + kk));
+        __mmask16 km = _mm_cmpneq_epi8_mask(mb, _mm_setzero_si128());
+        __m512 v = _mm512_sub_ps(_mm512_loadu_ps(row + kk), vm);
+        __m512 e = _mm512_mask_blend_ps(km, vzero, exp512_ps(v));
+        _mm512_storeu_ps(row + kk, e);
+        vacc = _mm512_add_ps(vacc, e);
+      }
+      l += _mm512_reduce_add_ps(vacc);
+#endif
+      for (; kk < K; ++kk) {
+        float e = mrow[kk] ? std::exp(row[kk] - m) : 0.f;
+        row[kk] = e;
+        l += e;
+      }
+      float inv = 1.f / l;
+      int64_t kk2 = 0;
+#if defined(__AVX512F__)
+      const __m512 vinv = _mm512_set1_ps(inv);
+      for (; kk2 + 16 <= K; kk2 += 16) {
+        _mm512_storeu_ps(row + kk2, _mm512_mul_ps(_mm512_loadu_ps(row + kk2), vinv));
+      }
+#endif
+      for (; kk2 < K; ++kk2) row[kk2] *= inv;
+    }
+  });
+  // Single oneDNN SGEMM: [N*H, K] x [K, D] -> [N, H, D]
+  return at::matmul(scores, kc).reshape({N, H, D});
+}
+
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
   m.def("sparse_attend", &sparse_attend, "DSA MLA sparse attend (MQA flash, per-head sink; scalar online-softmax)");
-  m.def("sparse_attend_masked", &sparse_attend_masked, "SERVING: shared kv[K,D] + per-query mask[N,K] + sink, fused online-softmax (matches _batched_mla_attend)");
+  m.def("sparse_attend_masked", &sparse_attend_masked, "SERVING: shared kv[K,D] + per-query mask[N,K] + sink, oneDNN SGEMM + AVX-512 Cephes exp");
+  m.def("sparse_attend_masked_scalar", &sparse_attend_masked_scalar, "SERVING scalar fallback");
   m.def("sparse_attend_fp32bmm", &sparse_attend_fp32bmm, "DSA MLA sparse attend via fp32 bmm donor + fused softmax (+sink)");
   m.def("sparse_attend_fp32bmm", &sparse_attend_fp32bmm, "DSA MLA sparse attend via fp32 bmm donor + fused softmax (+sink)");
   m.def("sparse_attend_bestof", &sparse_attend_bestof, "DSA MLA sparse attend best-of dispatch (N==1 scalar, else fp32 bmm donor)");

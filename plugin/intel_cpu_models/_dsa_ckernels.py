@@ -169,11 +169,18 @@ def indexer_logits(q, kv, weight, torch_fn):
     return _parity("indexer_logits", out, torch_fn)
 
 
+def indexer_logits_shared(q, ck, weight, torch_fn):
+    out = _mod("il", "indexer_logits.cpp").indexer_logits_shared(
+        q.contiguous(), ck.contiguous(), weight.contiguous()
+    )
+    mark("indexer", "c_kernel")
+    return _parity("indexer_logits_shared", out, torch_fn)
+
+
 def indexer_topk(logits, k, torch_fn):
     # top-k returns INDICES (int64) — parity is a per-row SET match (order-free), not cos
     out = _mod("tk", "indexer_topk.cpp").indexer_topk(logits.contiguous(), int(k))
     mark("topk", "c_kernel")
-    out = _mod("tk", "indexer_topk.cpp").indexer_topk(logits.contiguous(), int(k))
     if _check():
         ref = torch_fn()
         inter = sum(len(set(out[n].tolist()) & set(ref[n].tolist())) for n in range(out.shape[0]))
@@ -225,8 +232,50 @@ def mhc_combine(x_flat, pre, hc, out_dtype, torch_fn):
 
 
 def sparse_attend_masked(q, kv, mask, sink, scale, torch_fn):
-    # SERVING sparse attend: shared kv[K,D] + per-query mask[N,K] + per-head sink, fused online-softmax.
+    # SERVING sparse attend: shared kv[K,D] + per-query mask[N,K] + per-head sink, oneDNN SGEMM + AVX-512 Cephes exp.
     out = _mod("sa", "sparse_attend.cpp").sparse_attend_masked(
         q.contiguous(), kv.contiguous(), mask.contiguous(), sink.contiguous(), float(scale))
     mark("sparse_attend", "c_kernel")  # after success
     return _parity("sparse_attend", out, torch_fn)
+
+
+def fused_q_norm_rope(q_input, q_output, eps, freqs_real, positions):
+    _mod("ew", "dsv4_elementwise.cpp").fused_q_norm_rope_cpu(
+        q_input, q_output, float(eps), freqs_real, positions
+    )
+    mark("q_norm_rope", "c_kernel")
+
+
+def fused_rope_inplace(t, freqs_real, positions, inverse=False):
+    _mod("ew", "dsv4_elementwise.cpp").fused_rope_inplace_cpu(
+        t, freqs_real, positions, bool(inverse)
+    )
+    mark("rope_inplace", "c_kernel")
+
+
+def fused_k_norm_rope(kv, kv_weight, eps, freqs_real, positions):
+    out = _mod("ew", "dsv4_elementwise.cpp").fused_k_norm_rope_cpu(
+        kv, kv_weight, float(eps), freqs_real, positions
+    )
+    mark("k_norm_rope", "c_kernel")
+    return out
+
+
+def mhc_post(x, residual, post, comb):
+    out = _mod("ew", "dsv4_elementwise.cpp").mhc_post_cpu(x, residual, post, comb)
+    mark("mhc_post", "c_kernel")
+    return out
+
+
+def mhc_combine_rmsnorm(x_flat, pre, weight, hc, eps, out_dtype):
+    out = _mod("ew", "dsv4_elementwise.cpp").mhc_combine_rmsnorm_cpu(
+        x_flat, pre, weight, int(hc), float(eps), 1 if out_dtype == torch.bfloat16 else 0
+    )
+    mark("mhc_combine_norm", "c_kernel")
+    return out
+
+
+def mhc_pre_prologue(x, hc_fn, eps):
+    x_flat, mixes = _mod("ew", "dsv4_elementwise.cpp").mhc_pre_prologue_cpu(x, hc_fn, float(eps))
+    mark("mhc_pre_prologue", "c_kernel")
+    return x_flat, mixes

@@ -33,6 +33,7 @@ def load(precision_diagnostic=False):
     donor = Path(sglang.__file__).parent / "kernels/aot/csrc/cpu"
     library = Path(sgl_kernel.common_ops.__file__).resolve()
     epilogue = Path(__file__).parents[1] / "kernels/dsv4_moe_clamp.h"
+    sr_kernel = Path(__file__).parents[1] / "kernels/dsv4_moe_single_region.h"
     shared_h = Path(__file__).parents[1] / "kernels/dsv4_shared_clamp.h"
     quant_h = Path(__file__).parents[1] / "kernels/dsv4_shared_quant_diagnostic.h"
     files = sorted(donor.rglob("*.h")) + [donor / "moe.cpp", donor / "moe_fp8.cpp"]
@@ -41,9 +42,10 @@ def load(precision_diagnostic=False):
         "donor": hashes, "library": str(library),
         "library_sha256": hashlib.sha256(library.read_bytes()).hexdigest(),
         "epilogue_sha256": hashlib.sha256(epilogue.read_bytes()).hexdigest(),
+        "single_region_sha256": hashlib.sha256(sr_kernel.read_bytes()).hexdigest(),
         "shared_h_sha256": hashlib.sha256(shared_h.read_bytes()).hexdigest(),
         "loader_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-        "torch": torch.__version__, "variant": "shared_clamp",
+        "torch": torch.__version__, "variant": "shared_clamp_sr",
     }
     if precision_diagnostic:
         identity["quant_h_sha256"] = hashlib.sha256(quant_h.read_bytes()).hexdigest()
@@ -69,6 +71,8 @@ def _build(donor, library, epilogue, shared_h, files, identity, key, directory, 
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, destination)
     shutil.copyfile(epilogue, directory / epilogue.name)
+    sr_kernel = Path(__file__).parents[1] / "kernels/dsv4_moe_single_region.h"
+    shutil.copyfile(sr_kernel, directory / sr_kernel.name)
     shutil.copyfile(shared_h, directory / shared_h.name)
     if quant_h is not None:
         shutil.copyfile(quant_h, directory / quant_h.name)
@@ -77,7 +81,16 @@ def _build(donor, library, epilogue, shared_h, files, identity, key, directory, 
     # distinct from the routed 8-space one). Leave the routed path untouched (we do not call it here).
     fp = directory / "moe_fp8.cpp"
     text = _replace_once(fp.read_text(), '#include "moe.h"',
-                         '#include "moe.h"\n#include "dsv4_shared_clamp.h"')
+                         '#include "moe.h"\n#include "dsv4_shared_clamp.h"\n#include "dsv4_moe_single_region.h"')
+    shared_sr_anchor = "  const bool apply_scaling_factor = fused_experts_out != nullptr;"
+    text = _replace_once(text, shared_sr_anchor, shared_sr_anchor + """
+  if (dsv4_moe_single_region_enabled()) {
+    dsv4_shared_expert_fp8_single_region_impl<scalar_t>(
+        output, ic0, ic1, B_tmp, C_tmp, input, packed_w1, packed_w2, w1s, w2s,
+        block_size_N, block_size_K, fused_experts_out, routed_scaling_factor,
+        M, N, K, dsv4_shared_clamp_limit_ref());
+    return;
+  }""")
     shared_block = """  // stage 1.5: intermediate_cache1 = silu(intermediate_cache0)
   at::parallel_for(0, M, 0, [&](int64_t begin, int64_t end) {
     for (int64_t m = begin; m < end; ++m) {

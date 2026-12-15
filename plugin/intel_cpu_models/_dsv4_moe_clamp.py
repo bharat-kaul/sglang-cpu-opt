@@ -34,6 +34,7 @@ def load():
     donor = Path(sglang.__file__).parent / "kernels/aot/csrc/cpu"
     library = Path(sgl_kernel.common_ops.__file__).resolve()
     kernel = Path(__file__).parents[1] / "kernels/dsv4_moe_clamp.h"
+    sr_kernel = Path(__file__).parents[1] / "kernels/dsv4_moe_single_region.h"
     files = sorted(donor.rglob("*.h")) + [donor / "moe.cpp", donor / "moe_fp8.cpp"]
     hashes = {str(path.relative_to(donor)): hashlib.sha256(path.read_bytes()).hexdigest()
               for path in files}
@@ -41,6 +42,7 @@ def load():
         "donor": hashes, "library": str(library),
         "library_sha256": hashlib.sha256(library.read_bytes()).hexdigest(),
         "epilogue_sha256": hashlib.sha256(kernel.read_bytes()).hexdigest(),
+        "single_region_sha256": hashlib.sha256(sr_kernel.read_bytes()).hexdigest(),
         "loader_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "torch": torch.__version__,
     }
@@ -66,9 +68,21 @@ def _build(donor, library, kernel, files, identity, key, directory):
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, destination)
     shutil.copyfile(kernel, directory / kernel.name)
+    sr_kernel = Path(__file__).parents[1] / "kernels/dsv4_moe_single_region.h"
+    shutil.copyfile(sr_kernel, directory / sr_kernel.name)
     fp = directory / "moe_fp8.cpp"
     text = _replace_once(fp.read_text(), '#include "moe.h"',
-                         '#include "moe.h"\n#include "dsv4_moe_clamp.h"')
+                         '#include "moe.h"\n#include "dsv4_moe_clamp.h"\n#include "dsv4_moe_single_region.h"')
+    sr_anchor = "  const int64_t MB = div_up(num_tokens_post_pad, BLOCK_M);"
+    text = _replace_once(text, sr_anchor, """  if (dsv4_moe_single_region_enabled()) {
+    dsv4_fused_experts_fp_single_region_impl<scalar_t, packed_t, param_t, is_mxfp4>(
+        output, ic0, ic1, ic2, A_tmp, B_tmp, C_tmp, input, packed_w1, packed_w2,
+        w1_bias, w2_bias, w1s, w2s, block_size_N, block_size_K, topk_weights,
+        sorted_ids, expert_ids, offsets, M, N, K, E, topk, num_tokens_post_pad,
+        alpha, limit, act_func, with_bias);
+    return;
+  }
+""" + sr_anchor)
     old = "        silu_and_mul_stub(ic1 + m * N, ic0 + m * 2 * N, ic0 + m * 2 * N + N, N);"
     text = _replace_once(text, old, """        if constexpr (is_mxfp4) {
           dsv4_silu_clamp_mul(ic1 + m * N, ic0 + m * 2 * N, ic0 + m * 2 * N + N, N, limit);
@@ -90,6 +104,7 @@ def _build(donor, library, kernel, files, identity, key, directory):
 #include <torch/extension.h>
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
   m.def("fused_experts", &dsv4_fused_experts_cpu);
+  m.def("set_single_region", [](bool on) { dsv4_moe_single_region_ref() = on; });
   m.def("activation", [](at::Tensor x, double limit) {
     TORCH_CHECK(x.device().is_cpu() && x.scalar_type() == at::kBFloat16 &&
                 x.dim() == 2 && x.is_contiguous() && x.size(1) % 64 == 0,
@@ -106,7 +121,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
   });
 }
 """
-    text = '#include "dsv4_moe_clamp.h"\n' + text
+    text = '#include "dsv4_moe_clamp.h"\n#include "dsv4_moe_single_region.h"\n' + text
     main.write_text(text)
     (directory / "identity.json").write_text(json.dumps(identity, indent=2))
     print(f"DSV4_MXFP4_CLAMP_BUILD {directory}", flush=True)
