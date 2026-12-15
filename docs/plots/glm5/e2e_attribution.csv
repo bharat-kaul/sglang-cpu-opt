@@ -9,8 +9,8 @@ D3 Wired (TP1 16t),MLA attention,306.58,23.51,"425664,425665,425666"
 D3 Wired (TP1 16t),KDA attention,286.83,21.98,"425664,425665,425666"
 D3 Wired (TP1 16t),mHC / norms,65.85,5.06,"425664,425665,425666"
 D3 Wired (TP1 16t),Embed + head + outside,11.93,0.92,"425664,425665,425666"
-D6 Final (TP2 32t/sock),MoE + Dense MLP,118.94,31.15,427907
-D6 Final (TP2 32t/sock),MLA attention,96.42,25.25,427907
-D6 Final (TP2 32t/sock),KDA attention,131.26,34.37,427907
-D6 Final (TP2 32t/sock),mHC / norms,31.56,8.26,427907
-D6 Final (TP2 32t/sock),Embed + head + outside,3.70,0.97,427907
+D8 Final (TP2 32t/sock),MoE + Dense MLP,107.89,31.16,"429038,429039,429040"
+D8 Final (TP2 32t/sock),MLA attention,89.01,25.90,"429038,429039,429040"
+D8 Final (TP2 32t/sock),KDA attention,129.76,37.76,"429038,429039,429040"
+D8 Final (TP2 32t/sock),mHC / norms,12.50,3.68,"429038,429039,429040"
+D8 Final (TP2 32t/sock),Embed + head + outside,3.55,1.05,"429038,429039,429040"
