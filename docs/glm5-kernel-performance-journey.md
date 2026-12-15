@@ -163,6 +163,16 @@ follows from this wave.
 
 ## Activation and FP8 quantization
 
+| Review Question | Answer (M=32, `adaptive`, job `406473`, streaming, EMR) |
+|---|---|
+| **Q1a. Compute roofline gap (by dtype)** | **N/A (`0` committed GEMM FLOPs)** — *(Pending (bytes-only isolated width-2048; whole-caller FLOPs/bytes pending))*. |
+| **Q1b. Reason for compute gap** | Non-GEMM elementwise clamp + SiLU + multiply + block-128 FP8 quant (`0` committed GEMM FLOPs); dominated by fixed call/alloc latency at M=1–8 and cache/vector throughput at M=32–64. |
+| **Q1c. Mechanisms to fix compute gap** | Already AVX-512 vectorized (`9.92–83.02×` speedup); further reduction requires epilogue fusion into the preceding `gate_up` GEMM rather than standalone FLOP tuning. |
+| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Achieved **`2.58 GB/s`** (**`1.40%`** of `184.04 GB/s`, **`98.60%` gap**); kernel **`AI = 0.00 FLOP/B`** (bytes-only) vs. machine ridge **`17.87`** (FP32) / **`95.60`** (BF16) on `329.7 KB`. |
+| **Q2b. Reason for memory-BW gap** | Cache-resident `0.33 MB` working set fits in L2 (nominal `184.04 GB/s` DRAM triad is the wrong operative ceiling); fixed call/alloc overhead and serial↔parallel switching dilute achieved BW. |
+| **Q2c. Mechanisms to fix memory-BW gap** | Fuse directly into the preceding `gate_up` GEMM epilogue so the intermediate BF16/FP8 buffer is never written to memory; keep serial AVX-512 below the parallel crossover. |
+| **Q3. Latency-bound? (Why & mitigation)** | **Yes (cache-resident / dispatch-bound at M=1–8)** — `10–659 KB` takes `20.4–208.2 µs` (`20.4 µs` at M=1 even after `29×` fusion). **Mitigation:** fuse clamp + SiLU + multiply + FP8 quant into the `gate_up` GEMM epilogue to remove the launch and intermediate allocation. |
+
 Jobs **406471 → 406472 → 406473**: fuse clamp, SiLU, multiply, BF16 rounding and block-128 FP8 quantization; compare scalar and vector conversion with serial and parallel loops; then measure a fixed adaptive dispatch at both widths for every integer M. The final curve is a measured policy, not the fastest point cherry-picked from each curve.
 
 <!-- glm5-inline -->
@@ -226,6 +236,16 @@ Jobs **406471 → 406472 → 406473**: fuse clamp, SiLU, multiply, BF16 rounding
 </details>
 
 ## Native FP8 linear
+
+| Review Question | Answer (M=32, `block64`, job `406483`, streaming, EMR) |
+|---|---|
+| **Q1a. Compute roofline gap (by dtype)** | Achieved **`2,081.2 GFLOP/s`** — **`63.27%`** of FP32 (`3.29 TF`, **`36.73%` gap**); **`11.83%`** of BF16/FP8 AMX (`17.59 TF`, **`88.17%` gap**). *(Single shape 4096×12288 (7-shape whole-caller roofline pending))* |
+| **Q1b. Reason for compute gap** | BW-bound at M=32 (`AI=63.15 < 95.60` BF16 ridge); crosses into compute-bound at M=64 (`AI=124.66`, `2,627.3 GFLOP/s` = `14.9%` BF16), where FP8→BF16 block dequant, tile underfill at small M, and 16-worker cap leave an `85.1–88.2%` compute gap. |
+| **Q1c. Mechanisms to fix compute gap** | Fuse FP8→BF16 dequant into L1-contiguous BRGEMM (`lda=BK=128`), scale to socket-local TP2 (`32t/rank`, local DRAM), and specialize M=1–8 AVX-512 vs. M≥16 AMX-BF16. |
+| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Achieved **`32.96 GB/s`** (**`17.91%`** of `184.04 GB/s`, **`82.09%` gap**); kernel **`AI = 63.15 FLOP/B`** vs. machine ridge **`17.87`** (FP32) / **`95.60`** (BF16) on `51.01 MB`. |
+| **Q2b. Reason for memory-BW gap** | 16 workers cannot saturate EMR's 8-channel DDR5 (`45.97 GB/s` at M=1, `32.96 GB/s` at M=32); FP8→BF16 unpack overhead and cross-socket NUMA traffic cap streaming BW. |
+| **Q2c. Mechanisms to fix memory-BW gap** | Pin socket-local TP2 (`numactl -N0/-N1`, 32t/rank), prepack FP8 weights into VNNI/tile layout, and keep L1-contiguous BRGEMM (`lda=BK=128`). |
+| **Q3. Latency-bound? (Why & mitigation)** | **No** (BW-bound `M≤32`; compute-bound `M=64`) — streams `51.0 MB` in `1.55 ms`. Residual multi-expert OpenMP barrier latency in MoE callers is mitigated by flattening all active experts into 2 parallel regions (`moe_parexp`, shipped in E2E D4) with `GOMP_SPINCOUNT=3000`. |
 
 Jobs **406480 → 406483**: keep checkpoint weights packed, compare native checks alone against bounded vector-tile conversion, then vary row and column tile sizes. The `block64` candidate measured **1.89–4.02×** at the four MLP shapes and seven M anchors. The panel labels retain the output dtype and the two non-batch dimensions from the benchmark. The projections and vocabulary head outside this subset are not covered by these timings.
 
@@ -311,6 +331,42 @@ Jobs **406480 → 406483**: keep checkpoint weights packed, compare native check
 
 ## KDA decode and gated RMSNorm
 
+### KDA convolution + gates (`kda-convolution-gates`)
+
+| Review Question | Answer (M=32, `decode_strided_selected`, job `406498`, streaming, EMR) |
+|---|---|
+| **Q1a. Compute roofline gap (by dtype)** | **N/A (`0` committed GEMM FLOPs)** — *(Pending (bytes-only conv+state decode; whole-caller FLOPs/bytes pending))*. |
+| **Q1b. Reason for compute gap** | Non-GEMM 3-tap depthwise convolution + FP32 exp/sigmoid gates + state commit (`0` committed GEMM FLOPs); bounded by strided state streaming and transcendental gate evaluation. |
+| **Q1c. Mechanisms to fix compute gap** | Vectorize AVX-512 exp/sigmoid gates, fuse 3-tap conv + state commit in one pass over each pool slot, and shard 32 heads/rank on TP2. |
+| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Achieved **`24.39 GB/s`** (**`13.25%`** of `184.04 GB/s`, **`86.75%` gap**); kernel **`AI = 0.00 FLOP/B`** (bytes-only) vs. machine ridge **`17.87`** (FP32) / **`95.60`** (BF16) on `277.87 MB`. |
+| **Q2b. Reason for memory-BW gap** | Streams `277.9 MB` at M=32 (`555.7 MB` at M=64, reaching `30.96 GB/s` = `16.8%` triad); strided pool accesses, FP32 nonlinear gates, and 16-worker cap leave an `86.7%` BW gap at M=32. |
+| **Q2c. Mechanisms to fix memory-BW gap** | Shard 32 heads/rank across dual sockets (TP2 local DRAM), vectorize AVX-512 gates, and fuse conv + state commit into one contiguous C++ pass (`kda_decode_tp`). |
+| **Q3. Latency-bound? (Why & mitigation)** | **Partial (`M=1` only; BW-bound for `M≥8`)** — `2.46 ms` at M=1 (`8.7 MB`, `3.53 GB/s`) reflects per-head strided dispatch/barriers, transitioning to streaming BW (`24.4–31.0 GB/s`) at M=32–64. **Mitigation:** single-region C++ `kda_decode_tp` with bounded M=1 threads. |
+
+### KDA decode recurrence (`kda-decode-recurrence`)
+
+| Review Question | Answer (M=32, layer-0 `decode` caller, job `408912`, streaming, EMR) |
+|---|---|
+| **Q1a. Compute roofline gap (by dtype)** | Achieved **`203.7 GFLOP/s`** — **`6.19%`** of FP32 (`3.29 TF`, **`93.81%` gap**); **`1.16%`** of BF16/FP8 AMX (`17.59 TF`, **`98.84%` gap**). *(Partial (7 BF16 projections + pool counted; conv/recurrence/norm FLOPs & intermediate bytes pending))* |
+| **Q1b. Reason for compute gap** | Strictly BW-bound across all M (`AI=15.92 < 95.60` BF16 ridge at M=32; `0.97–21.20` across M=1–64) streaming `275 MB` of 7 BF16 projection weights + FP32 state, plus unmodeled conv/recurrence/norm passes. |
+| **Q1c. Mechanisms to fix compute gap** | Fuse the 4 KDA BF16 input projections (`qkv+b+f_a+g_a`, E2E D5), shard 32 heads/rank on socket-local TP2 (E2E D6), and keep state update inside one C++ OpenMP region. |
+| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Achieved **`12.79 GB/s`** (**`6.95%`** of `184.04 GB/s`, **`93.05%` gap**); kernel **`AI = 15.92 FLOP/B`** vs. machine ridge **`17.87`** (FP32) / **`95.60`** (BF16) on `553.12 MB`. |
+| **Q2b. Reason for memory-BW gap** | Achieves `37.33 GB/s` (`20.3%` triad) at M=1, dropping to `12.79 GB/s` (`7.0%`) at M=32 as sequential projection barriers and non-GEMM state/gate passes accumulate. |
+| **Q2c. Mechanisms to fix memory-BW gap** | Fuse the 4 BF16 input projections, shard across TP2 local DRAM (2× aggregate BW), and fuse recurrence + gated norm in C++. |
+| **Q3. Latency-bound? (Why & mitigation)** | **No (BW-bound across `M=1–64`; secondary multi-call barriers)** — streams `284–831 MB` (`7.61–51.27 ms`). Secondary per-projection barrier latency is mitigated by fusing the 4 input projections (E2E D5) and sharding on TP2 (E2E D6). |
+
+### Sigmoid-gated RMSNorm (`sigmoid-gated-rmsnorm`)
+
+| Review Question | Answer (M=32, `gated_norm_fused_serial`, job `406518`, streaming, EMR) |
+|---|---|
+| **Q1a. Compute roofline gap (by dtype)** | **N/A (`0` committed GEMM FLOPs)** — *(Pending (bytes-only isolated norm; whole-caller FLOPs/bytes pending))*. |
+| **Q1b. Reason for compute gap** | Non-GEMM FP32/BF16 RMSNorm + sigmoid gate (`0` committed GEMM FLOPs); M≥8 jumps 37× (`45.4 µs → 1.67 ms`) from OpenMP fork-join / ATen staging overhead, not FP32 ALU saturation. |
+| **Q1c. Mechanisms to fix compute gap** | Run zero-ATen serial AVX-512 for M≤8 and `num_threads(min(M,8))` row-parallel for M>8; fuse into the KDA recurrence epilogue (`kda_gated_norm_tp` in E2E D6–D9). |
+| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Achieved **`0.88 GB/s`** (**`0.48%`** of `184.04 GB/s`, **`99.52%` gap**); kernel **`AI = 0.00 FLOP/B`** (bytes-only) vs. machine ridge **`17.87`** (FP32) / **`95.60`** (BF16) on `1.57 MB`. |
+| **Q2b. Reason for memory-BW gap** | Cache-resident `1.57 MB` at M=32 fits in L2 (wrong operative ceiling for DRAM triad); OpenMP barrier + ATen staging cliff at M≥8 holds achieved BW to `0.24–1.38 GB/s`. |
+| **Q2c. Mechanisms to fix memory-BW gap** | Eliminate ATen staging and OpenMP fork-join at small M; fuse directly into KDA decode epilogue (`kda_gated_norm_tp`). |
+| **Q3. Latency-bound? (Why & mitigation)** | **Yes (cache-resident; 37× OpenMP cliff at M=8)** — `45.4 µs → 1,668.6 → 1,796.1 → 2,281.8 µs`. **Mitigation:** zero-ATen serial AVX-512 for M≤8, `num_threads(min(M,8))` for M>8, and fusion into KDA recurrence epilogue. |
+
 - **406495 → 406497 → 406498, decode:** move convolution, gates and recurrence into native loops while retaining the reference reduction order. Compare serial and parallel loops, then contiguous-state copies against the original commit. Serial copies helped M=1 but lost at large M. The fixed policy used serial at M=1, parallel otherwise, and the native commit at M=1 and M≥32. Across both convolution-state layouts it delivered **6.55–8.70× cold**. That ratio is for the *combined decoder*, not for each constituent kernel.
 - **406496 → 406498 → 406518, norm:** compare native serial and parallel preparation, then fuse sigmoid, ordered affine/gate multiplies and BF16 store. The fused candidate beat the frozen reference, but lost to the prior native implementation at **seven cold M values**. Both curves are shown against the same reference. No unconditional replacement was selected.
 
@@ -385,6 +441,16 @@ Jobs **406480 → 406483**: keep checkpoint weights packed, compare native check
 </details>
 
 ## KDA prefill: from subchunk to caller
+
+| Review Question | Answer (M=32, layer-0 `fresh` caller, job `408621`, streaming, EMR) |
+|---|---|
+| **Q1a. Compute roofline gap (by dtype)** | Achieved **`79.0 GFLOP/s`** — **`2.40%`** of FP32 (`3.29 TF`, **`97.60%` gap**); **`0.45%`** of BF16/FP8 AMX (`17.59 TF`, **`99.55%` gap**). *(Partial (7 BF16 projections + pool counted; conv/recurrence/norm FLOPs & intermediate bytes pending))* |
+| **Q1b. Reason for compute gap** | Nominally BW-bound on GEMM AI (`AI=31.50 < 95.60` BF16 ridge at M=32), but actual runtime is dominated by serial chunk recurrence dependencies, state staging, and 16-worker OpenMP contention. |
+| **Q1c. Mechanisms to fix compute gap** | Scope prefill recurrence to 4 workers (proven `4.29×` recovery in job `409937`: `294.6 → 68.3 ms` at M=32), pack contiguous V/K tiles preserving FP32 stride parity, and fuse input projections. |
+| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Achieved **`2.51 GB/s`** (**`1.36%`** of `184.04 GB/s`, **`98.64%` gap**); kernel **`AI = 31.50 FLOP/B`** vs. machine ridge **`17.87`** (FP32) / **`95.60`** (BF16) on `279.59 MB`. |
+| **Q2b. Reason for memory-BW gap** | Streams `279.6 MB` weights but achieves only `2.51 GB/s` (`1.4%` triad) at M=32 (`13.87 GB/s` at M=1) because 16-worker OpenMP contention and serial chunk recurrence stall DRAM streaming. |
+| **Q2c. Mechanisms to fix memory-BW gap** | Use 4-worker scoped prefill (`4.29×` in job `409937`), fuse input projections, and tile chunk state in L2 cache to avoid DRAM round-trips. |
+| **Q3. Latency-bound? (Why & mitigation)** | **Partial — Yes (recurrence + OpenMP contention latency)** — `20.2 → 90.1 → 111.5 → 116.5 ms` (`73.4×` model gap at M=32). **Mitigation:** 4-worker per-block prefill dispatch (proven `4.29×` in job `409937`) + fused input projections. |
 
 **407379:** keep the FP32 batched-matmul donor, move the subchunk control flow to C++, and use AVX-512 for TF32 operand rounding. The parallel workers had to inherit inference mode before the full-prefill benchmark could run. The serial path lost at all 18 full-prefill coordinates; parallel won at 14. At M=64, fresh/prefix/ragged speedups were **1.61× / 1.59× / 1.05×**. The `intra_*` panels isolate the subchunk; `fresh`, `prefix` and `ragged` include the rest of the KDA prefill step and its state writes.
 
@@ -481,6 +547,30 @@ Jobs **406480 → 406483**: keep checkpoint weights packed, compare native check
 </details>
 
 ## Eleven-family native candidate wave
+
+### Norm / embedding / final contraction (`norm-embedding-final-contraction`)
+
+| Review Question | Answer (M=32, `contract` subgraph, job `407583`, streaming, EMR) |
+|---|---|
+| **Q1a. Compute roofline gap (by dtype)** | **N/A (`0` committed GEMM FLOPs)** — *(Pending (whole-caller FLOPs/bytes not yet verified; isolated subgraph only))*. |
+| **Q1b. Reason for compute gap** | Non-GEMM 4-stream BF16 reduction (`0` committed GEMM FLOPs in `contract`; enclosing `154,880`-col vocabulary head GEMM FLOPs pending); plateaus at `399–431 µs` from OpenMP barrier + ATen dispatch. |
+| **Q1c. Mechanisms to fix compute gap** | Run serial AVX-512 for M≤8 and fuse 4-stream contraction + final RMSNorm; for the enclosing vocab head, remove duplicate BF16 logit scan (`1.18–1.37×`, jobs `409918–409920`) and shard LM head on TP2. |
+| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Achieved **`3.13 GB/s`** (**`1.70%`** of `184.04 GB/s`, **`98.30%` gap**); kernel **`AI = 0.00 FLOP/B`** (bytes-only) vs. machine ridge **`17.87`** (FP32) / **`95.60`** (BF16) on `1.31 MB`. |
+| **Q2b. Reason for memory-BW gap** | Cache-resident `1.31 MB` at M=32 (`3.13 GB/s` = `1.70%` triad); OpenMP barrier + ATen dispatch cap `contract` BW, while the enclosing vocab head is DRAM-BW-bound at small M. |
+| **Q2c. Mechanisms to fix memory-BW gap** | Fuse 4-stream contraction + final RMSNorm in serial AVX-512 at M≤8; remove duplicate logit scan (`409918–409920`) and shard LM head on TP2. |
+| **Q3. Latency-bound? (Why & mitigation)** | **Yes (for `contract` subgraph; 11× barrier jump at M=8)** — `35.1 → 399.4 → 418.2 → 430.9 µs` (`41 KB–2.62 MB`). Enclosing vocab head is BW-bound, not latency-bound. **Mitigation:** serial AVX-512 at M≤8 + fused contraction/RMSNorm. |
+
+### State pool + metadata (`state-pool-metadata`)
+
+| Review Question | Answer (M=32, `allocate` subgraph, job `407573`, streaming, EMR) |
+|---|---|
+| **Q1a. Compute roofline gap (by dtype)** | **N/A (`0` committed GEMM FLOPs)** — *(Pending (whole-caller FLOPs/bytes not yet verified; isolated subgraph only))*. |
+| **Q1b. Reason for compute gap** | Integer index bookkeeping (`0` floating-point ops — non-floating-point); 100% Python/ATen dispatch and tensor allocation latency (`24.3–27.1 µs`). |
+| **Q1c. Mechanisms to fix compute gap** | No FLOP optimization applicable; hoist slot allocation out of the layer loop into preallocated host buffers or fold into C++ runtime prepare. |
+| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Achieved **`0.04 GB/s`** (**`0.02%`** of `184.04 GB/s`, **`99.98%` gap**); kernel **`AI = 0.00 FLOP/B`** (bytes-only) vs. machine ridge **`17.87`** (FP32) / **`95.60`** (BF16) on `1.1 KB`. |
+| **Q2b. Reason for memory-BW gap** | Negligible `1.1 KB` at M=32 (`32 B–2.2 KB` across M=1–64; `0.04 GB/s` = `0.02%` triad); DRAM triad is completely inapplicable to a 1 KB metadata allocation. |
+| **Q2c. Mechanisms to fix memory-BW gap** | Not BW-limited; eliminate per-call allocation and Python/ATen dispatch (see Q3). |
+| **Q3. Latency-bound? (Why & mitigation)** | **Yes (100% dispatch/allocation latency; flat `~25 µs`)** — `24.5 → 25.3 → 25.3 → 25.9 µs` across 64× batch growth (`140,867×` nominal model gap at M=1). **Mitigation:** preallocated reusable host metadata buffers + C++ runtime prepare. |
 
 Build **407572**, EMR array **407573**. Each candidate matched the tested valid synthetic outputs and layouts at M=1–64. Performance was sampled at seven anchors, not 64. Some candidates perform fewer checks than the enclosing caller: use these results to select caller experiments, not to bypass validation.
 
@@ -862,6 +952,30 @@ EMR array **407619** completed all eleven isolated C++ candidates at **every int
 
 ## Full-width expert sweep and small-batch fixes
 
+### Expert group gather + combine (`expert-group-gather-combine`)
+
+| Review Question | Answer (M=32, `combine` subgraph, job `407575`, streaming, EMR) |
+|---|---|
+| **Q1a. Compute roofline gap (by dtype)** | **N/A (`0` committed GEMM FLOPs)** — *(Pending (whole-caller FLOPs/bytes not yet verified; isolated subgraph only))*. |
+| **Q1b. Reason for compute gap** | Pure weighted gather/accumulate (`0` committed GEMM FLOPs in isolated `combine`; full MoE FFN FLOPs pending); wall time is governed by OpenMP fork-join and memory scatter/gather. |
+| **Q1c. Mechanisms to fix compute gap** | Use serial AVX-512 accumulation for M≤8 and collapse routed + shared expert GEMMs and combine into 2 parallel regions/layer (`moe_parexp`, shipped in E2E D4). |
+| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Achieved **`3.67 GB/s`** (**`2.00%`** of `184.04 GB/s`, **`98.00%` gap**); kernel **`AI = 0.00 FLOP/B`** (bytes-only) vs. machine ridge **`17.87`** (FP32) / **`95.60`** (BF16) on `2.62 MB`. |
+| **Q2b. Reason for memory-BW gap** | Cache-resident `2.62 MB` at M=32 (`82 KB–5.24 MB` across M=1–64); M=8 suffers an OpenMP fork-join inversion (`679 µs`, `0.96 GB/s`, `0.30×` vs. ref) before reaching `11.16 GB/s` at M=64. |
+| **Q2c. Mechanisms to fix memory-BW gap** | Force serial AVX-512 combine for M≤8 and fuse gather + expert GEMMs + combine into 2 parallel regions/layer (`moe_parexp`). |
+| **Q3. Latency-bound? (Why & mitigation)** | **Yes (`M=1–32`, OpenMP fork-join inversion at M=8)** — `25.7 → 679.2 → 713.6 → 469.7 µs` (`0.30×` regression at M=8 from waking 16 threads on `655 KB`). **Mitigation:** serial AVX-512 at M≤8; eliminated as a standalone launch via `moe_parexp` (E2E D4). |
+
+### mHC pre / post (`mhc-pre-post`)
+
+| Review Question | Answer (M=32, `mixed_norm` subgraph, job `407576`, streaming, EMR) |
+|---|---|
+| **Q1a. Compute roofline gap (by dtype)** | **N/A (`0` committed GEMM FLOPs)** — *(Pending (whole-caller FLOPs/bytes not yet verified; isolated subgraph only))*. |
+| **Q1b. Reason for compute gap** | Non-GEMM 20-step iterative Sinkhorn + 4-stream mix/norm (`0` committed GEMM FLOPs); latency-bound by ATen temporary allocations and OpenMP barriers (`96 µs → 6.39 ms` at M=32). |
+| **Q1c. Mechanisms to fix compute gap** | Use zero-ATen AVX-512 C++ (`mhc_pre_v2` / `mhc_post_v2`, shipped in E2E D7) with in-register Sinkhorn, pure serial at M=1, and `num_threads(min(M,8))` row-parallel at M>1. |
+| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Achieved **`0.37 GB/s`** (**`0.20%`** of `184.04 GB/s`, **`99.80%` gap**); kernel **`AI = 0.00 FLOP/B`** (bytes-only) vs. machine ridge **`17.87`** (FP32) / **`95.60`** (BF16) on `2.37 MB`. |
+| **Q2b. Reason for memory-BW gap** | Cache-resident `2.37 MB` at M=32 fits in L2; ATen temporary allocations + 16-worker OpenMP barriers collapse achieved BW to `0.37 GB/s` (`0.20%` triad). |
+| **Q2c. Mechanisms to fix memory-BW gap** | Replace with zero-ATen AVX-512 `mhc_pre_v2` / `mhc_post_v2` (shipped in E2E D7) to eliminate temporary tensors and excess OpenMP barriers. |
+| **Q3. Latency-bound? (Why & mitigation)** | **Yes (cache-resident; 67× barrier/alloc cliff M=1→32)** — `96.0 → 589.5 → 6,390.8 → 6,401.0 µs`. **Mitigation:** zero-ATen AVX-512 `mhc_pre_v2` / `mhc_post_v2` (pure serial M=1, `num_threads(min(M,8))` M>1, shipped in E2E D7). |
+
 EMR jobs **407638–407641** split the 64 nonempty batch sizes across four nodes. The joined mHC-pre → MoE → mHC-post caller matched reference bytes and layouts and was **1.37–1.47× faster cold at every M**. MoE alone was **1.33–1.46×**, and mHC post **4.87–27.64×**. Isolated mHC pre had a slower median at **8/64** sizes (minimum **0.985×**); the joined result does not justify replacing standalone pre unconditionally. Paired measurements on synthetic full-width W8A8 weights; median of three process medians per path, three cold samples per process. These are caller results, not tokens/s.
 
 <!-- glm5-inline -->
@@ -891,6 +1005,16 @@ EMR jobs **407638–407641** split the 64 nonempty batch sizes across four nodes
 
 ## Ragged indexer extend and mixed decode
 
+| Review Question | Answer (M=32, `rotate` subgraph, job `407578`, streaming, EMR) |
+|---|---|
+| **Q1a. Compute roofline gap (by dtype)** | **N/A (`0` committed GEMM FLOPs)** — *(Pending (whole-caller FLOPs/bytes not yet verified; isolated subgraph only))*. |
+| **Q1b. Reason for compute gap** | Non-GEMM RoPE subgraph (`0` committed GEMM FLOPs in `rotate`; enclosing `wq`/`wk` projection FLOPs pending); sub-800 KB working set is dominated by OpenMP fork-join cliff (`109 µs → 5.89 ms`). |
+| **Q1c. Mechanisms to fix compute gap** | Fuse QK-norm + RoPE in one zero-alloc AVX-512 pass capped at `num_threads(min(M,8))`, and pack enclosing `[wk; compress_gate]` into one GEMM (E2E D8). |
+| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Achieved **`0.07 GB/s`** (**`0.04%`** of `184.04 GB/s`, **`99.96%` gap**); kernel **`AI = 0.00 FLOP/B`** (bytes-only) vs. machine ridge **`17.87`** (FP32) / **`95.60`** (BF16) on `397.3 KB`. |
+| **Q2b. Reason for memory-BW gap** | Tiny `0.40 MB` working set at M=32 fits in L2 (nominal DRAM triad is the wrong operative ceiling); OpenMP fork-join thrash and strided per-head RoPE hold BW to `0.07 GB/s`. |
+| **Q2c. Mechanisms to fix memory-BW gap** | Eliminate OpenMP fork-join thrash via `num_threads(min(M,8))`, fuse QK-norm + RoPE into one contiguous pass, and pack `[wk; compress_gate]` (E2E D8). |
+| **Q3. Latency-bound? (Why & mitigation)** | **Yes (cache-resident; 54× OpenMP cliff M=1→32)** — `108.7 → 1,144.3 → 5,888.1 → 5,944.9 µs`. **Mitigation:** zero-alloc fused AVX-512 QK-norm + RoPE with `num_threads(min(M,8))` + packed `[wk; compress_gate]` projection. |
+
 EMR job **407646** compared the opt-in native ragged gather, scoring and token remap with the CPU reference. Output and committed cache/ring bytes matched on ten synthetic caller fixtures, including padding, zero complete pools and tied cutoff scores. The table shows cold speedup as the median of three **paired process ratios**, with their range. It excludes the upstream projection chain.
 
 | Caller fixture | Median cold speedup | Process range |
@@ -910,6 +1034,16 @@ The degenerate extend cases did not consistently beat the reference. This is not
 **Standalone mHC pre holdout.** The initial fused candidate in **407664** regressed at M=8 warm and cold. For **407897** the rule was fixed before timing: use the archived native implementation at M=8 and the fused implementation elsewhere. On fresh inputs, no measured median was slower than the frozen CPU reference across **64 batch sizes × two cache conditions**. This closes the measured standalone regression, not the entire family.
 
 ## MLA absorption and expansion
+
+| Review Question | Answer (M=32, `absorb` subgraph, job `407577`, streaming, EMR) |
+|---|---|
+| **Q1a. Compute roofline gap (by dtype)** | Achieved **`86.6 GFLOP/s`** — **`2.63%`** of FP32 (`3.29 TF`, **`97.37%` gap**); **`0.49%`** of BF16/FP8 AMX (`17.59 TF`, **`99.51%` gap**). *(Pending (whole-caller FLOPs/bytes not yet verified; isolated subgraph only))* |
+| **Q1b. Reason for compute gap** | BW-bound (`AI=26.95 < 95.60` BF16 ridge at M=32) on 64-head strided batched GEMM (`256×512`); M≥8 hits a flat `~6.3 ms` plateau (`57.3×` model gap) from strided BMM fallback and OpenMP barriers. |
+| **Q1c. Mechanisms to fix compute gap** | Replace strided `torch.bmm` with a single-region head-parallel AVX-512/BRGEMM kernel (`mla_bmm_heads_tp2`, shipped in E2E D9) and prepack per-head weights contiguously. |
+| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Achieved **`3.21 GB/s`** (**`1.75%`** of `184.04 GB/s`, **`98.25%` gap**); kernel **`AI = 26.95 FLOP/B`** vs. machine ridge **`17.87`** (FP32) / **`95.60`** (BF16) on `19.92 MB`. |
+| **Q2b. Reason for memory-BW gap** | Reads `19.92 MB` at M=32 (`23.44 GB/s` = `12.7%` triad at M=1), then collapses to `3.21 GB/s` (`1.75%`) at M=32 due to strided 64-head `bmm` dispatch and barrier overhead. |
+| **Q2c. Mechanisms to fix memory-BW gap** | Use single-region head-parallel AVX-512/BRGEMM (`mla_bmm_heads_tp2`, shipped in E2E D9) with contiguous per-head weight layout. |
+| **Q3. Latency-bound? (Why & mitigation)** | **Partial — Yes for `M≥8` (strided-BMM barrier plateau; BW-bound at M=1)** — `720.0 → 6,329.1 → 6,201.9 → 6,393.4 µs`. **Mitigation:** single-region head-parallel `mla_bmm_heads_tp2` (shipped in E2E D9). |
 
 Job **407924** retained the strided BF16 batched GEMM and changed the validation around it. The C++ path scans dense BF16 storage for nonfinite exponent bits without allocating an intermediate mask; non-dense views still use the stride-aware check. Compared with the frozen CPU reference, absorption was **1.10–6.19× faster cold**, and expansion **1.41–6.00× faster cold**. Both improved at every M=1–64 across the three-process median timings and matched the reference output bytes and layouts. Tests also checked that nonfinite inputs or results were rejected and unused storage outside a view was ignored. These figures measure the projections including validation, not the complete MLA layer.
 
@@ -993,6 +1127,30 @@ The comparison below is against the **previous selective implementation** (40754
 
 ## Complete cached latent attention
 
+### Latent KV pack / read (`latent-kv-pack-read`)
+
+| Review Question | Answer (M=32, `pack` subgraph, job `407581`, streaming, EMR) |
+|---|---|
+| **Q1a. Compute roofline gap (by dtype)** | **N/A (`0` committed GEMM FLOPs)** — *(Pending (whole-caller FLOPs/bytes not yet verified; isolated subgraph only))*. |
+| **Q1b. Reason for compute gap** | Non-GEMM BF16→FP8 per-row max-abs scale + quant/pack (`0` committed GEMM FLOPs; whole-caller pending); dominated by ATen call overhead and scattered slot writes on `1.6–99 KB`. |
+| **Q1c. Mechanisms to fix compute gap** | Vectorize FP8 pack with AVX-512 and fuse directly into the MLA decode/extend kernel (`mla_decode_dense_tp2` in E2E D8) to remove the standalone launch. |
+| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Achieved **`0.20 GB/s`** (**`0.11%`** of `184.04 GB/s`, **`99.89%` gap**); kernel **`AI = 0.00 FLOP/B`** (bytes-only) vs. machine ridge **`17.87`** (FP32) / **`95.60`** (BF16) on `49.7 KB`. |
+| **Q2b. Reason for memory-BW gap** | Tiny `0.05 MB` at M=32 fits in L1/L2 (`0.20 GB/s`, `0.11%` triad); nominal DRAM triad is the wrong operative ceiling because call dispatch and scattered cache-line writes dominate. |
+| **Q2c. Mechanisms to fix memory-BW gap** | Fuse FP8 KV pack/write directly into `mla_decode_dense_tp2` (E2E D8) so no separate pack call or buffer round-trip occurs. |
+| **Q3. Latency-bound? (Why & mitigation)** | **Yes (tiny-tensor dispatch + scattered slot writes)** — `70.1 → 142.7 → 242.7 → 759.2 µs` on `1.6–99 KB`. **Mitigation:** eliminate standalone launch via fused FP8 KV write in `mla_decode_dense_tp2` (E2E D8). |
+
+### Selected latent attention (`selected-latent-attention`)
+
+| Review Question | Answer (M=32, `attend` subgraph, job `407582`, streaming, EMR) |
+|---|---|
+| **Q1a. Compute roofline gap (by dtype)** | Achieved **`15.1 GFLOP/s`** — **`0.46%`** of FP32 (`3.29 TF`, **`99.54%` gap**); **`0.09%`** of BF16/FP8 AMX (`17.59 TF`, **`99.91%` gap**). *(Pending (whole-caller FLOPs/bytes not yet verified; isolated subgraph only))* |
+| **Q1b. Reason for compute gap** | Nominally compute-bound at every M (`AI=241.83 > 17.87` FP32 ridge at M=32; `85.4–249.2` across M=1–64), yet stalls at a flat `14.35–15.07 GFLOP/s` (`0.46%` FP32) due to unvectorized per-token FP32 gather-attention and scalar softmax loops. |
+| **Q1c. Mechanisms to fix compute gap** | Vectorize QK^T and PV with AVX-512 online-softmax MQA + fused FP8 KV dequant (`mla_decode_dense_tp2` in E2E D8) and batched head-parallel dispatch (`4.29×` fresh attention proven in job `409939`). |
+| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Achieved **`0.06 GB/s`** (**`0.03%`** of `184.04 GB/s`, **`99.97%` gap**); kernel **`AI = 241.83 FLOP/B`** vs. machine ridge **`17.87`** (FP32) / **`95.60`** (BF16) on `4.46 MB`. |
+| **Q2b. Reason for memory-BW gap** | Compute/implementation-bound (`AI=241.83 ≫ 17.87`), so ultra-low `0.06 GB/s` (`0.03%` triad) is a symptom of the `218.5×` scalar FP32 inner-loop compute stall rather than DRAM starvation. |
+| **Q2c. Mechanisms to fix memory-BW gap** | Fix the compute inner loop first (`mla_decode_dense_tp2` AVX-512 online softmax + fused FP8 dequant; `4.29×` fresh attention dispatch in job `409939`) before any DRAM-BW tuning. |
+| **Q3. Latency-bound? (Why & mitigation)** | **No (compute/implementation-bound; strict linear scaling)** — `2.35 → 17.88 → 71.60 → 143.82 ms` at flat `14.3–15.1 GFLOP/s` proves per-token inner-loop compute, not fixed dispatch latency, is the bound. **Mitigation:** AVX-512 online-softmax MQA (`mla_decode_dense_tp2`, E2E D8). |
+
 Jobs **407929–407931** tested every M=1–64 at context lengths **2047, 2048 and 2049**. The C++ caller validates the selected tokens, gathers packed FP8 keys with the reference BF16 rounding, and shares one FP32 panel between the score and value contractions. Outputs matched reference bytes at all 192 coordinates. Cold speedups were **1.19–1.28× over the earlier optimized cache-read path** and **2.39–2.68× over the frozen CPU reference** (median of three paired process ratios at each coordinate). Additional mixed-context fixtures through length 4099, padding, invalid selection and cache-write ordering were tested; the quoted speedup ranges apply only to the 192 cutoff coordinates.
 
 <!-- glm5-inline -->
@@ -1019,6 +1177,16 @@ Jobs **407929–407931** tested every M=1–64 at context lengths **2047, 2048 a
 [All 192 paired comparisons (CSV)](plots/glm5/cached_latent.csv). These are synthetic caller timings, not serving throughput.
 
 ## Pooled compression including masked cache writes
+
+| Review Question | Answer (M=32, `compress` subgraph, job `407579`, streaming, EMR) |
+|---|---|
+| **Q1a. Compute roofline gap (by dtype)** | **N/A (`0` committed GEMM FLOPs)** — *(Pending (whole-caller FLOPs/bytes not yet verified; isolated subgraph only))*. |
+| **Q1b. Reason for compute gap** | Non-GEMM pool compression subgraph (`0` committed GEMM FLOPs in `compress`; whole-caller pending); flat `2.06–2.79 ms` across M=1–64 is dominated by wrapper, masked scatter, and OpenMP barrier latency. |
+| **Q1c. Mechanisms to fix compute gap** | Eliminate ATen wrapper and fuse masked pool compression + ring cache write into one serial/low-thread AVX-512 C++ kernel (`kpool_decode_update_tp2`, shipped in E2E D9). |
+| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Achieved **`0.05 GB/s`** (**`0.02%`** of `184.04 GB/s`, **`99.98%` gap**); kernel **`AI = 0.00 FLOP/B`** (bytes-only) vs. machine ridge **`17.87`** (FP32) / **`95.60`** (BF16) on `104.6 KB`. |
+| **Q2b. Reason for memory-BW gap** | Tiny `0.10 MB` at M=32 (`5.3–207 KB` across M=1–64) fits in L1/L2; `0.05 GB/s` (`0.02%` triad) reflects fixed ~2.1 ms wrapper/barrier latency rather than memory bandwidth. |
+| **Q2c. Mechanisms to fix memory-BW gap** | Remove ATen wrapper and fuse compression + masked ring write into `kpool_decode_update_tp2` (shipped in E2E D9). |
+| **Q3. Latency-bound? (Why & mitigation)** | **Yes (pure wrapper/barrier latency; flat `~2.1 ms`)** — `2,060.3 → 2,169.2 → 2,282.6 → 2,794.4 µs` on `5–207 KB` (`72,199×` gap at M=1). **Mitigation:** single-call zero-alloc C++ `kpool_decode_update_tp2` (E2E D9). |
 
 The earlier rotation-only change did not consistently speed up the full write. Jobs **407933–407934** instead fused the four-slot contraction, rotation, quantization and cache commit in C++. For both scale modes and every M=1–64, the tested masks produced reference-identical bytes; rejected batches did not partially update the cache.
 
@@ -1091,9 +1259,29 @@ In first-live decode, the query-weight multiply alone took about **0.50 ms refer
 
 ## Router decision: retain the existing native kernel
 
+| Review Question | Answer (M=32, `router` subgraph, job `407574`, streaming, EMR) |
+|---|---|
+| **Q1a. Compute roofline gap (by dtype)** | Achieved **`58.4 GFLOP/s`** — **`1.77%`** of FP32 (`3.29 TF`, **`98.23%` gap**); **`0.33%`** of BF16/FP8 AMX (`17.59 TF`, **`99.67%` gap**). *(Pending (whole-caller FLOPs/bytes not yet verified; isolated subgraph only))* |
+| **Q1b. Reason for compute gap** | BW/latency-bound at M=32 (`AI=15.15 < 17.87` FP32 ridge) with narrow `N=288` experts and top-k/group-selection + wrapper overhead; even at M=64 (`AI=28.77 > 17.87`) selection/dispatch leaves a `96.7%` FP32 gap. |
+| **Q1c. Mechanisms to fix compute gap** | Retain existing native donor; fuse FP32 router GEMM + sigmoid + bias + group-topk into a single AVX-512 pass and avoid 16-thread OpenMP fork-join at M≤8. |
+| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Achieved **`3.85 GB/s`** (**`2.09%`** of `184.04 GB/s`, **`97.91%` gap**); kernel **`AI = 15.15 FLOP/B`** vs. machine ridge **`17.87`** (FP32) / **`95.60`** (BF16) on `4.98 MB`. |
+| **Q2b. Reason for memory-BW gap** | Only `4.98 MB` logical bytes (L2/L3-resident); achieved `3.85 GB/s` (`9.62 GB/s` at M=1) is gated by small-N `288`-expert dispatch and selection branches rather than DRAM streaming. |
+| **Q2c. Mechanisms to fix memory-BW gap** | Fuse router GEMM + bias + group-topk in one serial/low-thread AVX-512 kernel without 16-worker OpenMP barriers. |
+| **Q3. Latency-bound? (Why & mitigation)** | **Yes (`M=1–32`, small-N dispatch + selection latency)** — takes `491.7 → 635.4 → 1,293.6 → 1,389.4 µs` vs. `25.7–45.9 µs` model. **Mitigation:** single-pass fused AVX-512 GEMM + group-topk without 16t fork-join. |
+
 EMR jobs **407951 and 407952** used layer-4 checkpoint weights and replayed activations. At every M=1–64, the alternative matched reference expert IDs, weights and layouts, including tie and correction-bias controls. It did **not** demonstrate a consistent speed advantage: **14 batch-size/cache-condition combinations** were slower than the existing native kernel in both jobs. Against the frozen CPU reference, no loss repeated across jobs, but the holdout minimum was **0.986× warm and 0.989× cold**. Even repeated timings of the identical native kernel varied. Retain the existing kernel; there is no evidence for a batch-size exception list or a change to serving dispatch. This resolves the implementation choice, not whole-family roofline qualification.
 
 ## Fresh attention and sparse physical remapping
+
+| Review Question | Answer (M=32, `tail` subgraph, job `407580`, streaming, EMR) |
+|---|---|
+| **Q1a. Compute roofline gap (by dtype)** | **N/A (`0` committed GEMM FLOPs)** — *(Pending (whole-caller FLOPs/bytes not yet verified; isolated subgraph only))*. |
+| **Q1b. Reason for compute gap** | Non-GEMM top-k / causal tail append (`0` committed GEMM FLOPs in `tail`; enclosing scorer GEMM FLOPs pending); comparison/selection control-flow and M≥16 OpenMP dispatch cliff dominate. |
+| **Q1c. Mechanisms to fix compute gap** | Use serial AVX-512 partial selection below M=16 and fuse pooled scoring + causal tail append + physical token remap (`3.68×` caller speedup proven in job `409939`). |
+| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Achieved **`1.15 GB/s`** (**`0.63%`** of `184.04 GB/s`, **`99.37%` gap**); kernel **`AI = 0.00 FLOP/B`** (bytes-only) vs. machine ridge **`17.87`** (FP32) / **`95.60`** (BF16) on `524.8 KB`. |
+| **Q2b. Reason for memory-BW gap** | Cache-resident `0.52 MB` at M=32 (`16 KB–1.05 MB`); stays `26.5–39.6 µs` at M=1–8 then jumps 12× to `456 µs` at M=32 (`1.15 GB/s`) from OpenMP wakeup and selection branches. |
+| **Q2c. Mechanisms to fix memory-BW gap** | Keep serial AVX-512 partial selection for M<16 and fuse scoring + tail append + physical remap (`3.68×` in job `409939`). |
+| **Q3. Latency-bound? (Why & mitigation)** | **Yes (selection control-flow + 12× cliff at M=16)** — `26.5 → 39.6 → 456.1 → 469.3 µs`. **Mitigation:** serial AVX-512 partial selection at M<16 + fused scorer/tail/remap dispatch (`3.68×`, job `409939`). |
 
 In EMR job **407955**, fresh no-prefix BF16 attention matched the frozen caller’s output and cache bytes at every M=1–64 with cache saving both on and off. The median cold speedup across those 128 cases was **1.31×**. The only slower median was **M=1 with cache saving enabled (0.92×)**; retain the existing path there rather than enabling the candidate unconditionally. At M=64 with saves, the frozen caller took **156.5 ms**, the native caller **116.7 ms**, and the matched FP32 compute component **97.8 ms**. The component excludes caller work and is not a whole-operation ceiling.
 
