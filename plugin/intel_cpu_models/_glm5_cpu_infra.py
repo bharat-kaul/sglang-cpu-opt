@@ -122,10 +122,24 @@ def _layer_params(layer) -> dict:
 
 
 def _cpu_forward_decode(self, layer, forward_batch, mixed_qkv, a, b, **kwargs):
+    from intel_cpu_models import _glm5_ckernels as _gck
+
     layer_cache = self.req_to_token_pool.mamba2_layer_cache(layer.layer_id)
     conv_states = layer_cache.conv[0].transpose(-1, -2)   # view -> writes propagate
     ssm_states = layer_cache.temporal
     cache_indices = self.forward_metadata.mamba_cache_indices
+    if _gck.enabled() and mixed_qkv.dtype == torch.bfloat16 and conv_states.is_contiguous():
+        _gck.load_ops()
+        _gck.mark("kda_decode", "c_kernel")
+        p = _layer_params(layer)
+        cw = p["conv_weight"].float().contiguous()
+        al = p["A_log"].float().contiguous()
+        db = p["dt_bias"].float().contiguous()
+        return torch.ops.glm5_tp2.kda_decode_tp(
+            mixed_qkv.contiguous(), a.contiguous(), b.contiguous(),
+            cw, al, db, conv_states, ssm_states, cache_indices.to(torch.int64),
+        )
+    _gck.mark("kda_decode", "eager")
     out = cpu_kda_decode(
         mixed_qkv, a, b,
         conv_states=conv_states, ssm_states=ssm_states,
@@ -205,8 +219,9 @@ def install() -> None:
     logger.info("GLM5 CPU KDA backend installed (CPU recurrence + dual cache).")
 
     # KDA o_norm is FusedRMSNormGated(activation="sigmoid"), but the CPU sgl_kernel
-    # fused_rmsnorm_gated_cpu only implements silu. Route sigmoid through our
-    # parity-tested torch rms_norm_gated (the GPU uses the same torch path for sigmoid).
+    # fused_rmsnorm_gated_cpu only implements silu. Route sigmoid through our native
+    # AVX-512 C++ kda_gated_norm_tp when INTEL_CPU_GLM5_CKERNEL=1 (default-ON), with
+    # strict-mode enforcement (eager == 0).
     try:
         from sglang.kernels.ops.attention.fla.fused_norm_gate import FusedRMSNormGated
 
@@ -214,45 +229,72 @@ def install() -> None:
 
         def _cpu_gated_norm_forward(self, x, g, residual=None, prenorm=False, residual_in_fp32=False):
             if is_cpu() and self.activation == "sigmoid":
-                from intel_cpu_models.kda_linear_attention_cpu import rms_norm_gated as _rng
+                from intel_cpu_models import _glm5_ckernels as _gck
 
                 assert residual is None and not prenorm, (
                     "CPU sigmoid gated-norm: residual/prenorm not supported"
                 )
+                if _gck.enabled():
+                    _gck.load_ops()
+                    _gck.mark("kda_gated_norm", "c_kernel")
+                    x3 = x.unsqueeze(0) if x.dim() == 3 else x
+                    g3 = g.view_as(x3.squeeze(0))
+                    out = torch.ops.glm5_tp2.kda_gated_norm_tp(
+                        x3.contiguous(), g3.contiguous(), self.weight.contiguous(), float(self.eps)
+                    )
+                    return out.squeeze(0) if x.dim() == 3 else out
+                _gck.mark("kda_gated_norm", "eager")
+                from intel_cpu_models.kda_linear_attention_cpu import rms_norm_gated as _rng
+
                 return _rng(x, g, self.weight, eps=self.eps, activation="sigmoid").to(x.dtype)
             return _orig_norm_fwd(self, x, g, residual, prenorm, residual_in_fp32)
 
         FusedRMSNormGated.forward = _cpu_gated_norm_forward
-        logger.info("GLM5 CPU: FusedRMSNormGated sigmoid routed through torch rms_norm_gated.")
+        logger.info("GLM5 CPU: FusedRMSNormGated sigmoid routed through C++ AVX-512 kda_gated_norm_tp.")
     except Exception as _e:
         logger.warning("GLM5 CPU gated-norm patch not installed: %s", _e)
 
-    # MHC hc_post: GLM passes post_layer_mix already as [s, hc_mult, 1] (3D), but the DSV4
-    # CPU patch's mhc_post lambda does post.unsqueeze(-1) (it assumed DSV4's 2D [s,n] input)
-    # -> 4D -> broadcast error. Re-patch with a SHAPE-ADAPTIVE mhc_post that only unsqueezes a
-    # 2D post, so it is correct for BOTH GLM (3D) and DSV4 (2D). Math is unchanged:
-    #   term2[s,k,h] = sum_j comb[s,j,k]*residual[s,j,h]; out = post*x.unsqueeze(1) + term2.
+    # MHC hc_post: dispatch to zero-ATen AVX-512 C++ mhc_post_v2 when default-ON.
     try:
         import sglang.kernels.ops.layernorm.mhc as _mhc
 
         def _adaptive_mhc_post(x, residual, post, comb):
+            from intel_cpu_models import _glm5_ckernels as _gck
+
+            if _gck.enabled() and x.dtype == torch.bfloat16 and x.size(-1) == 4096:
+                _gck.load_ops()
+                _gck.mark("mhc_post", "c_kernel")
+                m = x.size(0)
+                res_flat = residual.reshape(m, 16384).contiguous()
+                comb_flat = comb.float().reshape(m, 16).contiguous()
+                post_flat = post.float().reshape(m, 4).contiguous()
+                return torch.ops.glm5_tp2.mhc_post_v2(
+                    x.contiguous(), res_flat, comb_flat, post_flat
+                ).view_as(residual)
+            _gck.mark("mhc_post", "eager")
             if post.dim() == 2:
                 post = post.unsqueeze(-1)  # DSV4 convention; GLM already [s,hc,1]
             term2 = torch.einsum("sjk,sjh->skh", comb.float(), residual.float())
             return (post * x.unsqueeze(1) + term2).type_as(x)
 
         _mhc.mhc_post = _adaptive_mhc_post
-        logger.info("GLM5 CPU: MHC mhc_post made shape-adaptive (GLM 3D post_layer_mix).")
+        logger.info("GLM5 CPU: MHC mhc_post routed through zero-ATen AVX-512 C++ mhc_post_v2.")
     except Exception as _e:
         logger.warning("GLM5 CPU mhc_post patch not installed: %s", _e)
 
-    # SwiGLU clamp (GLM swiglu_limit): silu_and_mul_clamp is CUDA-JIT only (nvcc absent on CPU);
-    # DSV4 had no swiglu_limit so never hit it. Route to torch on CPU. Math (per the NPU ref
-    # _apply_swiglu_limit_npu): gate=first half clamp(max=L); up=second half clamp(-L,L); out=silu(gate)*up.
+    # SwiGLU clamp (GLM swiglu_limit): dispatch to fused AVX-512 C++ clamped_silu_vector.
     try:
         import torch.nn.functional as _Fn
 
         def _cpu_silu_and_mul_clamp(inp, output, swiglu_limit):
+            from intel_cpu_models import _glm5_ckernels as _gck
+
+            if _gck.enabled() and inp.dtype == torch.bfloat16 and abs(float(swiglu_limit) - 7.0) < 1e-6:
+                _gck.load_ops()
+                _gck.mark("clamped_silu", "c_kernel")
+                output.copy_(torch.ops.glm5_optimized.clamped_silu_vector(inp.contiguous(), inp.size(0) >= 16))
+                return
+            _gck.mark("clamped_silu", "eager")
             gate, up = inp.chunk(2, dim=-1)
             gate = gate.clamp(max=swiglu_limit)
             up = up.clamp(min=-swiglu_limit, max=swiglu_limit)
