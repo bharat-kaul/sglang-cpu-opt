@@ -436,9 +436,81 @@ torch::Tensor sparse_attend_masked_scalar(torch::Tensor q, torch::Tensor kv, tor
   return out;
 }
 
-// SERVING-INTEGRATION fast path: single oneDNN FP32 SGEMM for Q@K^T (shares K across all N*H rows,
-// avoiding the 64x KV re-read of the scalar loop) + fused in-place AVX-512 Cephes exp512_ps masked
-// softmax (+per-head sink) + single oneDNN FP32 SGEMM for P@V. Matches the FP32 oracle (~1 ULP exp).
+// SERVING-INTEGRATION fast path: active-key-compacted per-query SGEMM + AVX-512 Cephes exp512_ps.
+// In serving, kv[K,D] concatenates all B requests (e.g. K=4096 at B=32,S=128) so ~97% of mask[n,kk]
+// is false. Compacting each query's active keys (Ka ~ 128) skips all masked work while sharing the
+// gathered kv_n[Ka,D] (256 KB, L2-resident) across all H=64 heads via oneDNN SGEMM.
+static inline void attend_one_query_compacted(
+    const float* qn, const float* kp, const bool* mrow, const float* sp,
+    float* on, int64_t H, int64_t D, int64_t K, float scale, bool parallel_heads) {
+  std::vector<int64_t> active;
+  active.reserve(256);
+  for (int64_t kk = 0; kk < K; ++kk) {
+    if (mrow[kk]) active.push_back(kk);
+  }
+  const int64_t Ka = (int64_t)active.size();
+  if (Ka == 0) return;
+
+  // Gather active keys ONCE for all H=64 heads (256 KB at Ka=128, D=512 -> L2-resident).
+  auto kv_n = torch::empty({Ka, D}, torch::kFloat32);
+  float* knp = kv_n.data_ptr<float>();
+  for (int64_t a = 0; a < Ka; ++a) {
+    std::memcpy(knp + a * D, kp + active[a] * D, (size_t)D * sizeof(float));
+  }
+  auto q_t = torch::from_blob(const_cast<float*>(qn), {H, D}, torch::kFloat32);
+  // [H, D] x [D, Ka] -> [H, Ka] (32 KB at H=64, Ka=128 -> L1-resident!)
+  auto scores = at::matmul(q_t, kv_n.t());
+  float* sdp = scores.data_ptr<float>();
+
+  auto sm_row = [&](int64_t h) {
+    float* row = sdp + h * Ka;
+    float m = sp[h];
+    for (int64_t a = 0; a < Ka; ++a) {
+      float s = row[a] * scale;
+      row[a] = s;
+      if (s > m) m = s;
+    }
+    float l = std::exp(sp[h] - m);
+    int64_t a = 0;
+#if defined(__AVX512F__)
+    const __m512 vm = _mm512_set1_ps(m);
+    __m512 vacc = _mm512_setzero_ps();
+    for (; a + 16 <= Ka; a += 16) {
+      __m512 e = exp512_ps(_mm512_sub_ps(_mm512_loadu_ps(row + a), vm));
+      _mm512_storeu_ps(row + a, e);
+      vacc = _mm512_add_ps(vacc, e);
+    }
+    l += _mm512_reduce_add_ps(vacc);
+#endif
+    for (; a < Ka; ++a) {
+      float e = std::exp(row[a] - m);
+      row[a] = e;
+      l += e;
+    }
+    float inv = 1.f / l;
+    int64_t a2 = 0;
+#if defined(__AVX512F__)
+    const __m512 vinv = _mm512_set1_ps(inv);
+    for (; a2 + 16 <= Ka; a2 += 16) {
+      _mm512_storeu_ps(row + a2, _mm512_mul_ps(_mm512_loadu_ps(row + a2), vinv));
+    }
+#endif
+    for (; a2 < Ka; ++a2) row[a2] *= inv;
+  };
+
+  if (parallel_heads) {
+    at::parallel_for(0, H, 4, [&](int64_t h0, int64_t h1) {
+      for (int64_t h = h0; h < h1; ++h) sm_row(h);
+    });
+  } else {
+    for (int64_t h = 0; h < H; ++h) sm_row(h);
+  }
+
+  // [H, Ka] x [Ka, D] -> [H, D]
+  auto out_t = torch::from_blob(on, {H, D}, torch::kFloat32);
+  at::matmul_out(out_t, scores, kv_n);
+}
+
 torch::Tensor sparse_attend_masked(torch::Tensor q, torch::Tensor kv, torch::Tensor mask,
                                    torch::Tensor sink, double scale_) {
   TORCH_CHECK(q.device().is_cpu() && kv.device().is_cpu() && mask.device().is_cpu() && sink.device().is_cpu(),
@@ -456,66 +528,31 @@ torch::Tensor sparse_attend_masked(torch::Tensor q, torch::Tensor kv, torch::Ten
   auto sc = sink.to(torch::kFloat32).contiguous();
   auto mc = mask.to(torch::kBool).contiguous();
   const int64_t N = qc.size(0), H = qc.size(1), D = qc.size(2), K = kc.size(0);
-  if (N == 0 || K == 0) return torch::zeros({N, H, D}, torch::kFloat32);
+  auto out = torch::zeros({N, H, D}, torch::kFloat32);
+  if (N == 0 || K == 0) return out;
   const float scale = scale_ > 0 ? (float)scale_ : (float)(1.0 / std::sqrt((double)D));
-
-  // Single oneDNN SGEMM: [N*H, D] x [D, K] -> [N*H, K]
-  auto scores = at::matmul(qc.reshape({N * H, D}), kc.t());
+  const float* qp = qc.data_ptr<float>();
+  const float* kp = kc.data_ptr<float>();
   const float* sp = sc.data_ptr<float>();
   const bool* mp = mc.data_ptr<bool>();
-  float* sdp = scores.data_ptr<float>();
+  float* op = out.data_ptr<float>();
 
-  at::parallel_for(0, N * H, 0, [&](int64_t i0, int64_t i1) {
-    for (int64_t i = i0; i < i1; ++i) {
-      const int64_t n = i / H, h = i % H;
-      const bool* mrow = mp + n * K;
-      float* row = sdp + i * K;
-      float m = sp[h];
-      // Pass 1: apply mask & scale, find row max (including sink).
-      for (int64_t kk = 0; kk < K; ++kk) {
-        if (mrow[kk]) {
-          float s = row[kk] * scale;
-          row[kk] = s;
-          if (s > m) m = s;
-        } else {
-          row[kk] = -INFINITY;
-        }
+  if (N >= 4) {
+    // Parallel across queries: each thread runs single-threaded L2-resident SGEMMs on its query.
+    at::parallel_for(0, N, 1, [&](int64_t n0, int64_t n1) {
+      for (int64_t n = n0; n < n1; ++n) {
+        attend_one_query_compacted(
+            qp + n * H * D, kp, mp + n * K, sp, op + n * H * D, H, D, K, scale, false);
       }
-      // Pass 2: AVX-512 Cephes exp512_ps (masked lanes forced to 0.0f cleanly).
-      float l = std::exp(sp[h] - m);
-      int64_t kk = 0;
-#if defined(__AVX512F__)
-      const __m512 vm = _mm512_set1_ps(m);
-      const __m512 vzero = _mm512_setzero_ps();
-      __m512 vacc = vzero;
-      for (; kk + 16 <= K; kk += 16) {
-        __m128i mb = _mm_loadu_si128(reinterpret_cast<const __m128i*>(mrow + kk));
-        __mmask16 km = _mm_cmpneq_epi8_mask(mb, _mm_setzero_si128());
-        __m512 v = _mm512_sub_ps(_mm512_loadu_ps(row + kk), vm);
-        __m512 e = _mm512_mask_blend_ps(km, vzero, exp512_ps(v));
-        _mm512_storeu_ps(row + kk, e);
-        vacc = _mm512_add_ps(vacc, e);
-      }
-      l += _mm512_reduce_add_ps(vacc);
-#endif
-      for (; kk < K; ++kk) {
-        float e = mrow[kk] ? std::exp(row[kk] - m) : 0.f;
-        row[kk] = e;
-        l += e;
-      }
-      float inv = 1.f / l;
-      int64_t kk2 = 0;
-#if defined(__AVX512F__)
-      const __m512 vinv = _mm512_set1_ps(inv);
-      for (; kk2 + 16 <= K; kk2 += 16) {
-        _mm512_storeu_ps(row + kk2, _mm512_mul_ps(_mm512_loadu_ps(row + kk2), vinv));
-      }
-#endif
-      for (; kk2 < K; ++kk2) row[kk2] *= inv;
+    });
+  } else {
+    // Small N (e.g. B=1 decode): let oneDNN SGEMM and softmax use the full thread team.
+    for (int64_t n = 0; n < N; ++n) {
+      attend_one_query_compacted(
+          qp + n * H * D, kp, mp + n * K, sp, op + n * H * D, H, D, K, scale, true);
     }
-  });
-  // Single oneDNN SGEMM: [N*H, K] x [K, D] -> [N, H, D]
-  return at::matmul(scores, kc).reshape({N, H, D});
+  }
+  return out;
 }
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {

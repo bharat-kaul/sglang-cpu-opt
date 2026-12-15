@@ -91,16 +91,17 @@ _PROV: "dict[str, dict[str, int]]" = collections.defaultdict(lambda: {"c_kernel"
 
 
 def mark(op: str, impl: str) -> None:
-    """impl in {'c_kernel','eager'}. Call at the ACTUAL dispatch site of a hot op. Write-through to
-    INTEL_CPU_DSV4_PROV_OUT each call (the chain runs in a WORKER subprocess whose atexit may not
-    fire on kill — lesson D3; the dict is tiny and stabilizes after layer 0, so writes are idempotent)."""
-    _PROV[op][impl] = _PROV[op].get(impl, 0) + 1
-    out = os.environ.get("INTEL_CPU_DSV4_PROV_OUT")
-    if out:
-        try:
-            prov_dump(out)
-        except Exception:
-            pass
+    """impl in {'c_kernel','eager'}. Call at the ACTUAL dispatch site of a hot op. Write-through on
+    the first 2 calls per (op, impl) (crash-safe provenance without NFS I/O storm) + atexit."""
+    cnt = _PROV[op].get(impl, 0) + 1
+    _PROV[op][impl] = cnt
+    if cnt <= 2:
+        out = os.environ.get("INTEL_CPU_DSV4_PROV_OUT")
+        if out:
+            try:
+                prov_dump(out)
+            except Exception:
+                pass
 
 
 def prov_snapshot() -> dict:

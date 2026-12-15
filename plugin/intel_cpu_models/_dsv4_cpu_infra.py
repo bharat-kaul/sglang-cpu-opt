@@ -449,7 +449,11 @@ def _install_hc_pre_cpu() -> None:
     # upcast/rmsnorm/gemm when INTEL_CPU_DSV4_TIMEIT_HCPRE=1 (with TIMEIT); delegates every other
     # path to the original. Off by default; must stay in lockstep with deepseek_v4.hc_pre.
     _time_it = _TIMEIT_ON and _os.environ.get("INTEL_CPU_DSV4_TIMEIT_HCPRE") == "1"
-    if not _time_it or not current_platform.is_cpu():
+    _ck_on = (
+        _os.environ.get("INTEL_CPU_DSV4_DSA_CKERNEL") == "1"
+        or _os.environ.get("INTEL_CPU_DSV4_COOP_MHC") == "1"
+    )
+    if (not _time_it and not _ck_on) or not current_platform.is_cpu():
         return
     import time
 
