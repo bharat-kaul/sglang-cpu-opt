@@ -125,30 +125,36 @@ Tensor shm_allreduce_bf16(const Tensor& x) {
 Tensor shm_allgather_fp32(const Tensor& x) {
   TORCH_CHECK(x.is_contiguous() && x.scalar_type() == at::kFloat && x.dim() == 2);
   if (g_shm == nullptr || g_world <= 1) return x;
-  const int64_t m = x.size(0), d = x.size(1), n = m * d;
-  TORCH_CHECK(n <= (1 << 20), "Invalid shm allgather size");
+  const int64_t m = x.size(0), d = x.size(1);
+  TORCH_CHECK(d <= (1 << 20), "Row width exceeds shm buffer");
   const int me = g_rank, W = g_world;
-  const uint64_t seq = ++g_seq;
-  std::memcpy(g_shm->buf[me], x.const_data_ptr<float>(), n * sizeof(float));
-  g_shm->ready[me].store(seq, std::memory_order_release);
-  for (int r = 0; r < W; ++r) {
-    if (r == me) continue;
-    while (g_shm->ready[r].load(std::memory_order_acquire) < seq) {
-      _mm_pause();
-    }
-  }
+  const int64_t max_rows = std::max<int64_t>(1, (1 << 20) / std::max<int64_t>(1, d));
   auto out = at::empty({m, W * d}, x.options());
+  const float* src = x.const_data_ptr<float>();
   float* dst = out.data_ptr<float>();
-  for (int64_t row = 0; row < m; ++row) {
+  for (int64_t r0 = 0; r0 < m; r0 += max_rows) {
+    const int64_t rc = std::min<int64_t>(max_rows, m - r0);
+    const int64_t n = rc * d;
+    const uint64_t seq = ++g_seq;
+    std::memcpy(g_shm->buf[me], src + r0 * d, n * sizeof(float));
+    g_shm->ready[me].store(seq, std::memory_order_release);
     for (int r = 0; r < W; ++r) {
-      std::memcpy(dst + (row * W + r) * d, g_shm->buf[r] + row * d, d * sizeof(float));
+      if (r == me) continue;
+      while (g_shm->ready[r].load(std::memory_order_acquire) < seq) {
+        _mm_pause();
+      }
     }
-  }
-  g_shm->done[me].store(seq, std::memory_order_release);
-  for (int r = 0; r < W; ++r) {
-    if (r == me) continue;
-    while (g_shm->done[r].load(std::memory_order_acquire) < seq) {
-      _mm_pause();
+    for (int64_t row = 0; row < rc; ++row) {
+      for (int r = 0; r < W; ++r) {
+        std::memcpy(dst + ((r0 + row) * W + r) * d, g_shm->buf[r] + row * d, d * sizeof(float));
+      }
+    }
+    g_shm->done[me].store(seq, std::memory_order_release);
+    for (int r = 0; r < W; ++r) {
+      if (r == me) continue;
+      while (g_shm->done[r].load(std::memory_order_acquire) < seq) {
+        _mm_pause();
+      }
     }
   }
   return out;
