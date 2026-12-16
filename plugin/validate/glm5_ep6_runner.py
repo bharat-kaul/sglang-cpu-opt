@@ -125,7 +125,9 @@ class EP6KDA(nn.Module):
         bw = ck.tensor(p + ".b_proj.weight", (64, 4096), torch.bfloat16)[h0:h1]
         faw = ck.tensor(p + ".f_a_proj.weight", (128, 4096), torch.bfloat16)
         gaw = ck.tensor(p + ".g_a_proj.weight", (128, 4096), torch.bfloat16)
-        self.w_in = torch.ops.sgl_kernel.convert_weight_packed(torch.cat([qw, kw, vw, bw, faw, gaw], dim=0).contiguous())
+        self.b_pad = 32 - self.h_local
+        bpad_w = torch.zeros((self.b_pad, 4096), dtype=torch.bfloat16)
+        self.w_in = torch.ops.sgl_kernel.convert_weight_packed(torch.cat([qw, kw, vw, bw, bpad_w, faw, gaw], dim=0).contiguous())
         self.w_fb = torch.ops.sgl_kernel.convert_weight_packed(ck.tensor(p + ".f_b_proj.weight", (8192, 128), torch.bfloat16)[d0:d1].contiguous())
         self.w_gb = torch.ops.sgl_kernel.convert_weight_packed(ck.tensor(p + ".g_b_proj.weight", (8192, 128), torch.bfloat16)[d0:d1].contiguous())
         self.w_o = torch.ops.sgl_kernel.convert_weight_packed(ck.tensor(p + ".o_proj.weight", (4096, 8192), torch.bfloat16)[:, d0:d1].contiguous())
@@ -141,7 +143,7 @@ class EP6KDA(nn.Module):
     def forward(self, x, conv_state, temporal_state, slots, is_decode: bool):
         gck.mark("kda_proj_in", "c_kernel")
         y = torch.ops.sgl_kernel.weight_packed_linear(x, self.w_in, None, True)
-        _, _, fa, ga = y.split((self.qkv_local, self.h_local, 128, 128), dim=-1)
+        _, _, _, fa, ga = y.split((self.qkv_local, self.h_local, self.b_pad, 128, 128), dim=-1)
         fg = torch.ops.sgl_kernel.weight_packed_linear(fa.contiguous(), self.w_fb, None, True)
         gg = torch.ops.sgl_kernel.weight_packed_linear(ga.contiguous(), self.w_gb, None, True)
         if is_decode or slots.numel() == x.shape[0]:
