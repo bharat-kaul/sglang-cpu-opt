@@ -1337,6 +1337,274 @@ Tensor fp8_linear_bf16(const Tensor& x, const Tensor& packed_weight, const Tenso
   auto [q, sc] = q_op.call(x.contiguous());
   return mm_op.call(q, packed_weight, sc, weight_scales, false);
 }
+
+// ── Variable-row BF16 all-gather across W ranks (for token-sharded DP mHC) ──
+Tensor shm_allgather_bf16_rows(const Tensor& x_local, const Tensor& row_offsets) {
+  TORCH_CHECK(x_local.is_contiguous() && x_local.scalar_type() == at::kBFloat16 && x_local.dim() == 2);
+  if (g_shm == nullptr || g_world <= 1) return x_local;
+  const auto* off = row_offsets.const_data_ptr<int64_t>();
+  const int me = g_rank, W = g_world;
+  const int64_t total_rows = off[W], d = x_local.size(1);
+  const int64_t my_rows = off[me + 1] - off[me];
+  TORCH_CHECK(x_local.size(0) == my_rows && my_rows * d <= (1 << 20), "Invalid shm_allgather_bf16_rows");
+  const uint64_t seq = ++g_seq;
+  if (my_rows > 0) {
+    const BF* src = x_local.const_data_ptr<BF>();
+    float* dst_f = g_shm->buf[me];
+    std::memcpy(dst_f, src, my_rows * d * sizeof(BF));
+  }
+  g_shm->ready[me].store(seq, std::memory_order_release);
+  for (int r = 0; r < W; ++r) {
+    if (r == me) continue;
+    while (g_shm->ready[r].load(std::memory_order_acquire) < seq) _mm_pause();
+  }
+  auto out = at::empty({total_rows, d}, x_local.options());
+  BF* dst = out.data_ptr<BF>();
+  for (int r = 0; r < W; ++r) {
+    const int64_t rc = off[r + 1] - off[r];
+    if (rc > 0) {
+      std::memcpy(dst + off[r] * d, g_shm->buf[r], rc * d * sizeof(BF));
+    }
+  }
+  g_shm->done[me].store(seq, std::memory_order_release);
+  for (int r = 0; r < W; ++r) {
+    if (r == me) continue;
+    while (g_shm->done[r].load(std::memory_order_acquire) < seq) _mm_pause();
+  }
+  return out;
+}
+
+// ── Expert-Parallel (EP6) + Shared-Sharded MoE with dynamic load balancing & dpbf16 rows<=4 ──
+Tensor moe_parexp_ep(
+    const Tensor& x, const Tensor& router, const Tensor& bias,
+    const Tensor& w13, const Tensor& s13, const Tensor& w2, const Tensor& s2,
+    const Tensor& sw13, const Tensor& ss13, const Tensor& sw2, const Tensor& ss2,
+    int64_t expert_lo, int64_t expert_hi) {
+  const int64_t m = x.size(0), h = x.size(1);
+  const int64_t r_inter = w2.size(2), s_inter = sw2.size(2);
+  const int64_t r_n13 = 2 * r_inter, s_n13 = 2 * s_inter;
+  if (!m) return at::empty_like(x);
+
+  auto [weights, ids] = route(x, router, bias);
+  auto [q, scales] = quant(x);
+
+  const int64_t n_local_e = expert_hi - expert_lo;
+  std::vector<int64_t> offsets(n_local_e + 1, 0);
+  const auto* id = ids.const_data_ptr<int32_t>();
+  const int64_t n_total_routed = ids.numel();
+  for (int64_t n = 0; n < n_total_routed; ++n) {
+    const int64_t e = id[n];
+    if (e >= expert_lo && e < expert_hi) ++offsets[e - expert_lo + 1];
+  }
+  for (int64_t le = 0; le < n_local_e; ++le) offsets[le + 1] += offsets[le];
+  auto cursors = offsets;
+
+  const int64_t n_local_routed = offsets[n_local_e];
+  const int64_t total_rows = n_local_routed + m;
+  const int64_t groups_h = h / BK, r_groups_i = r_inter / BK, s_groups_i = s_inter / BK;
+
+  std::vector<int64_t> tok_for_row(n_local_routed);
+  std::vector<float> scale_for_row(total_rows);
+  auto all_q = at::empty({total_rows, h}, q.options());
+  auto all_s = at::empty({total_rows, groups_h}, scales.options());
+
+  const auto* q_src = reinterpret_cast<const uint8_t*>(q.const_data_ptr<at::Float8_e4m3fn>());
+  const float* s_src = scales.const_data_ptr<float>();
+  const float* w_flat = weights.const_data_ptr<float>();
+  auto* q_dst = reinterpret_cast<uint8_t*>(all_q.data_ptr<at::Float8_e4m3fn>());
+  float* s_dst = all_s.data_ptr<float>();
+
+  for (int64_t n = 0; n < n_total_routed; ++n) {
+    const int64_t e = id[n];
+    if (e < expert_lo || e >= expert_hi) continue;
+    const int64_t dst = cursors[e - expert_lo]++;
+    const int64_t tok = n / K;
+    tok_for_row[dst] = tok;
+    scale_for_row[dst] = w_flat[n];
+    std::memcpy(q_dst + dst * h, q_src + tok * h, h);
+    std::memcpy(s_dst + dst * groups_h, s_src + tok * groups_h, groups_h * sizeof(float));
+  }
+  std::memcpy(q_dst + n_local_routed * h, q_src, m * h);
+  std::memcpy(s_dst + n_local_routed * groups_h, s_src, m * groups_h * sizeof(float));
+  const float inv_scale = static_cast<float>(1.0 / 2.5);
+  for (int64_t r = 0; r < m; ++r) scale_for_row[n_local_routed + r] = inv_scale;
+
+  const auto* w13_base = reinterpret_cast<const uint8_t*>(w13.const_data_ptr<at::Float8_e4m3fn>());
+  const float* s13_base = s13.const_data_ptr<float>();
+  const auto* w2_base = reinterpret_cast<const uint8_t*>(w2.const_data_ptr<at::Float8_e4m3fn>());
+  const float* s2_base = s2.const_data_ptr<float>();
+  const int64_t w13_stride = r_n13 * h, s13_stride = (r_n13 / 128) * groups_h;
+  const int64_t w2_stride = h * r_inter, s2_stride = (h / 128) * r_groups_i;
+
+  struct EpTask {
+    int64_t row_off, m, mt, inter, n13, groups_i;
+    const uint8_t *w13, *w2;
+    const float *s13, *s2;
+    bool is_shared;
+  };
+  std::vector<EpTask> tasks;
+  tasks.reserve(n_local_e + 1);
+  for (int64_t le = 0; le < n_local_e; ++le) {
+    const int64_t lo = offsets[le], hi = offsets[le + 1];
+    if (hi == lo) continue;
+    const int64_t em = hi - lo;
+    tasks.push_back(EpTask{lo, em, (em + BM - 1) / BM, r_inter, r_n13, r_groups_i,
+                           w13_base + le * w13_stride, w2_base + le * w2_stride,
+                           s13_base + le * s13_stride, s2_base + le * s2_stride, false});
+  }
+  tasks.push_back(EpTask{n_local_routed, m, (m + BM - 1) / BM, s_inter, s_n13, s_groups_i,
+                         reinterpret_cast<const uint8_t*>(sw13.const_data_ptr<at::Float8_e4m3fn>()),
+                         reinterpret_cast<const uint8_t*>(sw2.const_data_ptr<at::Float8_e4m3fn>()),
+                         ss13.const_data_ptr<float>(), ss2.const_data_ptr<float>(), true});
+
+  struct WorkItem { int32_t task_idx, m_tile, n_tile; };
+  std::vector<WorkItem> work13, work2;
+  const int64_t nt2 = h / BN;
+  for (int32_t ti = 0; ti < static_cast<int32_t>(tasks.size()); ++ti) {
+    const int64_t nt13_t = tasks[ti].n13 / BN;
+    for (int32_t mt = 0; mt < static_cast<int32_t>(tasks[ti].mt); ++mt) {
+      for (int32_t nt = 0; nt < static_cast<int32_t>(nt13_t); ++nt) work13.push_back({ti, mt, nt});
+      for (int32_t nt = 0; nt < static_cast<int32_t>(nt2); ++nt) work2.push_back({ti, mt, nt});
+    }
+  }
+
+  const int moe_nt = select_moe_threads(m);
+  auto r_gu = at::empty({n_local_routed, r_n13}, x.options());
+  auto s_gu = at::empty({m, s_n13}, x.options());
+  BF* r_gu_p = r_gu.data_ptr<BF>();
+  BF* s_gu_p = s_gu.data_ptr<BF>();
+
+  const int64_t n_w13 = static_cast<int64_t>(work13.size());
+  #pragma omp parallel num_threads(moe_nt)
+  {
+    bool used_amx = false;
+    alignas(64) BF atile[BM * BK], btile[BK * BN];
+    alignas(64) float partial[BM * BN], accum[BM * BN];
+    #pragma omp for schedule(dynamic, 4)
+    for (int64_t idx = 0; idx < n_w13; ++idx) {
+      const auto& wi = work13[idx];
+      const auto& tk = tasks[wi.task_idx];
+      const int64_t row_local = wi.m_tile * BM, col = wi.n_tile * BN;
+      const int rows = static_cast<int>(std::min<int64_t>(BM, tk.m - row_local));
+      const uint8_t* a = q_dst + (tk.row_off + row_local) * h;
+      const float* sa = s_dst + (tk.row_off + row_local) * groups_h;
+      std::fill_n(accum, rows * BN, 0.f);
+      for (int64_t g = 0; g < groups_h; ++g) {
+        for (int i = 0; i < rows; ++i) decode_vec(a + i * h + g * BK, atile + i * BK, BK);
+        for (int pair = 0; pair < BK / 2; ++pair)
+          for (int sub = 0; sub < BN; sub += 32)
+            decode_vec(tk.w13 + (col + sub) * h + g * BK * 32 + pair * 64, btile + pair * BN * 2 + sub * 2, 64);
+        if (rows <= 4) {
+          dpbf16_tile_small_m(rows, atile, btile, partial);
+        } else {
+          used_amx = true;
+          at::native::cpublas::brgemm(rows, BN, BK, BK, BN, BN, false, atile, btile, partial);
+        }
+        const float ws = tk.s13[(col / BK) * groups_h + g];
+        for (int i = 0; i < rows; ++i) {
+          const __m512 vsc = _mm512_set1_ps(sa[i * groups_h + g] * ws);
+          for (int j = 0; j < BN; j += 16) {
+            const int off = i * BN + j;
+            _mm512_store_ps(accum + off, _mm512_fmadd_ps(_mm512_load_ps(partial + off), vsc, _mm512_load_ps(accum + off)));
+          }
+        }
+      }
+      for (int i = 0; i < rows; ++i) {
+        BF* dst_row = tk.is_shared
+            ? (s_gu_p + (row_local + i) * s_n13 + col)
+            : (r_gu_p + (tk.row_off + row_local + i) * r_n13 + col);
+        for (int j = 0; j < BN; ++j) dst_row[j] = BF(accum[i * BN + j]);
+      }
+    }
+    if (used_amx) at::native::cpublas::brgemm_release();
+  }
+
+  auto r_aq = at::empty({n_local_routed, r_inter}, q.options());
+  auto r_as = at::empty({n_local_routed, r_groups_i}, scales.options());
+  for (int64_t r0 = 0; r0 < n_local_routed; r0 += 64) {
+    const int64_t r1 = std::min<int64_t>(r0 + 64, n_local_routed);
+    auto [aq, as] = act_quant(r_gu.slice(0, r0, r1));
+    r_aq.slice(0, r0, r1).copy_(aq);
+    r_as.slice(0, r0, r1).copy_(as);
+  }
+  auto [s_aq, s_as] = act_quant(s_gu);
+
+  const auto* r_aq_p = reinterpret_cast<const uint8_t*>(r_aq.const_data_ptr<at::Float8_e4m3fn>());
+  const float* r_as_p = r_as.const_data_ptr<float>();
+  const auto* s_aq_p = reinterpret_cast<const uint8_t*>(s_aq.const_data_ptr<at::Float8_e4m3fn>());
+  const float* s_as_p = s_as.const_data_ptr<float>();
+
+  auto parts_f = at::empty({n_local_routed, h}, scales.options());
+  auto shared_f = at::empty({m, h}, scales.options());
+  float* parts_ptr = parts_f.data_ptr<float>();
+  float* shared_ptr = shared_f.data_ptr<float>();
+
+  const int64_t n_w2 = static_cast<int64_t>(work2.size());
+  #pragma omp parallel num_threads(moe_nt)
+  {
+    bool used_amx = false;
+    alignas(64) BF atile[BM * BK], btile[BK * BN];
+    alignas(64) float partial[BM * BN], accum[BM * BN];
+    #pragma omp for schedule(dynamic, 4)
+    for (int64_t idx = 0; idx < n_w2; ++idx) {
+      const auto& wi = work2[idx];
+      const auto& tk = tasks[wi.task_idx];
+      const int64_t row_local = wi.m_tile * BM, col = wi.n_tile * BN;
+      const int rows = static_cast<int>(std::min<int64_t>(BM, tk.m - row_local));
+      const uint8_t* a = tk.is_shared ? (s_aq_p + row_local * s_inter) : (r_aq_p + (tk.row_off + row_local) * r_inter);
+      const float* sa = tk.is_shared ? (s_as_p + row_local * s_groups_i) : (r_as_p + (tk.row_off + row_local) * r_groups_i);
+      std::fill_n(accum, rows * BN, 0.f);
+      for (int64_t g = 0; g < tk.groups_i; ++g) {
+        for (int i = 0; i < rows; ++i) decode_vec(a + i * tk.inter + g * BK, atile + i * BK, BK);
+        for (int pair = 0; pair < BK / 2; ++pair)
+          for (int sub = 0; sub < BN; sub += 32)
+            decode_vec(tk.w2 + (col + sub) * tk.inter + g * BK * 32 + pair * 64, btile + pair * BN * 2 + sub * 2, 64);
+        if (rows <= 4) {
+          dpbf16_tile_small_m(rows, atile, btile, partial);
+        } else {
+          used_amx = true;
+          at::native::cpublas::brgemm(rows, BN, BK, BK, BN, BN, false, atile, btile, partial);
+        }
+        const float ws = tk.s2[(col / BK) * tk.groups_i + g];
+        for (int i = 0; i < rows; ++i) {
+          const __m512 vsc = _mm512_set1_ps(sa[i * tk.groups_i + g] * ws);
+          for (int j = 0; j < BN; j += 16) {
+            const int off = i * BN + j;
+            _mm512_store_ps(accum + off, _mm512_fmadd_ps(_mm512_load_ps(partial + off), vsc, _mm512_load_ps(accum + off)));
+          }
+        }
+      }
+      for (int i = 0; i < rows; ++i) {
+        const int64_t global_r = tk.row_off + row_local + i;
+        float* dst_row = tk.is_shared
+            ? (shared_ptr + (row_local + i) * h + col)
+            : (parts_ptr + global_r * h + col);
+        const float rw = scale_for_row[global_r];
+        for (int j = 0; j < BN; ++j) dst_row[j] = accum[i * BN + j] * rw;
+      }
+    }
+    if (used_amx) at::native::cpublas::brgemm_release();
+  }
+
+  // Sum local routed experts + local shared slice into local_sum[m, h]
+  auto local_sum = shared_f.clone();
+  float* ls_ptr = local_sum.data_ptr<float>();
+  for (int64_t r = 0; r < n_local_routed; ++r) {
+    const int64_t tok = tok_for_row[r];
+    float* dst = ls_ptr + tok * h;
+    const float* src = parts_ptr + r * h;
+    for (int64_t j = 0; j < h; j += 16) {
+      _mm512_storeu_ps(dst + j, _mm512_add_ps(_mm512_loadu_ps(dst + j), _mm512_loadu_ps(src + j)));
+    }
+  }
+  shm_allreduce_fp32_inplace(ls_ptr, m * h);
+
+  auto out = at::empty({m, h}, x.options());
+  BF* out_ptr = out.data_ptr<BF>();
+  for (int64_t i = 0; i < m * h; ++i) out_ptr[i] = BF(ls_ptr[i]);
+  return out;
+}
+
 }  // namespace
 
 TORCH_LIBRARY(glm5_tp2, m) {
@@ -1344,6 +1612,8 @@ TORCH_LIBRARY(glm5_tp2, m) {
   m.def("shm_init_world", &shm_init_world);
   m.def("shm_allreduce_bf16(Tensor x) -> Tensor");
   m.def("shm_allgather_fp32(Tensor x) -> Tensor");
+  m.def("shm_allgather_bf16_rows(Tensor x_local, Tensor row_offsets) -> Tensor");
+  m.def("moe_parexp_ep(Tensor x, Tensor router, Tensor bias, Tensor w13, Tensor s13, Tensor w2, Tensor s2, Tensor sw13, Tensor ss13, Tensor sw2, Tensor ss2, int expert_lo, int expert_hi) -> Tensor");
   m.def("moe_parexp_tp2(Tensor x, Tensor router, Tensor bias, Tensor w13, Tensor s13, Tensor w2, Tensor s2, Tensor sw13, Tensor ss13, Tensor sw2, Tensor ss2) -> Tensor");
   m.def("kda_decode_tp(Tensor mixed_qkv, Tensor a, Tensor b, Tensor conv_w, Tensor a_log, Tensor dt_bias, Tensor conv_state, Tensor temporal_state, Tensor slots) -> Tensor");
   m.def("kda_decode_gated_norm_tp(Tensor fused_in, Tensor a, Tensor gate, Tensor norm_w, float eps, Tensor conv_w, Tensor a_log, Tensor dt_bias, Tensor conv_state, Tensor temporal_state, Tensor slots) -> Tensor");
@@ -1359,6 +1629,8 @@ TORCH_LIBRARY(glm5_tp2, m) {
   m.def("fp8_linear_bf16(Tensor x, Tensor packed_weight, Tensor weight_scales) -> Tensor");
   m.impl("shm_allreduce_bf16", c10::kCPU, &shm_allreduce_bf16);
   m.impl("shm_allgather_fp32", c10::kCPU, &shm_allgather_fp32);
+  m.impl("shm_allgather_bf16_rows", c10::kCPU, &shm_allgather_bf16_rows);
+  m.impl("moe_parexp_ep", c10::kCPU, &moe_parexp_ep);
   m.impl("moe_parexp_tp2", c10::kCPU, &moe_parexp_tp2);
   m.impl("kda_decode_tp", c10::kCPU, &kda_decode_tp);
   m.impl("kda_decode_gated_norm_tp", c10::kCPU, &kda_decode_gated_norm_tp);
