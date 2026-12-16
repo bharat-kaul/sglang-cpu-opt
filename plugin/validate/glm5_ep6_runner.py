@@ -205,7 +205,7 @@ class EP6MLA(nn.Module):
             torch.cat([self.indexer.wk.weight, self.indexer.index_kpool_compress_gate], dim=0).contiguous()
         )
         self.attn_mqa = RadixAttention(
-            num_heads=self.h_local, head_dim=512, scaling=256**-0.5, num_kv_heads=1, layer_id=layer_id, v_head_dim=512
+            num_heads=16, head_dim=512, scaling=256**-0.5, num_kv_heads=1, layer_id=layer_id, v_head_dim=512
         )
 
     def forward(self, x, positions, forward_batch):
@@ -246,7 +246,8 @@ class EP6MLA(nn.Module):
             )
         else:
             indices = self.indexer(x, q_lora, positions, forward_batch, self.layer_id)
-            out_lat = self.attn_mqa(query, latent.unsqueeze(1), latent.unsqueeze(1), forward_batch, topk_indices=indices)
+            q_pad = torch.cat([query, query.new_zeros(query.shape[0], 16 - self.h_local, 512)], dim=1)
+            out_lat = self.attn_mqa(q_pad, latent.unsqueeze(1), latent.unsqueeze(1), forward_batch, topk_indices=indices).reshape(x.shape[0], 16, 512)[:, :self.h_local]
         gck.mark("mla_expand", "c_kernel")
         exp = torch.ops.glm5_tp2.mla_bmm_heads_tp2(
             out_lat.reshape(x.shape[0], self.h_local, 512).contiguous(), self.v_b_orig
