@@ -1,0 +1,241 @@
+{
+  "arm": "gnr_base",
+  "tp": 1,
+  "hostname": "pcl-gnrap01.sc.intel.com",
+  "slurm_job_id": "430918",
+  "slurm_array_task_id": "",
+  "git_sha": "7f92522370c3c1dd32d4f1bd51c5c479aede8d26",
+  "load_s": 283.36,
+  "env": {
+    "GOMP_SPINCOUNT": "1000000",
+    "INTEL_CPU_DSV4_CHUNK_ACCUM": "1",
+    "INTEL_CPU_DSV4_CK_ELEMENTWISE": "0",
+    "INTEL_CPU_DSV4_CK_MHC_GLUE": "0",
+    "INTEL_CPU_DSV4_CK_STRICT": "1",
+    "INTEL_CPU_DSV4_COOP_MHC": "0",
+    "INTEL_CPU_DSV4_DECODE_THREADS": "32",
+    "INTEL_CPU_DSV4_DECODE_THREADS_STICKY": "0",
+    "INTEL_CPU_DSV4_DSA_CKERNEL": "1",
+    "INTEL_CPU_DSV4_DSA_CPU": "1",
+    "INTEL_CPU_DSV4_MOE_SINGLE_REGION": "0",
+    "INTEL_CPU_DSV4_MXFP4_CLAMP": "1",
+    "INTEL_CPU_DSV4_MXFP4_MOE": "1",
+    "INTEL_CPU_DSV4_PROV_OUT": "/data/nfs_home/bkaul/dsv4-stage12-opt/plugin/validate/results/stage12_gnr/prov_430918_gnr_base.json",
+    "INTEL_CPU_DSV4_SHARED_CLAMP": "1",
+    "INTEL_CPU_DSV4_SPARSE_SCALAR": "1",
+    "OMP_NUM_THREADS": "32",
+    "OMP_WAIT_POLICY": "active",
+    "SGLANG_CPU_OMP_THREADS_BIND": "0-31"
+  },
+  "provenance": {
+    "sinkhorn": {
+      "c_kernel": 9,
+      "eager": 0
+    },
+    "combine": {
+      "c_kernel": 9,
+      "eager": 0
+    },
+    "sparse_attend": {
+      "c_kernel": 4,
+      "eager": 0
+    },
+    "moe": {
+      "c_kernel": 4,
+      "eager": 0
+    },
+    "compressor": {
+      "c_kernel": 2,
+      "eager": 0
+    },
+    "indexer": {
+      "c_kernel": 2,
+      "eager": 0
+    },
+    "topk": {
+      "c_kernel": 2,
+      "eager": 0
+    }
+  },
+  "workloads": {
+    "B1_S128_G16": {
+      "B": 1,
+      "S": 128,
+      "G": 16,
+      "reps": 3,
+      "prefill_s": [
+        2.86177,
+        2.90955,
+        2.933835
+      ],
+      "decode_s": [
+        3.539498,
+        3.533961,
+        3.500053
+      ],
+      "full_s": [
+        6.401268,
+        6.443511,
+        6.433888
+      ],
+      "prefill_tok_s_samples": [
+        44.7276,
+        43.9931,
+        43.6289
+      ],
+      "decode_tok_s_samples": [
+        4.2379,
+        4.2445,
+        4.2856
+      ],
+      "prefill_tok_s_median": 43.993,
+      "decode_tok_s_median": 4.245,
+      "decode_step_ms_median": 235.597,
+      "sample_output_sha256": "e96ffd047e0046cffdf1f8cd10548c5da85dbc2016911f98c70805851975bbe4",
+      "sample_output_ids": [
+        [
+          92,
+          341,
+          223,
+          204,
+          201,
+          204,
+          201,
+          671,
+          3967,
+          734,
+          13607,
+          9238,
+          304,
+          366,
+          260,
+          9271
+        ]
+      ]
+    },
+    "B32_S128_G8": {
+      "B": 32,
+      "S": 128,
+      "G": 8,
+      "reps": 3,
+      "prefill_s": [
+        33.662628,
+        33.634756,
+        33.812593
+      ],
+      "decode_s": [
+        6.233708,
+        6.993183,
+        6.392448
+      ],
+      "full_s": [
+        39.896335,
+        40.62794,
+        40.205041
+      ],
+      "prefill_tok_s_samples": [
+        121.678,
+        121.7788,
+        121.1383
+      ],
+      "decode_tok_s_samples": [
+        35.9337,
+        32.0312,
+        35.0413
+      ],
+      "prefill_tok_s_median": 121.678,
+      "decode_tok_s_median": 35.041,
+      "decode_step_ms_median": 913.207,
+      "sample_output_sha256": "bd3bbe4b4f2282850f5553777beaa2d21c3cefc5a035093d75e24fd1913ab5aa",
+      "sample_output_ids": [
+        [
+          92,
+          341,
+          223,
+          204,
+          201,
+          204,
+          201,
+          671
+        ],
+        [
+          223,
+          301,
+          223,
+          301,
+          223,
+          301,
+          223,
+          301
+        ],
+        [
+          16,
+          223,
+          204,
+          201,
+          204,
+          201,
+          43,
+          63172
+        ],
+        [
+          309,
+          223,
+          1823,
+          28,
+          223,
+          1915,
+          223,
+          4407
+        ]
+      ]
+    },
+    "B1_S1024_G8": {
+      "B": 1,
+      "S": 1024,
+      "G": 8,
+      "reps": 3,
+      "prefill_s": [
+        10.492548,
+        10.537266,
+        10.522588
+      ],
+      "decode_s": [
+        1.678785,
+        1.65619,
+        0.985039
+      ],
+      "full_s": [
+        12.171333,
+        12.193456,
+        11.507627
+      ],
+      "prefill_tok_s_samples": [
+        97.5931,
+        97.1789,
+        97.3145
+      ],
+      "decode_tok_s_samples": [
+        4.1697,
+        4.2266,
+        7.1063
+      ],
+      "prefill_tok_s_median": 97.314,
+      "decode_tok_s_median": 4.227,
+      "decode_step_ms_median": 236.599,
+      "sample_output_sha256": "943327db97256c99ef57edfa018540a64e439c836dc6735be01c3b9731998fee",
+      "sample_output_ids": [
+        [
+          271,
+          666,
+          32314,
+          5367,
+          671,
+          3499,
+          294,
+          270
+        ]
+      ]
+    }
+  }
+}

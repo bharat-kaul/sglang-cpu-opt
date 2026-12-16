@@ -382,11 +382,12 @@ end-to-end wall-time roofline-vs-measured chart** (the full enablement, not just
   not duplicated here. Historical proxy/idealized-roofline charts remain there;
   no shared roofline is claimed for this cross-experiment comparison.
 
-  **(c) Latest Stage 1+2 real-weight EMR progression (2026-12-14, 3-node replicated).**
+  **(c) Latest Stage 1+2 real-weight EMR + GNR progression (2026-12-14/15).**
   Wiring all 11 hot ops to native C++/AVX-512 (`eager == 0`) + single-region cooperative MXFP4 MoE
-  improves `main` by **1.21–1.43× prefill / 1.09–1.19× decode** paired on 1 socket (32t), and
-  **1.44–1.57× prefill / 1.17–1.35× decode** on dual-socket local-DRAM TP2 (64c), with same-build
-  full-set GSM8K **1,244/1,311 (94.89%, 0 invalid)** vs. GPU **94.97%**.
+  improves `main` on **EMR** (3-node replicated) by **1.21–1.43× prefill / 1.09–1.19× decode** paired on 1 socket (32t),
+  and **1.44–1.57× prefill / 1.17–1.35× decode** on TP2 (64c), with same-build full-set GSM8K **1,244/1,311 (94.89%, 0 invalid)** vs. GPU **94.97%**.
+  On **GNR** (`pcl-gnrap01`, job `430918`), paired TP1 improves **1.25–1.33× prefill / 1.07–1.16× decode** (B32: `121.7 → 154.4` / `35.0 → 40.8 tok/s`),
+  and TP2 reaches **181.4 tok/s prefill (1.49×) / 55.1 tok/s decode (1.57×)** at B32 with identical output token SHA-256s to EMR.
 
   ![DeepSeek-V4-Flash Stage 1+2 real-weight EMR progression](https://bharat-kaul.github.io/sglang-cpu-opt/images/c9b05427ca675287eb00687ec65ffb87de0d029fcf9675d8790875378fc8b57e/docs/plots/dsv4_stage12_emr_v1.png)
 

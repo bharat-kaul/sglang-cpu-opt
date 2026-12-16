@@ -31,6 +31,22 @@ Auditing the `main` serving path uncovered three wiring/fusion gaps: (1) serving
 - **Strict dispatch provenance (`INTEL_CPU_DSV4_CK_STRICT=1`):** **`eager == 0`** across all 11 hot ops (`compressor`, `indexer`, `k_norm_rope`, `mhc_combine_norm`, `mhc_pre_prologue`, `moe`, `q_norm_rope`, `rope_inplace`, `sinkhorn`, `sparse_attend`, `topk`).
 - **Same-build full 1,311-question GSM8K signoff (jobs `429394` + `429395`, staggered 8 shards, 4.15 EMR node-hours):** **1,244 / 1,311 (94.89%)** with **0 invalid** answers and **`eager == 0`** across all 8 shards — **−0.08 pp** vs. matched GPU (**1,245 / 1,311 = 94.97%**) and **−0.15 pp** vs. prior cold/8t CPU (**1,246 / 1,311 = 95.04%**). [Committed GSM8K summary](../plugin/validate/results/dsv4_stage12_gsm8k_429394_429395.json).
 
+### Matched Real-Weight GNR Confirmation (`pcl-gnrap01`, Job `430918`, 3 Reps/Arm)
+
+Single-node paired confirmation on Granite Rapids (`pcl-gnrap01`, 6 SNC domains, 251 GiB/domain; TP1 = 32t on NUMA 0 with `--mem-fraction 0.15`; TP2 = 64c across NUMA 0|1 with `--mem-fraction 0.25`):
+
+| Workload | `gnr_base` (1-SNC 32t) | `gnr_stage12` (1-SNC 32t) | Paired `stage12 / base` | `gnr_stage12_tp2` (2-SNC 64c) | `tp2 / base` |
+|---|---:|---:|---:|---:|---:|
+| **B1 / S128 Prefill** | 43.99 tok/s | **55.00 tok/s** | **1.250×** | **82.90 tok/s** | **1.884×** |
+| **B1 / S128 Decode** | 4.25 tok/s (235.6 ms) | **4.52 tok/s** (221.1 ms) | **1.065×** | **5.06 tok/s** (197.7 ms) | **1.192×** |
+| **B32 / S128 Prefill** | 121.68 tok/s | **154.36 tok/s** | **1.269×** | **181.35 tok/s** | **1.490×** |
+| **B32 / S128 Decode** | 35.04 tok/s (913.2 ms) | **40.79 tok/s** (784.5 ms) | **1.164×** | **55.05 tok/s** (581.2 ms) | **1.571×** |
+| **B1 / S1024 Prefill** | 97.31 tok/s | **129.53 tok/s** | **1.331×** | **151.96 tok/s** | **1.562×** |
+| **B1 / S1024 Decode** | 4.23 tok/s (236.6 ms) | **4.80 tok/s** (208.2 ms) | **1.136×** | 4.12 tok/s (242.7 ms) | 0.975× *(B=1 AR overhead)* |
+| **B64 / S128 Decode** | — | — | — | **63.52 tok/s** (1007.6 ms) | — |
+
+- **Cross-architecture exactness:** Every GNR arm reproduced the **exact same greedy output token SHA-256** as EMR (`e96ffd047e00`, `7ce24dbc3ea9`, `943327db9725`, and TP2 `0fe3a22a6048`, `acce3cdd941d`, `6dc5f2e64493`, `40a3119e5e10`) with **`eager == 0`** across all 11 hot ops. Raw JSONs: [plugin/validate/results/stage12_gnr/](../plugin/validate/results/stage12_gnr).
+
 ## Node comparison — baseline vs optimized (EMR, GNR) vs roofline
 
 ### Baseline versus EMR optimized versus GNR (2026-11-12)
