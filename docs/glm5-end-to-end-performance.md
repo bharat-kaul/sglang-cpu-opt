@@ -153,5 +153,24 @@ Without changing BIOS, generalizing `/dev/shm` collectives to **TP4** (1 rank pe
 | **GNR `tp2_hyb_t32_s3000` (rejected)** | `431485` | PASSIVE / 3000 | 64c (TP2 3-SNC interleave) | 625.0 ms (1.60) | 1,236.3 ms (6.47) | 12,126.4 ms | 1,705.1 ms | 0.51× / 0.60× |
 
 - **Per-component wins on GNR TP4 vs. EMR D10 (`tp4_t16_s3000`):** GNR decisively beats EMR on **B1 KDA** (`82.9 vs. 122.5 ms`, **1.48× faster**), **B8 KDA** (`116.6 vs. 170.8 ms`, **1.46× faster**), **B1 MLA** (`59.1 vs. 67.4 ms`, **1.14× faster**), **B8 MLA** (`86.1 vs. 103.5 ms`, **1.20× faster**), and **B1 prefill** (`7,979 ms` PASSIVE = **1.01×**, `5,096 ms` ACTIVE = **1.58× faster**).
-- **Residual 5% gap vs. EMR:** `pcl-gnrap01` runs with Slurm feature **`notrb` (turbo disabled, base frequency)** while EMR runs with turbo enabled; MoE (`427.8 ms` on `tp4_t24_s0` vs. EMR `364.9 ms`) accounts for the remaining 5% gap.
+- **Live frequency verification (`431515`/`431516`):** Despite the Slurm `notrb` node tag, live `cpufreq` sampling during active decode confirmed `no_turbo=0` on both nodes (`3,205 MHz` GNR `16t×4` / `2,969 MHz` GNR `24t×4` vs. `2,123 MHz` EMR `32t×2`). The low-batch MoE gap is therefore **not** frequency — it is strictly TP4's 4-rank synchronization + replicated 288-expert router/`quant(x)` overhead + per-SNC `libgomp` barrier scaling above 16–24 threads.
 - **Negative result:** Hybrid TP2 (`tp2_hyb_t32_s3000`, 1-SNC compute + 3-SNC memory interleave) regressed to `625.0 / 1,236.3 ms`, confirming strict 1-rank-per-SNC TP4 (`--membind`) is the right software-only SNC-3 architecture on GNR.
+
+#### Matched E2E Decode Batch Sweep: `B = 1..64` on EMR (TP2) vs. GNR (TP4 4-SNC) — Jobs `431515`, `431516`, `431523`
+
+Matched real-weight 45-layer decode sweep (`glm5_bsweep_runner.py`, `eager == 0`, `prov_gaps = 0` at every batch size):
+
+| Batch | EMR D10 TP2 (`32t×2=64c`) | GNR TP4 `16t×4` (`64c`, `s=3000`) | GNR TP4 `24t×4` (`96c`, `s=0`) | GNR TP4 `32t×4` (`128c`, `s=0`) | GNR TP4 `40t×4` (`160c`, `s=0`) | Best GNR agg tok/s | Best GNR / EMR |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| **1** | `305.0 ms` (3.28 tok/s) | **`335.3 ms`** | `376.9 ms` | `525.8 ms` | `853.0 ms` | `2.98` (`16t`) | `0.91×` |
+| **2** | `302.0 ms` (6.62 agg) | **`443.3 ms`** | `510.9 ms` | `822.6 ms` | `1,544.6 ms` | `4.51` (`16t`) | `0.68×` |
+| **4** | `524.0 ms` (7.63 agg) | **`603.0 ms`** | `617.4 ms` | `873.9 ms` | `1,522.5 ms` | `6.63` (`16t`) | `0.87×` |
+| **8** | `735.7 ms` (10.88 agg) | **`791.5 ms`** | `797.2 ms` | `1,064.5 ms` | `2,011.8 ms` | `10.11` (`16t`) | `0.93×` |
+| **16** | `965.3 ms` (16.57 agg) | `1,129.0 ms` | **`1,065.4 ms`** | `1,081.0 ms` | `1,858.0 ms` | `15.02` (`24t`) | `0.91×` |
+| **32** | `1,340.6 ms` (23.87 agg) | `1,594.0 ms` | **`1,431.2 ms`** | `1,470.5 ms` | `1,939.8 ms` | `22.36` (`24t`) | `0.94×` |
+| **64** | `1,961.6 ms` (32.63 agg) | `2,138.3 ms` | **`1,852.4 ms`** | `1,878.5 ms` | `2,265.1 ms` | **`34.55`** (`24t`) | **`1.06×`** |
+
+- **Why GNR trails EMR at `B=1..32` and overtakes at `B=64` (empirically proved via `431517`–`431523`):**
+  1. **Every non-MoE component on GNR beats EMR across the entire sweep:** KDA is **`1.37–1.42×` faster** (`16t×4`), MLA is **`1.11–1.44×` faster**, and Dense MLP / head are **`1.06–1.51×` faster**.
+  2. **The entire deficit is inside `moe_parexp_tp2`:** Per 16 threads, `fp8_mm_block64` has identical latency on EMR and GNR (`0.348 vs. 0.353 ms`, jobs `431521`/`431522`). Thus `16t×4` (64c) on GNR has the exact same 64 total cores doing the same total MoE work as EMR `32t×2` (64c), while paying `2×` more replicated 288-expert router + `quant(x)` + 4-rank cross-socket `/dev/shm` synchronization.
+  3. **Op-specific thread-pool conflict:** At `32t×4` (`128c`), GNR MoE overtakes EMR at `B=64` (`1,123.2 vs. 1,271.3 ms`, **`1.13×`**), but raising the global thread count to `32t`/`40t` inflates KDA (`220 → 396 ms`) and MLA (`161 → 237 ms`) via `libgomp` barrier overhead on small 16-head ops. Scoping KDA/MLA to `16t` while running MoE at `32t` would project `~1,271 ms` (`1.06×` EMR) at `B=32` and `~1,652 ms` (`1.19×` EMR) at `B=64`.
