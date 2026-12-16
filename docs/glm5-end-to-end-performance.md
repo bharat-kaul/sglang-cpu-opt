@@ -138,3 +138,20 @@ We ran the exact final D10 consolidated binary (`eager == 0`, `prov_gaps = 0`) o
 2. **SNC-3 capacity & channel-count limitation on TP2:** Under SNC-3, each NUMA domain exposes only **4 DDR5 channels (`226.3 GB/s`)** — 21% less local bandwidth than one 8-channel EMR socket (`287.1 GB/s`) — and **`251 GiB`** usable RAM, whereas a TP2 rank of GLM-5.3-Flash needs `~250 GiB` resident (peaking `>260 GiB` during weight packing), spilling MoE expert weights across SNC boundaries.
 3. **Cross-SNC OpenMP barrier collapse at `64t`/`96t`:** Spreading OpenMP threads across 3 SNC domains (`sock_t64`/`sock_t96`) with `GOMP_SPINCOUNT=3000` inflates `KDA` `10.8×` (`156.9 → 1,692 ms`) and `MLA` `6.6×` (`98.2 → 643.7 ms`).
 4. **Architectural requirement to unlock GNR's 2× socket bandwidth for GLM-5.3-Flash:** Either run **TP6/TP4 (1 rank per SNC domain, `<125 GiB`/rank)**, disable SNC-3 in BIOS (quad/flat 12-channel socket mode for TP2), or combine **1-SNC compute pinning (`0-31` / `128-159`) with 3-SNC socket-local memory interleaving (`--interleave=0,1,2` / `--interleave=3,4,5`)**.
+
+#### GNR TP4 Optimization (Strict 1-Rank-per-SNC Across SNC `0, 1, 3, 4` — Jobs `431474`, `431483`, `431485`)
+
+Without changing BIOS, generalizing `/dev/shm` collectives to **TP4** (1 rank per SNC domain: `~125 GiB`/rank, strict `--membind`, `905.2 GB/s` aggregate local SNC DRAM BW, zero spillover, zero cross-SNC OpenMP barriers; `main` `ef060bc`) cut GNR B1 decode by **1.38×** (`469.3 → 339.0 ms`) and B8 decode by **1.23×** (`969.7 → 786.8 ms`), with **16/16 exact GSM8K Q256 tokens** and `eager == 0` across every arm:
+
+| GNR TP4 Arm | Job | Wait / Spin | Cores | B1 Decode (ms / tok/s) | B8 Decode (ms / agg tok/s) | B1 Prefill (ms) | B8 Prefill (ms) | B1 / B8 vs. EMR D10 |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| **EMR D10 (3-node med)** | `429645–47` | PASSIVE / 3000 | 64c (TP2) | **321.8 ms** (3.11) | **743.8 ms** (10.76) | 8,039.5 ms | **1,043.4 ms** | 1.00× / 1.00× |
+| **GNR `tp4_t16_s3000` (best B1)** | `431485` | PASSIVE / 3000 | 64c (16t×4) | **339.0 ms** (2.95) | 794.3 ms (10.07) | **7,979.2 ms** | 1,129.7 ms | **0.95× / 0.94×** |
+| **GNR `tp4_t24_s0` (best B8)** | `431485` | PASSIVE / 0 | 96c (24t×4) | 397.4 ms (2.52) | **786.8 ms** (10.17) | 9,621.1 ms | 1,166.0 ms | 0.81× / **0.95×** |
+| **GNR `tp4_t16_act` (best prefill)** | `431483` | ACTIVE / 300k | 64c (16t×4) | 708.1 ms (1.41) | 1,194.6 ms (6.70) | **5,095.9 ms** (**1.58×**) | 1,242.0 ms | 0.45× / 0.62× |
+| **GNR `tp4_t24_s3000`** | `431474` | PASSIVE / 3000 | 96c (24t×4) | 425.2 ms (2.35) | 908.4 ms (8.81) | 9,492.9 ms | 1,404.9 ms | 0.76× / 0.82× |
+| **GNR `tp2_hyb_t32_s3000` (rejected)** | `431485` | PASSIVE / 3000 | 64c (TP2 3-SNC interleave) | 625.0 ms (1.60) | 1,236.3 ms (6.47) | 12,126.4 ms | 1,705.1 ms | 0.51× / 0.60× |
+
+- **Per-component wins on GNR TP4 vs. EMR D10 (`tp4_t16_s3000`):** GNR decisively beats EMR on **B1 KDA** (`82.9 vs. 122.5 ms`, **1.48× faster**), **B8 KDA** (`116.6 vs. 170.8 ms`, **1.46× faster**), **B1 MLA** (`59.1 vs. 67.4 ms`, **1.14× faster**), **B8 MLA** (`86.1 vs. 103.5 ms`, **1.20× faster**), and **B1 prefill** (`7,979 ms` PASSIVE = **1.01×**, `5,096 ms` ACTIVE = **1.58× faster**).
+- **Residual 5% gap vs. EMR:** `pcl-gnrap01` runs with Slurm feature **`notrb` (turbo disabled, base frequency)** while EMR runs with turbo enabled; MoE (`427.8 ms` on `tp4_t24_s0` vs. EMR `364.9 ms`) accounts for the remaining 5% gap.
+- **Negative result:** Hybrid TP2 (`tp2_hyb_t32_s3000`, 1-SNC compute + 3-SNC memory interleave) regressed to `625.0 / 1,236.3 ms`, confirming strict 1-rank-per-SNC TP4 (`--membind`) is the right software-only SNC-3 architecture on GNR.
