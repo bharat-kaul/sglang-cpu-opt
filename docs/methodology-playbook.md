@@ -717,6 +717,30 @@ flowchart LR
   **published-number reproduction on the Base variant** (route A) — two runs, two legitimate claims, neither
   forced to carry the other's burden.
 
+### Phase 4 — Audit and Prep the Package (final stage, user-gated)
+
+- **Trigger:** Executed **only on explicit user go-ahead** (e.g., `"audit and prep the package"`) after Phase 2
+  optimization and Phase 3 accuracy signoff close. Never auto-run and never auto-raise an upstream PR.
+- **Skill:** [`audit-and-prep-package`](../.agents/skills/shared/audit-and-prep-package/SKILL.md).
+- **Accomplishes:** turns a verified research/campaign build into a clean, self-contained, upstream-handoff-ready
+  external plugin package proven on the **exact final binary**:
+  1. **Source-verified code & wiring audit (`eager == 0`):** verify every hot op in the serving forward dispatches
+     to native C/C++ SIMD/matrix kernels (`objdump`-verified) under strict provenance, with zero bypassed kernels,
+     zero dead experimental code, zero widened-weight materialization, and zero redundant copies or thread-pool
+     resizes.
+  2. **Fusion & >10% E2E opportunity audit:** check intra-op/inter-op fusions and any remaining >10% prefill/decode
+     opportunities; revert and record any neutral/regressing attempt as a first-class negative result.
+  3. **Consolidated no-fork plugin + single default-ON preset + full proof on the exact final binary:** unify
+     scattered `.so` builds into one plugin C++ library (`plugin/kernels/<model>/`), replace multi-flag jungles
+     with one default-ON launcher, and prove the exact final binary with (a) adversarial unit parity + strict
+     provenance tests, (b) 3-node replicated real-weight E2E A/B benchmarks, (c) `perf` top-symbol/barrier
+     attribution, and (d) full-set task accuracy signoff pinned to that exact binary.
+  4. **Publish & PR-handoff package (no PR raised yet):** verify standardized 2-column Q1/Q2/Q3 roofline review
+     cards per kernel, sync `README.md` + docs + versioned `gh-pages` charts (`check_doc_images.py` green), and
+     deliver a file-by-file upstream PR handoff map plus a one-command reproduction.
+- **Gate (trust):** explicit user go-ahead + `prov_gaps == 0` (`eager == 0`) + 7-check adversarial unit parity +
+  3-node replicated E2E A/B + `perf` attribution + full-set task signoff on the exact final `.so` + synced docs/charts.
+
 ---
 
 ## 3. The gate ladder (why each phase output is trusted)
@@ -728,7 +752,8 @@ flowchart LR
 | 1 exit | adversarial self-audit + **human review** | falsified not just confirmed; tolerances ratified by a human, not the executor |
 | 2 E2E | kosher-baseline freeze/tag/env-gate + per-toggle fingerprint + **dispatch-provenance (zero eager in hot chain)** + two-depth validation | every speedup is bisectable to one op; baseline is one `git checkout` away; **the serving path is proven to dispatch to each authored kernel**; extrapolation is validated |
 | 3 Accuracy | golden parity + full re-diff + task sign-off (user-chosen route) **+ boundary-capture/reference-replay localization on any divergence** | numerically faithful *and* task-accurate vs a trusted reference; any gap localized to the first divergent op, not explained away |
-| cycle exit | roofline+pivot report pair + standalone-kernel page + certificate | "done" = runs + accurate + roofline-vs-measured, published |
+| 4 Audit & Prep Package *(user-gated)* | explicit user go-ahead + strict `eager == 0` + consolidated no-fork plugin + unit parity + 3-node E2E A/B + `perf` + full-set task signoff on exact final binary + PUBLISH-SYNC | demo-ready and upstream-PR-handoff-ready package with zero fork, single default-ON preset, and end-to-end proof bound to one exact binary (without raising PR) |
+| cycle exit | roofline+pivot report pair + standalone-kernel page + certificate + PR-handoff package | "done" = runs + accurate + roofline-vs-measured + handoff-ready, published |
 
 > **Definition of done includes publishing.** Any phase whose output changes a published fact is not complete
 > until the collateral is synced per the **PUBLISH-SYNC invariant** below — prose + charts (regenerated from

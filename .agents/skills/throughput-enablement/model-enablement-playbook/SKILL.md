@@ -51,6 +51,7 @@ request/numerical settings and complete layer/logit evidence before accepting mo
 | 5d | `cpu-serving-integration` / `accuracy-oracle` | standalone gate reviewed | native integration, actual dispatch and real-weight numerical/task checks |
 | 6 | `peer-relative-roofline` | accuracy passed | ≥ absolute AND peer bar |
 | 7 | `enablement-certificate` | all gates green | PR-ready report + diff |
+| 8 | `audit-and-prep-package` | **ONLY on explicit user go-ahead** after step 7 / optimization closure | `eager == 0` strict provenance, consolidated no-fork plugin + single default-ON preset, unit parity + 3-node E2E A/B + `perf` + full-set task signoff on the exact final binary, synced docs/charts/Q1-Q2-Q3 cards, upstream PR-handoff map (without raising PR) |
 
 Each skill is self-contained (trigger, inputs, procedure, gate) so new models
 reuse them unmodified, and new capabilities are added as new skill folders.

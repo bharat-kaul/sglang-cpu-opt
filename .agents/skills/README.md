@@ -62,10 +62,16 @@ Enable a new all-known-kernels model on CPU, no fork. Load in this order:
 6d. `cpu-serving-integration` / `accuracy-oracle` — native integration, dispatch and final real-weight/task checks
 7. `peer-relative-roofline` — perf vs the donor running the identical kernel
 8. `enablement-certificate` — machine-checkable pass/fail + PR-ready diff
+9. `audit-and-prep-package` — **(final stage, user-gated)** execute ONLY on explicit user go-ahead after optimization & accuracy close: source-verified `eager == 0` wiring audit, fusion/>10% opportunity check, single self-contained no-fork plugin + default-ON launcher, adversarial unit parity + 3-node E2E A/B + `perf` attribution + full-set task signoff on the exact final binary, synced docs/charts/Q1-Q2-Q3 cards, and upstream PR-handoff map (without raising the PR)
 
 Driven by the `model-enablement` agent.
 
 ## `shared/` — used by BOTH legs
+- [audit-and-prep-package](shared/audit-and-prep-package/SKILL.md) — **final user-gated
+  stage** (run ONLY on explicit user go-ahead after optimization/signoff close): source
+  `eager == 0` audit, fusion/>10% check, single no-fork plugin + default-ON preset,
+  unit parity + 3-node E2E A/B + `perf` + full-set task signoff on the exact final
+  binary, synced docs/charts, and upstream PR-handoff map (no PR raised).
 - [cheap-e2e-debug](shared/cheap-e2e-debug/SKILL.md) — choose a quick scored
   real-weight task for debugging and performance replay; bound investigation
   by its impact on the actual acceptance decision.
