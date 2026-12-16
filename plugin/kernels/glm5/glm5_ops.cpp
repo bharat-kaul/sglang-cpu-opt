@@ -1381,7 +1381,7 @@ Tensor moe_parexp_ep(
     const Tensor& sw13, const Tensor& ss13, const Tensor& sw2, const Tensor& ss2,
     int64_t expert_lo, int64_t expert_hi) {
   const int64_t m = x.size(0), h = x.size(1);
-  const int64_t r_inter = w2.size(2), s_inter = sw2.size(2);
+  const int64_t r_inter = w2.size(2), s_inter = sw2.size(1);
   const int64_t r_n13 = 2 * r_inter, s_n13 = 2 * s_inter;
   if (!m) return at::empty_like(x);
 
