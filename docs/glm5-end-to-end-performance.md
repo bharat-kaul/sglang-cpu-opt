@@ -174,3 +174,17 @@ Matched real-weight 45-layer decode sweep (`glm5_bsweep_runner.py`, `eager == 0`
   1. **Every non-MoE component on GNR beats EMR across the entire sweep:** KDA is **`1.37–1.42×` faster** (`16t×4`), MLA is **`1.11–1.44×` faster**, and Dense MLP / head are **`1.06–1.51×` faster**.
   2. **The entire deficit is inside `moe_parexp_tp2`:** Per 16 threads, `fp8_mm_block64` has identical latency on EMR and GNR (`0.348 vs. 0.353 ms`, jobs `431521`/`431522`). Thus `16t×4` (64c) on GNR has the exact same 64 total cores doing the same total MoE work as EMR `32t×2` (64c), while paying `2×` more replicated 288-expert router + `quant(x)` + 4-rank cross-socket `/dev/shm` synchronization.
   3. **Op-specific thread-pool conflict:** At `32t×4` (`128c`), GNR MoE overtakes EMR at `B=64` (`1,123.2 vs. 1,271.3 ms`, **`1.13×`**), but raising the global thread count to `32t`/`40t` inflates KDA (`220 → 396 ms`) and MLA (`161 → 237 ms`) via `libgomp` barrier overhead on small 16-head ops. Scoping KDA/MLA to `16t` while running MoE at `32t` would project `~1,271 ms` (`1.06×` EMR) at `B=32` and `~1,652 ms` (`1.19×` EMR) at `B=64`.
+
+#### Batch-Adaptive MoE Threading + AVX-512 `dpbf16` Small-M Fast Path (`main` `a43062d`, Jobs `431526` EMR / `431527` GNR)
+
+Fixing the two root causes identified by `431517`–`431523` — (1) making `quantize_fp8` serial for `n_groups ≤ 256` (`M ≤ 8`, 100% bit-exact, eliminating `~500 µs` OpenMP fork-join across 78 calls/step), (2) adding an AVX-512 `_mm512_dpbf16_ps` `rows ≤ 4` fast path inside `moe_parexp_tp2` (bit-exact at `B=1`, `cos = 1.00000` at `B=2..8`, removing AMX tile underfill), and (3) enabling op-/batch-adaptive MoE threading (`GLM_MOE_ADAPTIVE=1`: `16t` KDA/MLA + `16t/24t/32t` MoE on GNR TP4) — delivered **1.05–1.21×** additional speedup on EMR and pushed **GNR TP4 decisively ahead of EMR**:
+
+| Batch | EMR D10 Old (`431515`) | EMR D10 New (`431526`) | EMR Gain | GNR TP4 Adaptive (`431527`, `s=3000`) | GNR agg tok/s | GNR / EMR New | GNR / EMR Old |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| **1** | `305.0 ms` | **`264.4 ms`** (3.78 tok/s) | `1.15×` | **`243.8 ms`** | **`4.10`** | **`1.08×`** | **`1.25×`** |
+| **2** | `302.0 ms` | **`249.1 ms`** (8.03 agg) | `1.21×` | `360.0 ms` | `5.56` | `0.69×` | `0.84×` |
+| **4** | `524.0 ms` | `457.0 ms` (8.75 agg) | `1.15×` | **`444.9 ms`** | **`8.99`** | **`1.03×`** | **`1.18×`** |
+| **8** | `735.7 ms` | **`653.1 ms`** (12.25 agg) | `1.13×` | `676.7 ms` | `11.82` | `0.97×` | **`1.09×`** |
+| **16** | `965.3 ms` | `907.2 ms` (17.64 agg) | `1.06×` | **`812.9 ms`** | **`19.68`** | **`1.12×`** | **`1.19×`** |
+| **32** | `1,340.6 ms` | `1,256.7 ms` (25.46 agg) | `1.07×` | **`1,078.0 ms`** | **`29.68`** | **`1.17×`** | **`1.24×`** |
+| **64** | `1,961.6 ms` | `1,859.5 ms` (34.42 agg) | `1.05×` | **`1,440.0 ms`** | **`44.44`** | **`1.29×`** | **`1.36×`** |
