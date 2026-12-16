@@ -43,7 +43,8 @@ std::tuple<at::Tensor, at::Tensor> quantize(const at::Tensor& input) {
   const auto* x = input.const_data_ptr<at::BFloat16>();
   auto* q = output.data_ptr<at::Float8_e4m3fn>();
   auto* s = scales.data_ptr<float>();
-  at::parallel_for(0, m * (k / BK), 1, [&](int64_t begin, int64_t end) {
+  const int64_t n_groups = m * (k / BK);
+  auto run_groups = [&](int64_t begin, int64_t end) {
     for (int64_t group = begin; group < end; ++group) {
       float amax = 1e-10f;
       for (int j = 0; j < BK; ++j) {
@@ -58,7 +59,12 @@ std::tuple<at::Tensor, at::Tensor> quantize(const at::Tensor& input) {
         q[group * BK + j] = at::Float8_e4m3fn(std::clamp(scaled, -448.f, 448.f));
       }
     }
-  });
+  };
+  if (n_groups <= 256) {
+    run_groups(0, n_groups);
+  } else {
+    at::parallel_for(0, n_groups, 32, run_groups);
+  }
   return {output, scales};
 }
 

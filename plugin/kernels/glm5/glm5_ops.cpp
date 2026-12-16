@@ -201,6 +201,49 @@ struct Task {
   bool is_shared;
 };
 
+
+inline void dpbf16_tile_small_m(int rows, const BF* atile, const BF* btile, float* partial) {
+  // rows in [1..4], BN=64 (4 ZMMs), BK=128 (64 VNNI-2 pairs)
+  __m512 c[4][4];
+  for (int i = 0; i < rows; ++i)
+    for (int b = 0; b < 4; ++b)
+      c[i][b] = _mm512_setzero_ps();
+  for (int pair = 0; pair < BK / 2; ++pair) {
+    const BF* bp = btile + pair * (BN * 2);
+    const __m512bh b0 = (__m512bh)_mm512_load_si512(reinterpret_cast<const void*>(bp + 0));
+    const __m512bh b1 = (__m512bh)_mm512_load_si512(reinterpret_cast<const void*>(bp + 32));
+    const __m512bh b2 = (__m512bh)_mm512_load_si512(reinterpret_cast<const void*>(bp + 64));
+    const __m512bh b3 = (__m512bh)_mm512_load_si512(reinterpret_cast<const void*>(bp + 96));
+    for (int i = 0; i < rows; ++i) {
+      int32_t apair;
+      std::memcpy(&apair, atile + i * BK + pair * 2, sizeof(int32_t));
+      const __m512bh va = (__m512bh)_mm512_set1_epi32(apair);
+      c[i][0] = _mm512_dpbf16_ps(c[i][0], va, b0);
+      c[i][1] = _mm512_dpbf16_ps(c[i][1], va, b1);
+      c[i][2] = _mm512_dpbf16_ps(c[i][2], va, b2);
+      c[i][3] = _mm512_dpbf16_ps(c[i][3], va, b3);
+    }
+  }
+  for (int i = 0; i < rows; ++i) {
+    _mm512_store_ps(partial + i * BN + 0,  c[i][0]);
+    _mm512_store_ps(partial + i * BN + 16, c[i][1]);
+    _mm512_store_ps(partial + i * BN + 32, c[i][2]);
+    _mm512_store_ps(partial + i * BN + 48, c[i][3]);
+  }
+}
+
+inline int select_moe_threads(int64_t m) {
+  static const int adaptive = []() {
+    const char* v = std::getenv("GLM_MOE_ADAPTIVE");
+    return (v && v[0] == '1') ? 1 : 0;
+  }();
+  const int base = omp_get_max_threads();
+  if (!adaptive) return base;
+  if (m <= 2) return base;
+  if (m <= 8) return std::max(base, 24);
+  return std::max(base, 32);
+}
+
 // ── Parallel-across-experts TP2 MoE (each rank owns inter=1024 slice of every expert) ──
 Tensor moe_parexp_tp2(const Tensor& x, const Tensor& router, const Tensor& bias,
                       const Tensor& w13, const Tensor& s13, const Tensor& w2, const Tensor& s2,
@@ -282,13 +325,17 @@ Tensor moe_parexp_tp2(const Tensor& x, const Tensor& router, const Tensor& bias,
     }
   }
 
+  const int moe_nt = select_moe_threads(m);
   auto gate_up = at::empty({total_rows, n13}, x.options());
   BF* gu_ptr = gate_up.data_ptr<BF>();
-  at::parallel_for(0, static_cast<int64_t>(work13.size()), 1, [&](int64_t begin, int64_t end) {
-    struct Release { ~Release() { at::native::cpublas::brgemm_release(); } } release;
+  const int64_t n_w13 = static_cast<int64_t>(work13.size());
+  #pragma omp parallel num_threads(moe_nt)
+  {
+    bool used_amx = false;
     alignas(64) BF atile[BM * BK], btile[BK * BN];
     alignas(64) float partial[BM * BN], accum[BM * BN];
-    for (int64_t idx = begin; idx < end; ++idx) {
+    #pragma omp for schedule(static)
+    for (int64_t idx = 0; idx < n_w13; ++idx) {
       const auto& wi = work13[idx];
       const auto& tk = tasks[wi.task_idx];
       const int64_t row_local = wi.m_tile * BM, col = wi.n_tile * BN;
@@ -301,7 +348,12 @@ Tensor moe_parexp_tp2(const Tensor& x, const Tensor& router, const Tensor& bias,
         for (int pair = 0; pair < BK / 2; ++pair)
           for (int sub = 0; sub < BN; sub += 32)
             decode_vec(tk.w13 + (col + sub) * h + g * BK * 32 + pair * 64, btile + pair * BN * 2 + sub * 2, 64);
-        at::native::cpublas::brgemm(rows, BN, BK, BK, BN, BN, false, atile, btile, partial);
+        if (rows <= 4) {
+          dpbf16_tile_small_m(rows, atile, btile, partial);
+        } else {
+          used_amx = true;
+          at::native::cpublas::brgemm(rows, BN, BK, BK, BN, BN, false, atile, btile, partial);
+        }
         const float ws = tk.s13[(col / BK) * groups_h + g];
         for (int i = 0; i < rows; ++i) {
           const __m512 vsc = _mm512_set1_ps(sa[i * groups_h + g] * ws);
@@ -316,7 +368,8 @@ Tensor moe_parexp_tp2(const Tensor& x, const Tensor& router, const Tensor& bias,
         for (int j = 0; j < BN; ++j) dst_row[j] = BF(accum[i * BN + j]);
       }
     }
-  });
+    if (used_amx) at::native::cpublas::brgemm_release();
+  }
 
   auto all_aq = at::empty({total_rows, inter}, q.options());
   auto all_as = at::empty({total_rows, groups_i}, scales.options());
@@ -334,11 +387,14 @@ Tensor moe_parexp_tp2(const Tensor& x, const Tensor& router, const Tensor& bias,
   float* parts_ptr = parts_f.data_ptr<float>();
   float* shared_ptr = shared_f.data_ptr<float>();
 
-  at::parallel_for(0, static_cast<int64_t>(work2.size()), 1, [&](int64_t begin, int64_t end) {
-    struct Release { ~Release() { at::native::cpublas::brgemm_release(); } } release;
+  const int64_t n_w2 = static_cast<int64_t>(work2.size());
+  #pragma omp parallel num_threads(moe_nt)
+  {
+    bool used_amx = false;
     alignas(64) BF atile[BM * BK], btile[BK * BN];
     alignas(64) float partial[BM * BN], accum[BM * BN];
-    for (int64_t idx = begin; idx < end; ++idx) {
+    #pragma omp for schedule(static)
+    for (int64_t idx = 0; idx < n_w2; ++idx) {
       const auto& wi = work2[idx];
       const auto& tk = tasks[wi.task_idx];
       const int64_t row_local = wi.m_tile * BM, col = wi.n_tile * BN;
@@ -351,7 +407,12 @@ Tensor moe_parexp_tp2(const Tensor& x, const Tensor& router, const Tensor& bias,
         for (int pair = 0; pair < BK / 2; ++pair)
           for (int sub = 0; sub < BN; sub += 32)
             decode_vec(tk.w2 + (col + sub) * inter + g * BK * 32 + pair * 64, btile + pair * BN * 2 + sub * 2, 64);
-        at::native::cpublas::brgemm(rows, BN, BK, BK, BN, BN, false, atile, btile, partial);
+        if (rows <= 4) {
+          dpbf16_tile_small_m(rows, atile, btile, partial);
+        } else {
+          used_amx = true;
+          at::native::cpublas::brgemm(rows, BN, BK, BK, BN, BN, false, atile, btile, partial);
+        }
         const float ws = tk.s2[(col / BK) * groups_i + g];
         for (int i = 0; i < rows; ++i) {
           const __m512 vsc = _mm512_set1_ps(sa[i * groups_i + g] * ws);
@@ -370,7 +431,8 @@ Tensor moe_parexp_tp2(const Tensor& x, const Tensor& router, const Tensor& bias,
         for (int j = 0; j < BN; ++j) dst_row[j] = accum[i * BN + j] * rw;
       }
     }
-  });
+    if (used_amx) at::native::cpublas::brgemm_release();
+  }
 
   auto local_sum = at::empty({m, h}, scales.options());
   float* ls_ptr = local_sum.data_ptr<float>();
