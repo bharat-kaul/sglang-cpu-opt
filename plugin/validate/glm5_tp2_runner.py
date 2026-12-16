@@ -26,7 +26,7 @@ def fp8_mm(x: torch.Tensor, w: torch.Tensor, ws: torch.Tensor, op_tag: str) -> t
 
 
 class TP2DenseMLP(nn.Module):
-    def __init__(self, ck, layer_id: int, rank: int):
+    def __init__(self, ck, layer_id: int, rank: int, tp_size: int = 2):
         super().__init__()
         p = f"model.language_model.layers.{layer_id}.mlp"
         g_w = ck.tensor(p + ".gate_proj.weight", (12288, 4096), torch.float8_e4m3fn)
@@ -35,8 +35,9 @@ class TP2DenseMLP(nn.Module):
         u_s = ck.tensor(p + ".up_proj.weight_scale_inv", (96, 32), torch.float32)
         d_w = ck.tensor(p + ".down_proj.weight", (4096, 12288), torch.float8_e4m3fn)
         d_s = ck.tensor(p + ".down_proj.weight_scale_inv", (32, 96), torch.float32)
-        s0, s1 = rank * 6144, (rank + 1) * 6144
-        sc0, sc1 = rank * 48, (rank + 1) * 48
+        inter_l, sc_l = 12288 // tp_size, 96 // tp_size
+        s0, s1 = rank * inter_l, (rank + 1) * inter_l
+        sc0, sc1 = rank * sc_l, (rank + 1) * sc_l
         self.w13 = torch.ops.sgl_kernel.convert_weight_packed(torch.cat([g_w[s0:s1], u_w[s0:s1]], dim=0).contiguous())
         self.s13 = torch.cat([g_s[sc0:sc1], u_s[sc0:sc1]], dim=0).contiguous()
         self.w2 = torch.ops.sgl_kernel.convert_weight_packed(d_w[:, s0:s1].contiguous())
@@ -52,13 +53,14 @@ class TP2DenseMLP(nn.Module):
 
 
 class TP2MoE(nn.Module):
-    def __init__(self, ck, layer_id: int, rank: int):
+    def __init__(self, ck, layer_id: int, rank: int, tp_size: int = 2):
         super().__init__()
         p = f"model.language_model.layers.{layer_id}.mlp"
         self.router = ck.tensor(p + ".gate.weight", (288, 4096), torch.bfloat16).float().contiguous()
         self.bias = ck.tensor(p + ".gate.e_score_correction_bias", (288,), torch.float32).contiguous()
-        s0, s1 = rank * 1024, (rank + 1) * 1024
-        sc0, sc1 = rank * 8, (rank + 1) * 8
+        inter_l, sc_l = 2048 // tp_size, 16 // tp_size
+        s0, s1 = rank * inter_l, (rank + 1) * inter_l
+        sc0, sc1 = rank * sc_l, (rank + 1) * sc_l
 
         w13_list, s13_list, w2_list, s2_list = [], [], [], []
         for e in range(288):
@@ -99,12 +101,15 @@ class TP2MoE(nn.Module):
 
 
 class TP2KDA(nn.Module):
-    def __init__(self, ck, layer_id: int, rank: int):
+    def __init__(self, ck, layer_id: int, rank: int, tp_size: int = 2):
         super().__init__()
         self.layer_id = layer_id
         p = f"model.language_model.layers.{layer_id}.self_attn"
-        h0, h1 = rank * 32, (rank + 1) * 32
-        d0, d1 = rank * 4096, (rank + 1) * 4096
+        self.h_local = 64 // tp_size
+        self.d_local = 8192 // tp_size
+        self.qkv_local = 3 * self.d_local
+        h0, h1 = rank * self.h_local, (rank + 1) * self.h_local
+        d0, d1 = rank * self.d_local, (rank + 1) * self.d_local
 
         qw = ck.tensor(p + ".q_proj.weight", (8192, 4096), torch.bfloat16)[d0:d1]
         kw = ck.tensor(p + ".k_proj.weight", (8192, 4096), torch.bfloat16)[d0:d1]
@@ -132,7 +137,7 @@ class TP2KDA(nn.Module):
     def forward(self, x, conv_state, temporal_state, slots, is_decode: bool, *, d10: bool = True):
         gck.mark("kda_proj_in", "c_kernel")
         y = torch.ops.sgl_kernel.weight_packed_linear(x, self.w_in, None, True)
-        _, _, fa, ga = y.split((12288, 32, 128, 128), dim=-1)
+        _, _, fa, ga = y.split((self.qkv_local, self.h_local, 128, 128), dim=-1)
         fg = torch.ops.sgl_kernel.weight_packed_linear(fa.contiguous(), self.w_fb, None, True)
         gg = torch.ops.sgl_kernel.weight_packed_linear(ga.contiguous(), self.w_gb, None, True)
 
@@ -151,7 +156,7 @@ class TP2KDA(nn.Module):
                     conv_state, temporal_state, cu, slots,
                 )
         else:
-            qkv, b, _, _ = y.split((12288, 32, 128, 128), dim=-1)
+            qkv, b, _, _ = y.split((self.qkv_local, self.h_local, 128, 128), dim=-1)
             if is_decode or slots.numel() == x.shape[0]:
                 core = torch.ops.glm5_tp2.kda_decode_tp(
                     qkv.contiguous(), fg, b.contiguous(), self.conv_w, self.a_log, self.dt_bias,
@@ -167,8 +172,8 @@ class TP2KDA(nn.Module):
                 ]
                 core = torch.cat(outs, dim=1)
             core = torch.ops.glm5_tp2.kda_gated_norm_tp(
-                core, gg.view(x.shape[0], 32, 128), self.norm_w, 1e-5
-            ).squeeze(0).reshape(x.shape[0], 4096).contiguous()
+                core, gg.view(x.shape[0], self.h_local, 128), self.norm_w, 1e-5
+            ).squeeze(0).reshape(x.shape[0], self.d_local).contiguous()
 
         gck.mark("kda_proj_out", "c_kernel")
         part = torch.ops.sgl_kernel.weight_packed_linear(core, self.w_o, None, True)
@@ -176,16 +181,19 @@ class TP2KDA(nn.Module):
 
 
 class TP2MLA(nn.Module):
-    def __init__(self, ck, layer_id: int, rank: int):
+    def __init__(self, ck, layer_id: int, rank: int, tp_size: int = 2):
         super().__init__()
         from sglang.srt.layers.radix_attention import RadixAttention
         from glm5_cpu_reference.glm5_checkpoint_reference import load_indexer
 
         self.layer_id = layer_id
         p = f"model.language_model.layers.{layer_id}.self_attn"
-        h0, h1 = rank * 32, (rank + 1) * 32
-        d0, d1 = rank * 8192, (rank + 1) * 8192
-        sc0, sc1 = rank * 64, (rank + 1) * 64
+        self.h_local = 64 // tp_size
+        self.d_local = 16384 // tp_size
+        sc_l = 128 // tp_size
+        h0, h1 = rank * self.h_local, (rank + 1) * self.h_local
+        d0, d1 = rank * self.d_local, (rank + 1) * self.d_local
+        sc0, sc1 = rank * sc_l, (rank + 1) * sc_l
 
         qa_w = ck.tensor(p + ".q_a_proj.weight", (1536, 4096), torch.float8_e4m3fn)
         qa_s = ck.tensor(p + ".q_a_proj.weight_scale_inv", (12, 32), torch.float32)
@@ -216,7 +224,7 @@ class TP2MLA(nn.Module):
             torch.cat([self.indexer.wk.weight, self.indexer.index_kpool_compress_gate], dim=0).contiguous()
         )
         self.attn_mqa = RadixAttention(
-            num_heads=32, head_dim=512, scaling=256**-0.5, num_kv_heads=1, layer_id=layer_id, v_head_dim=512
+            num_heads=self.h_local, head_dim=512, scaling=256**-0.5, num_kv_heads=1, layer_id=layer_id, v_head_dim=512
         )
 
     def forward(self, x, positions, forward_batch, mla_parts=None, *, d10: bool = True):
@@ -229,7 +237,7 @@ class TP2MLA(nn.Module):
         q_lora = torch.ops.glm5_tp2.rmsnorm_bf16_avx512(q_lora, self.q_norm_w, 1e-5)
         latent = torch.ops.glm5_tp2.rmsnorm_bf16_avx512(latent, self.kv_norm_w, 1e-5)
         t1 = clock()
-        q_raw = fp8_mm(q_lora, self.q_b_w, self.q_b_s, "mla_q_b").view(x.shape[0], 32, 256)
+        q_raw = fp8_mm(q_lora, self.q_b_w, self.q_b_s, "mla_q_b").view(x.shape[0], self.h_local, 256)
         t2 = clock()
         gck.mark("mla_absorb", "c_kernel")
         query = torch.ops.glm5_tp2.mla_bmm_heads_tp2(q_raw.contiguous(), self.k_b_t)
@@ -268,8 +276,8 @@ class TP2MLA(nn.Module):
             t5 = clock()
         gck.mark("mla_expand", "c_kernel")
         exp = torch.ops.glm5_tp2.mla_bmm_heads_tp2(
-            out_lat.reshape(x.shape[0], 32, 512).contiguous(), self.v_b_orig
-        ).reshape(x.shape[0], 8192)
+            out_lat.reshape(x.shape[0], self.h_local, 512).contiguous(), self.v_b_orig
+        ).reshape(x.shape[0], self.d_local)
         t6 = clock()
         part = fp8_mm(exp, self.o_w, self.o_s, "mla_o_proj")
         t7 = clock()
@@ -288,11 +296,12 @@ class TP2MLA(nn.Module):
 
 
 class TP2Model(nn.Module):
-    def __init__(self, rank: int):
+    def __init__(self, rank: int, tp_size: int = 2):
         super().__init__()
         from glm5_cpu_reference.glm5_checkpoint_reference import Glm5NativeCheckpoint
 
         self.rank = rank
+        self.tp_size = tp_size
         self.layers = nn.ModuleList()
         with Glm5NativeCheckpoint(
             CHECKPOINT,
@@ -301,7 +310,8 @@ class TP2Model(nn.Module):
         ) as ck:
             self.embed = ck.tensor("model.language_model.embed_tokens.weight", (154880, 4096), torch.bfloat16).clone()
             self.final_norm_w = ck.tensor("model.language_model.norm.weight", (4096,), torch.bfloat16).contiguous()
-            v0, v1 = rank * 77440, (rank + 1) * 77440
+            v_local = 154880 // tp_size
+            v0, v1 = rank * v_local, (rank + 1) * v_local
             self.lm_head_w = torch.ops.sgl_kernel.convert_weight_packed(
                 ck.tensor("lm_head.weight", (154880, 4096), torch.bfloat16)[v0:v1].contiguous()
             )
@@ -317,8 +327,8 @@ class TP2Model(nn.Module):
                     setattr(layer, f"hc_{st}_base", ck.tensor(f"{p}.hc_{st}_base", (24,), torch.float32).contiguous())
                 layer.in_norm_w = ck.tensor(f"{p}.input_layernorm.weight", (4096,), torch.bfloat16).contiguous()
                 layer.post_norm_w = ck.tensor(f"{p}.post_attention_layernorm.weight", (4096,), torch.bfloat16).contiguous()
-                layer.self_attn = TP2KDA(ck, l, rank) if is_kda else TP2MLA(ck, l, rank)
-                layer.mlp = TP2MoE(ck, l, rank) if l >= 3 else TP2DenseMLP(ck, l, rank)
+                layer.self_attn = TP2KDA(ck, l, rank, tp_size) if is_kda else TP2MLA(ck, l, rank, tp_size)
+                layer.mlp = TP2MoE(ck, l, rank, tp_size) if l >= 3 else TP2DenseMLP(ck, l, rank, tp_size)
                 self.layers.append(layer)
 
     def forward_logits(self, input_ids, positions, forward_batch, logit_rows, kda_conv, kda_temp, kda_slots, is_decode: bool, *, d10: bool = True, parts=None):
@@ -364,12 +374,13 @@ class TP2Model(nn.Module):
 def main():
     gck.apply_default_preset()
     rank = int(os.environ.get("GLM_TP2_RANK", "0"))
+    tp_size = int(os.environ.get("GLM_TP_SIZE", "2"))
     threads = int(os.environ.get("OMP_NUM_THREADS", "32"))
     rep = int(os.environ.get("GLM_TP2_REPLICA", "0"))
     shm_path = os.environ.get("GLM_TP2_SHM")
 
     import sgl_kernel  # noqa: F401
-    so_path = gck.load_ops(shm_path=shm_path, rank=rank if shm_path else None)
+    so_path = gck.load_ops(shm_path=shm_path, rank=rank if shm_path else None, world_size=tp_size)
     torch.set_num_threads(threads)
 
     from glm5_integration_batches import BatchWorkload, COHORTS
@@ -390,13 +401,15 @@ def main():
     chunks = [ids[:8]] + [ids[i:i + 64] for i in range(8, len(ids), 64)]
 
     def make_kda_state(cap):
-        conv = {i: torch.zeros((cap, 12288, 3), dtype=torch.bfloat16) for i in range(45) if i % 4 != 3}
-        temp = {i: torch.zeros((cap, 32, 128, 128), dtype=torch.float32) for i in range(45) if i % 4 != 3}
+        h_local = 64 // tp_size
+        c_local = 3 * h_local * 128
+        conv = {i: torch.zeros((cap, c_local, 3), dtype=torch.bfloat16) for i in range(45) if i % 4 != 3}
+        temp = {i: torch.zeros((cap, h_local, 128, 128), dtype=torch.float32) for i in range(45) if i % 4 != 3}
         return conv, temp
 
     with torch.inference_mode():
         t_load = clock()
-        model = TP2Model(rank).eval()
+        model = TP2Model(rank, tp_size=tp_size).eval()
         load_s = clock() - t_load
 
         rows = []
@@ -494,7 +507,8 @@ def main():
                 replica=rep,
                 so_path=str(so_path),
                 threads_per_rank=threads,
-                total_threads=2 * threads,
+                tp_size=tp_size,
+                total_threads=tp_size * threads,
                 spin=os.environ.get("GOMP_SPINCOUNT", "3000"),
                 load_s=load_s,
                 provenance=gck.prov_snapshot(),

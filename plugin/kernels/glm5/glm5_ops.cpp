@@ -25,19 +25,22 @@ using BF = at::BFloat16;
 using Pair = std::tuple<Tensor, Tensor>;
 constexpr int E = 288, K = 8, BM = 64, BN = 64, BK = 128;
 
-// ── Lock-free 2-rank POSIX /dev/shm all-reduce ──
+// ── Lock-free N-rank (1..8) POSIX /dev/shm all-reduce & all-gather ──
+constexpr int MAX_TP = 8;
 struct ShmHeader {
-  alignas(64) std::atomic<uint64_t> ready[2];
-  alignas(64) std::atomic<uint64_t> done[2];
-  alignas(64) float buf[2][1 << 20];  // 4 MiB per rank
+  alignas(64) std::atomic<uint64_t> ready[MAX_TP];
+  alignas(64) std::atomic<uint64_t> done[MAX_TP];
+  alignas(64) float buf[MAX_TP][1 << 20];  // 4 MiB per rank (32 MiB total)
 };
 
 static ShmHeader* g_shm = nullptr;
 static int g_rank = -1;
+static int g_world = 1;
 static uint64_t g_seq = 0;
 
-void shm_init(const std::string& path, int64_t rank) {
-  TORCH_CHECK(rank == 0 || rank == 1, "TP2 requires rank 0 or 1");
+void shm_init_world(const std::string& path, int64_t rank, int64_t world_size) {
+  TORCH_CHECK(world_size >= 1 && world_size <= MAX_TP, "Invalid world_size: ", world_size);
+  TORCH_CHECK(rank >= 0 && rank < world_size, "Invalid rank ", rank, " for world_size ", world_size);
   int fd = open(path.c_str(), O_RDWR | O_CREAT, 0600);
   TORCH_CHECK(fd >= 0, "Failed to open shm file: ", path);
   TORCH_CHECK(ftruncate(fd, sizeof(ShmHeader)) == 0, "ftruncate failed");
@@ -46,79 +49,107 @@ void shm_init(const std::string& path, int64_t rank) {
   TORCH_CHECK(ptr != MAP_FAILED, "mmap failed");
   g_shm = reinterpret_cast<ShmHeader*>(ptr);
   g_rank = static_cast<int>(rank);
+  g_world = static_cast<int>(world_size);
   g_seq = 0;
 }
 
+void shm_init(const std::string& path, int64_t rank) {
+  shm_init_world(path, rank, 2);
+}
+
 void shm_allreduce_fp32_inplace(float* data, int64_t n) {
-  if (g_shm == nullptr) return;
-  TORCH_CHECK(n <= (1 << 20), "Invalid shm allreduce");
-  const int me = g_rank, peer = 1 - me;
+  if (g_shm == nullptr || g_world <= 1) return;
+  TORCH_CHECK(n <= (1 << 20), "Invalid shm allreduce size");
+  const int me = g_rank, W = g_world;
   const uint64_t seq = ++g_seq;
   std::memcpy(g_shm->buf[me], data, n * sizeof(float));
   g_shm->ready[me].store(seq, std::memory_order_release);
-  while (g_shm->ready[peer].load(std::memory_order_acquire) < seq) {
-    _mm_pause();
+  for (int r = 0; r < W; ++r) {
+    if (r == me) continue;
+    while (g_shm->ready[r].load(std::memory_order_acquire) < seq) {
+      _mm_pause();
+    }
   }
-  const float* other = g_shm->buf[peer];
-  int64_t i = 0;
-  for (; i + 16 <= n; i += 16) {
-    _mm512_storeu_ps(data + i, _mm512_add_ps(_mm512_loadu_ps(data + i), _mm512_loadu_ps(other + i)));
+  std::memcpy(data, g_shm->buf[0], n * sizeof(float));
+  for (int r = 1; r < W; ++r) {
+    const float* other = g_shm->buf[r];
+    int64_t i = 0;
+    for (; i + 16 <= n; i += 16) {
+      _mm512_storeu_ps(data + i, _mm512_add_ps(_mm512_loadu_ps(data + i), _mm512_loadu_ps(other + i)));
+    }
+    for (; i < n; ++i) data[i] += other[i];
   }
-  for (; i < n; ++i) data[i] += other[i];
   g_shm->done[me].store(seq, std::memory_order_release);
-  while (g_shm->done[peer].load(std::memory_order_acquire) < seq) {
-    _mm_pause();
+  for (int r = 0; r < W; ++r) {
+    if (r == me) continue;
+    while (g_shm->done[r].load(std::memory_order_acquire) < seq) {
+      _mm_pause();
+    }
   }
 }
 
 Tensor shm_allreduce_bf16(const Tensor& x) {
   TORCH_CHECK(x.is_contiguous() && x.scalar_type() == at::kBFloat16);
-  if (g_shm == nullptr) return x;
+  if (g_shm == nullptr || g_world <= 1) return x;
   const int64_t n = x.numel();
-  TORCH_CHECK(n <= (1 << 20));
-  const int me = g_rank, peer = 1 - me;
+  TORCH_CHECK(n <= (1 << 20), "Invalid shm bf16 allreduce size");
+  const int me = g_rank, W = g_world;
   const uint64_t seq = ++g_seq;
   const BF* src = x.const_data_ptr<BF>();
   float* my_buf = g_shm->buf[me];
   for (int64_t i = 0; i < n; ++i) my_buf[i] = static_cast<float>(src[i]);
   g_shm->ready[me].store(seq, std::memory_order_release);
-  while (g_shm->ready[peer].load(std::memory_order_acquire) < seq) {
-    _mm_pause();
+  for (int r = 0; r < W; ++r) {
+    if (r == me) continue;
+    while (g_shm->ready[r].load(std::memory_order_acquire) < seq) {
+      _mm_pause();
+    }
   }
   auto out = at::empty_like(x);
   BF* dst = out.data_ptr<BF>();
-  const float* other = g_shm->buf[peer];
-  for (int64_t i = 0; i < n; ++i) dst[i] = BF(my_buf[i] + other[i]);
+  for (int64_t i = 0; i < n; ++i) {
+    float s = g_shm->buf[0][i];
+    for (int r = 1; r < W; ++r) s += g_shm->buf[r][i];
+    dst[i] = BF(s);
+  }
   g_shm->done[me].store(seq, std::memory_order_release);
-  while (g_shm->done[peer].load(std::memory_order_acquire) < seq) {
-    _mm_pause();
+  for (int r = 0; r < W; ++r) {
+    if (r == me) continue;
+    while (g_shm->done[r].load(std::memory_order_acquire) < seq) {
+      _mm_pause();
+    }
   }
   return out;
 }
 
 Tensor shm_allgather_fp32(const Tensor& x) {
   TORCH_CHECK(x.is_contiguous() && x.scalar_type() == at::kFloat && x.dim() == 2);
-  if (g_shm == nullptr) return x;
+  if (g_shm == nullptr || g_world <= 1) return x;
   const int64_t m = x.size(0), d = x.size(1), n = m * d;
-  TORCH_CHECK(n <= (1 << 20));
-  const int me = g_rank, peer = 1 - me;
+  TORCH_CHECK(n <= (1 << 20), "Invalid shm allgather size");
+  const int me = g_rank, W = g_world;
   const uint64_t seq = ++g_seq;
   std::memcpy(g_shm->buf[me], x.const_data_ptr<float>(), n * sizeof(float));
   g_shm->ready[me].store(seq, std::memory_order_release);
-  while (g_shm->ready[peer].load(std::memory_order_acquire) < seq) {
-    _mm_pause();
+  for (int r = 0; r < W; ++r) {
+    if (r == me) continue;
+    while (g_shm->ready[r].load(std::memory_order_acquire) < seq) {
+      _mm_pause();
+    }
   }
-  auto out = at::empty({m, 2 * d}, x.options());
+  auto out = at::empty({m, W * d}, x.options());
   float* dst = out.data_ptr<float>();
-  const float* b0 = g_shm->buf[0];
-  const float* b1 = g_shm->buf[1];
-  for (int64_t r = 0; r < m; ++r) {
-    std::memcpy(dst + r * 2 * d, b0 + r * d, d * sizeof(float));
-    std::memcpy(dst + r * 2 * d + d, b1 + r * d, d * sizeof(float));
+  for (int64_t row = 0; row < m; ++row) {
+    for (int r = 0; r < W; ++r) {
+      std::memcpy(dst + (row * W + r) * d, g_shm->buf[r] + row * d, d * sizeof(float));
+    }
   }
   g_shm->done[me].store(seq, std::memory_order_release);
-  while (g_shm->done[peer].load(std::memory_order_acquire) < seq) {
-    _mm_pause();
+  for (int r = 0; r < W; ++r) {
+    if (r == me) continue;
+    while (g_shm->done[r].load(std::memory_order_acquire) < seq) {
+      _mm_pause();
+    }
   }
   return out;
 }
@@ -1242,6 +1273,7 @@ Tensor fp8_linear_bf16(const Tensor& x, const Tensor& packed_weight, const Tenso
 
 TORCH_LIBRARY(glm5_tp2, m) {
   m.def("shm_init", &shm_init);
+  m.def("shm_init_world", &shm_init_world);
   m.def("shm_allreduce_bf16(Tensor x) -> Tensor");
   m.def("shm_allgather_fp32(Tensor x) -> Tensor");
   m.def("moe_parexp_tp2(Tensor x, Tensor router, Tensor bias, Tensor w13, Tensor s13, Tensor w2, Tensor s2, Tensor sw13, Tensor ss13, Tensor sw2, Tensor ss2) -> Tensor");

@@ -166,7 +166,7 @@ def build_or_get_so(cache_dir: str | Path | None = None) -> Path:
     return so_path
 
 
-def load_ops(shm_path: str | None = None, rank: int | None = None) -> Path:
+def load_ops(shm_path: str | None = None, rank: int | None = None, world_size: int = 2) -> Path:
     """Load the unified GLM-5.3-Flash C++ library (idempotent) and optionally init TP2 /dev/shm."""
     global _LOADED, _SO_PATH
     if not _LOADED:
@@ -174,5 +174,5 @@ def load_ops(shm_path: str | None = None, rank: int | None = None) -> Path:
         torch.ops.load_library(str(_SO_PATH))
         _LOADED = True
     if shm_path is not None and rank is not None:
-        torch.ops.glm5_tp2.shm_init(shm_path, int(rank))
+        torch.ops.glm5_tp2.shm_init_world(shm_path, int(rank), int(world_size))
     return _SO_PATH  # type: ignore[return-value]
