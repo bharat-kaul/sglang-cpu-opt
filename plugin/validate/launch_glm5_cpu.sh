@@ -42,16 +42,32 @@ rm -f "$SHM_FILE"
 RUNNER="${1:-$REPO_ROOT/plugin/validate/glm5_tp2_runner.py}"
 shift || true
 
+# Auto-detect socket -> NUMA node lists (EMR: 0 / 1; GNR SNC-3: 0,1,2 / 3,4,5).
+# When a socket has multiple SNC domains, interleave across all local-socket domains
+# so weights stripe across all memory channels instead of saturating only the first SNC.
+SOCK0_NODES="${GLM5_SOCK0_NODES:-$(lscpu -p=SOCKET,NODE | grep -v '^#' | awk -F, '$1==0{print $2}' | sort -nu | paste -sd, -)}"
+SOCK1_NODES="${GLM5_SOCK1_NODES:-$(lscpu -p=SOCKET,NODE | grep -v '^#' | awk -F, '$1==1{print $2}' | sort -nu | paste -sd, -)}"
+SOCK0_NODES="${SOCK0_NODES:-0}"
+SOCK1_NODES="${SOCK1_NODES:-1}"
+if [[ "$SOCK0_NODES" == *,* ]]; then
+  MEM0_ARG="--interleave=$SOCK0_NODES"
+  MEM1_ARG="--interleave=$SOCK1_NODES"
+else
+  MEM0_ARG="-m$SOCK0_NODES"
+  MEM1_ARG="-m$SOCK1_NODES"
+fi
+echo "[launch_glm5_cpu] topology: rank0=(-N$SOCK0_NODES $MEM0_ARG) rank1=(-N$SOCK1_NODES $MEM1_ARG) threads/rank=$THREADS_PER_RANK"
+
 if [[ -n "$PERF_OUT" ]] && command -v perf >/dev/null 2>&1; then
-  GLM_TP2_RANK=0 numactl -N0 -m0 perf record -F 99 -o "$PERF_OUT.data" -- \
+  GLM_TP2_RANK=0 numactl -N"$SOCK0_NODES" "$MEM0_ARG" perf record -F 99 -o "$PERF_OUT.data" -- \
     "$PYTHON_BIN" -Bu "$RUNNER" "$@" > rank0.log 2>&1 &
   p0=$!
 else
-  GLM_TP2_RANK=0 numactl -N0 -m0 "$PYTHON_BIN" -Bu "$RUNNER" "$@" > rank0.log 2>&1 &
+  GLM_TP2_RANK=0 numactl -N"$SOCK0_NODES" "$MEM0_ARG" "$PYTHON_BIN" -Bu "$RUNNER" "$@" > rank0.log 2>&1 &
   p0=$!
 fi
 
-GLM_TP2_RANK=1 numactl -N1 -m1 "$PYTHON_BIN" -Bu "$RUNNER" "$@" > rank1.log 2>&1 &
+GLM_TP2_RANK=1 numactl -N"$SOCK1_NODES" "$MEM1_ARG" "$PYTHON_BIN" -Bu "$RUNNER" "$@" > rank1.log 2>&1 &
 p1=$!
 
 wait "$p0"; rc0=$?
