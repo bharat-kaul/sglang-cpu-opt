@@ -221,6 +221,13 @@ gap exits this leg to the new-kernel loop rather than degrading the model. Recor
 the winning op→kernel mapping + measured efficiencies into the registry's
 learned-patterns so the next model starts from a known-good wiring.
 
+- **Smoke-gated, bounded-heartbeat cluster execution:** Never launch multi-node real-weight
+  benchmark/accuracy waves without first passing a fast 2-layer dummy-weight SGLang smoke gate
+  (or chaining via `--dependency=afterok:<smoke_job>`). Never monitor Slurm jobs with an unbounded
+  `live == 0` loop — enforce a **10–15 min heartbeat cap + immediate wake on any job failure or
+  >5 min post-load log stall** (`high-information-runs` #9), use node-local `/tmp` for
+  `TORCH_EXTENSIONS_DIR`, and prefer `GOMP_SPINCOUNT=3000` with ≥2 OS/watchdog headroom cores.
+
 ## PUBLISH-SYNC — collateral update is automatic, part of "done" (do NOT wait to be asked)
 
 Any step that changes a PUBLISHED fact — a skill/playbook/memory edit, a perf

@@ -126,6 +126,19 @@ human attention. Kill it by making completion AUTO-WAKE the agent:
    observable, say "unknown until the first unit completes" instead of inventing a number — then surface the
    per-unit cost the moment it appears. (This repo: several ~15-min ETAs were wrong because CPU gsm8k is
    ~7 min/question — a fact that was knowable only once the bar rendered; guessing before that was the error.)
+9. **NEVER wait on an unbounded `live == 0` multi-job loop — use a BOUNDED, HEALTH-CHECKING heartbeat.**
+   An async watcher that only exits when *every* job leaves `squeue` goes silently deaf if one job fails early
+   while sibling jobs hang until their 2-hour Slurm wall limit (DSv4 M1+M2 incident: A/B array died at ~25 min
+   while 8 GSM8K shards hung in `GOMP_parallel` for 1h47m with zero auto-wake). Every async cluster watcher MUST:
+   - **Cap each watch window at 10–15 minutes** (exit with `HEARTBEAT_TIMEOUT` so the agent automatically wakes,
+     inspects progress, and re-arms if healthy);
+   - **Exit immediately on any job failure** (`sacct` / `squeue` showing any task `FAILED`/`TIMEOUT`/`CANCELLED`,
+     or a job exiting without its expected output artifact);
+   - **Exit immediately on a >5-minute post-load log stall** (log byte-size unchanged for >5 min once weight load
+     reaches 100%) so hung jobs are diagnosed and `scancel`ed within minutes;
+   - **Gate real-weight waves behind a fast 2-layer dummy smoke job** (`--dependency=afterok:<smoke_job>`) and
+     keep `TORCH_EXTENSIONS_DIR` on node-local `/tmp` (never shared NFS) with finite `GOMP_SPINCOUNT=3000` +
+     ≥2 OS/watchdog headroom cores when pinning threads.
 This is the control-flow dual of the disposition matrix: the matrix says what each outcome means; the
 async-heartbeat guarantees the agent is actually there to read the outcome the instant it exists.
 
