@@ -31,17 +31,17 @@ export INTEL_CPU_DSV4_MXFP4_CLAMP=1
 export INTEL_CPU_DSV4_SHARED_CLAMP=1
 export INTEL_CPU_DSV4_COOP_MHC=0
 
-# Validated warm OpenMP thread pool
+# Validated warm OpenMP thread pool (finite spin=3000 prevents GOMP_parallel livelock under preemption)
 export OMP_WAIT_POLICY=active
-export GOMP_SPINCOUNT="${GOMP_SPINCOUNT:-1000000}"
+export GOMP_SPINCOUNT="${GOMP_SPINCOUNT:-3000}"
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-32}"
 export INTEL_CPU_DSV4_DECODE_THREADS="${INTEL_CPU_DSV4_DECODE_THREADS:-32}"
 export INTEL_CPU_DSV4_DECODE_THREADS_STICKY=0
 
 if [ "${MODE}" = "tp2" ]; then
   export SGLANG_CPU_OMP_THREADS_BIND="${SGLANG_CPU_OMP_THREADS_BIND:-0-31|64-95}"
-  echo "[dsv4_cpu_preset] Loaded TP2 dual-socket local-DRAM preset (32t/rank, 64c, bind=${SGLANG_CPU_OMP_THREADS_BIND})"
+  echo "[dsv4_cpu_preset] Loaded TP2 dual-socket local-DRAM preset (32t/rank, 64c, spin=${GOMP_SPINCOUNT}, bind=${SGLANG_CPU_OMP_THREADS_BIND})"
 else
   export SGLANG_CPU_OMP_THREADS_BIND="${SGLANG_CPU_OMP_THREADS_BIND:-0-31}"
-  echo "[dsv4_cpu_preset] Loaded TP1 single-socket preset (32t, bind=${SGLANG_CPU_OMP_THREADS_BIND}; run under numactl --physcpubind=0-31 --membind=0)"
+  echo "[dsv4_cpu_preset] Loaded TP1 single-socket preset (32t, spin=${GOMP_SPINCOUNT}, bind=${SGLANG_CPU_OMP_THREADS_BIND}; run under numactl --physcpubind=0-33 --membind=0)"
 fi

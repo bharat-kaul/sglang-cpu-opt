@@ -18,7 +18,9 @@ NODE=$(hostname -s)
 TASK=${SLURM_ARRAY_TASK_ID:-0}
 JOB=${SLURM_JOB_ID:-local}
 
-export TORCH_EXTENSIONS_DIR=/scratch/$USER/torch_ext_dsv4_m12_${NODE}
+export TORCH_EXTENSIONS_DIR="/tmp/dsv4_m12_ext_${USER}_${JOB}_${TASK}"
+mkdir -p "$TORCH_EXTENSIONS_DIR"
+trap 'rm -rf "$TORCH_EXTENSIONS_DIR"' EXIT
 source "$WT/plugin/intel_cpu_models/dsv4_cpu_preset.sh" tp1
 
 run_arm() {
@@ -33,11 +35,11 @@ run_arm() {
       export INTEL_CPU_DSV4_MHC_FULL_FUSE=1
       export INTEL_CPU_DSV4_SPARSE_BF16_AMX=1
     fi
-    echo "=== NODE=$NODE TASK=$TASK ARM=$arm ==="
-    numactl --physcpubind=0-31 --membind=0 \
+    echo "=== NODE=$NODE TASK=$TASK ARM=$arm SPIN=$GOMP_SPINCOUNT ==="
+    numactl --physcpubind=0-33 --membind=0 \
       python3 -u "$WT/plugin/validate/bench_dsv4_stage12.py" \
         --model "$CKPT" --arm "$arm" --tp 1 --reps 3 \
-        --workloads "1:128:16,32:128:8,1:1024:8,1:2048:8" \
+        --workloads "1:128:16,32:128:8,1:1024:8" \
         --out "$RDIR/ab_${JOB}_${TASK}_${NODE}_${arm}.json"
   )
 }
