@@ -100,6 +100,71 @@ class TP2MoE(nn.Module):
         )
 
 
+
+def _dequant_fp8_b128(w_fp8: torch.Tensor, s: torch.Tensor) -> torch.Tensor:
+    N, K = w_fp8.shape
+    return (w_fp8.float().view(N // 128, 128, K // 128, 128) * s.view(N // 128, 1, K // 128, 1)).reshape(N, K)
+
+
+def _quant_g128_i8(w_f: torch.Tensor):
+    N, K = w_f.shape
+    tg = w_f.view(N, K // 128, 128)
+    sc = tg.abs().amax(dim=-1).clamp(min=1e-8) / 127.0
+    q = torch.clamp(torch.round(tg / sc.unsqueeze(-1)), -127, 127).to(torch.int8).reshape(N, K).contiguous()
+    sc_p = sc.view(N // 64, 64, K // 128).transpose(-2, -1).contiguous()
+    return q, sc_p
+
+
+class TP2MoEInt8G128(nn.Module):
+    def __init__(self, ck, layer_id: int, rank: int, tp_size: int = 2):
+        super().__init__()
+        p = f"model.language_model.layers.{layer_id}.mlp"
+        self.router = ck.tensor(p + ".gate.weight", (288, 4096), torch.bfloat16).float().contiguous()
+        self.bias = ck.tensor(p + ".gate.e_score_correction_bias", (288,), torch.float32).contiguous()
+        inter_l, sc_l = 2048 // tp_size, 16 // tp_size
+        s0, s1 = rank * inter_l, (rank + 1) * inter_l
+        sc0, sc1 = rank * sc_l, (rank + 1) * sc_l
+
+        q13_l, s13_l, q2_l, s2_l = [], [], [], []
+        for e in range(288):
+            ep = f"{p}.experts.{e}"
+            gw = _dequant_fp8_b128(ck.tensor(ep + ".gate_proj.weight", (2048, 4096), torch.float8_e4m3fn)[s0:s1],
+                                   ck.tensor(ep + ".gate_proj.weight_scale_inv", (16, 32), torch.float32)[sc0:sc1])
+            uw = _dequant_fp8_b128(ck.tensor(ep + ".up_proj.weight", (2048, 4096), torch.float8_e4m3fn)[s0:s1],
+                                   ck.tensor(ep + ".up_proj.weight_scale_inv", (16, 32), torch.float32)[sc0:sc1])
+            dw = _dequant_fp8_b128(ck.tensor(ep + ".down_proj.weight", (4096, 2048), torch.float8_e4m3fn)[:, s0:s1],
+                                   ck.tensor(ep + ".down_proj.weight_scale_inv", (32, 16), torch.float32)[:, sc0:sc1])
+            q13, sc13 = _quant_g128_i8(torch.cat([gw, uw], dim=0))
+            q2, sc2 = _quant_g128_i8(dw)
+            q13_l.append(q13); s13_l.append(sc13)
+            q2_l.append(q2); s2_l.append(sc2)
+        self.w13 = torch.ops.glm5_tp2.pack_int8_vnni4_3d(torch.stack(q13_l).contiguous())
+        self.s13 = torch.stack(s13_l).contiguous()
+        self.w2 = torch.ops.glm5_tp2.pack_int8_vnni4_3d(torch.stack(q2_l).contiguous())
+        self.s2 = torch.stack(s2_l).contiguous()
+
+        sp = p + ".shared_experts"
+        sgw = _dequant_fp8_b128(ck.tensor(sp + ".gate_proj.weight", (2048, 4096), torch.float8_e4m3fn)[s0:s1],
+                                ck.tensor(sp + ".gate_proj.weight_scale_inv", (16, 32), torch.float32)[sc0:sc1])
+        suw = _dequant_fp8_b128(ck.tensor(sp + ".up_proj.weight", (2048, 4096), torch.float8_e4m3fn)[s0:s1],
+                                ck.tensor(sp + ".up_proj.weight_scale_inv", (16, 32), torch.float32)[sc0:sc1])
+        sdw = _dequant_fp8_b128(ck.tensor(sp + ".down_proj.weight", (4096, 2048), torch.float8_e4m3fn)[:, s0:s1],
+                                ck.tensor(sp + ".down_proj.weight_scale_inv", (32, 16), torch.float32)[:, sc0:sc1])
+        sq13, ssc13 = _quant_g128_i8(torch.cat([sgw, suw], dim=0))
+        sq2, ssc2 = _quant_g128_i8(sdw)
+        self.sw13 = torch.ops.glm5_tp2.pack_int8_vnni4_2d(sq13)
+        self.ss13 = ssc13
+        self.sw2 = torch.ops.glm5_tp2.pack_int8_vnni4_2d(sq2)
+        self.ss2 = ssc2
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        gck.mark("moe_parexp", "c_kernel")
+        return torch.ops.glm5_tp2.moe_parexp_int8_g128(
+            x, self.router, self.bias, self.w13, self.s13, self.w2, self.s2,
+            self.sw13, self.ss13, self.sw2, self.ss2,
+        )
+
+
 class TP2KDA(nn.Module):
     def __init__(self, ck, layer_id: int, rank: int, tp_size: int = 2):
         super().__init__()
@@ -328,7 +393,8 @@ class TP2Model(nn.Module):
                 layer.in_norm_w = ck.tensor(f"{p}.input_layernorm.weight", (4096,), torch.bfloat16).contiguous()
                 layer.post_norm_w = ck.tensor(f"{p}.post_attention_layernorm.weight", (4096,), torch.bfloat16).contiguous()
                 layer.self_attn = TP2KDA(ck, l, rank, tp_size) if is_kda else TP2MLA(ck, l, rank, tp_size)
-                layer.mlp = TP2MoE(ck, l, rank, tp_size) if l >= 3 else TP2DenseMLP(ck, l, rank, tp_size)
+                moe_cls = TP2MoEInt8G128 if os.environ.get('GLM_MOE_INT8_G128', '0') == '1' else TP2MoE
+                layer.mlp = moe_cls(ck, l, rank, tp_size) if l >= 3 else TP2DenseMLP(ck, l, rank, tp_size)
                 self.layers.append(layer)
 
     def forward_logits(self, input_ids, positions, forward_batch, logit_rows, kda_conv, kda_temp, kda_slots, is_decode: bool, *, d10: bool = True, parts=None):

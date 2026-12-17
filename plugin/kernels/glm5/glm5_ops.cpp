@@ -1605,6 +1605,312 @@ Tensor moe_parexp_ep(
   return out;
 }
 
+
+// ── Opt-in Group-128 W8A8 INT8 AMX (TDPBSSD) MoE (1x128 act & weight scales, zero decode_vec) ──
+Tensor pack_int8_vnni4_2d(const Tensor& w) {
+  TORCH_CHECK(w.is_contiguous() && w.scalar_type() == at::kChar && w.dim() == 2);
+  const int64_t N = w.size(0), K_in = w.size(1);
+  TORCH_CHECK(N % BN == 0 && K_in % 4 == 0);
+  auto out = at::empty({N / BN, K_in / 4, BN, 4}, w.options());
+  const int8_t* src = w.const_data_ptr<int8_t>();
+  int8_t* dst = out.data_ptr<int8_t>();
+  #pragma omp parallel for schedule(static)
+  for (int64_t nb = 0; nb < N / BN; ++nb) {
+    int8_t* d_tile = dst + nb * (K_in * BN);
+    for (int64_t k4 = 0; k4 < K_in / 4; ++k4) {
+      int8_t* d_row = d_tile + k4 * (BN * 4);
+      for (int n = 0; n < BN; ++n) {
+        const int8_t* s = src + (nb * BN + n) * K_in + k4 * 4;
+        d_row[n * 4 + 0] = s[0]; d_row[n * 4 + 1] = s[1];
+        d_row[n * 4 + 2] = s[2]; d_row[n * 4 + 3] = s[3];
+      }
+    }
+  }
+  return out;
+}
+
+Tensor pack_int8_vnni4_3d(const Tensor& w) {
+  TORCH_CHECK(w.is_contiguous() && w.scalar_type() == at::kChar && w.dim() == 3);
+  const int64_t num_e = w.size(0), N = w.size(1), K_in = w.size(2);
+  TORCH_CHECK(N % BN == 0 && K_in % 4 == 0);
+  auto out = at::empty({num_e, N / BN, K_in / 4, BN, 4}, w.options());
+  const int8_t* src = w.const_data_ptr<int8_t>();
+  int8_t* dst = out.data_ptr<int8_t>();
+  #pragma omp parallel for schedule(static)
+  for (int64_t e = 0; e < num_e; ++e) {
+    const int8_t* se = src + e * N * K_in;
+    int8_t* de = dst + e * N * K_in;
+    for (int64_t nb = 0; nb < N / BN; ++nb) {
+      int8_t* d_tile = de + nb * (K_in * BN);
+      for (int64_t k4 = 0; k4 < K_in / 4; ++k4) {
+        int8_t* d_row = d_tile + k4 * (BN * 4);
+        for (int n = 0; n < BN; ++n) {
+          const int8_t* s = se + (nb * BN + n) * K_in + k4 * 4;
+          d_row[n * 4 + 0] = s[0]; d_row[n * 4 + 1] = s[1];
+          d_row[n * 4 + 2] = s[2]; d_row[n * 4 + 3] = s[3];
+        }
+      }
+    }
+  }
+  return out;
+}
+
+inline void quant_bf16_to_int8_g128(const BF* x, int8_t* q, float* scales, int64_t m, int64_t k) {
+  const int64_t ng = k / BK;
+  const __m512 vabs = _mm512_castsi512_ps(_mm512_set1_epi32(0x7fffffff));
+  const __m512 vlo = _mm512_set1_ps(-127.0f), vhi = _mm512_set1_ps(127.0f);
+  for (int64_t r = 0; r < m; ++r) {
+    for (int64_t g = 0; g < ng; ++g) {
+      const BF* xg = x + r * k + g * BK;
+      int8_t* qg = q + r * k + g * BK;
+      __m512 vamax = _mm512_set1_ps(1e-8f);
+      for (int j = 0; j < BK; j += 16) {
+        __m256i bv = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(xg + j));
+        __m512 fv = _mm512_castsi512_ps(_mm512_slli_epi32(_mm512_cvtepu16_epi32(bv), 16));
+        vamax = _mm512_max_ps(vamax, _mm512_and_ps(fv, vabs));
+      }
+      const float amax = _mm512_reduce_max_ps(vamax);
+      scales[r * ng + g] = amax / 127.0f;
+      const __m512 vinv = _mm512_set1_ps(127.0f / amax);
+      for (int j = 0; j < BK; j += 16) {
+        __m256i bv = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(xg + j));
+        __m512 fv = _mm512_castsi512_ps(_mm512_slli_epi32(_mm512_cvtepu16_epi32(bv), 16));
+        __m512 sv = _mm512_min_ps(vhi, _mm512_max_ps(vlo, _mm512_mul_ps(fv, vinv)));
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(qg + j), _mm512_cvtsepi32_epi8(_mm512_cvtps_epi32(sv)));
+      }
+    }
+  }
+}
+
+inline void clamped_silu_quant_int8_g128(const BF* gu, int8_t* aq, float* as, int64_t rows, int64_t inter) {
+  const int64_t ng = inter / BK;
+  const __m512 vlo = _mm512_set1_ps(-127.0f), vhi = _mm512_set1_ps(127.0f);
+  #pragma omp parallel for if(rows >= 8) schedule(static)
+  for (int64_t r = 0; r < rows; ++r) {
+    const BF* g_ptr = gu + r * (2 * inter);
+    const BF* u_ptr = g_ptr + inter;
+    for (int64_t g = 0; g < ng; ++g) {
+      alignas(64) float tmp[BK];
+      float amax = 1e-8f;
+      const int64_t base = g * BK;
+      for (int j = 0; j < BK; ++j) {
+        float gv = std::min(static_cast<float>(g_ptr[base + j]), 7.0f);
+        float uv = std::clamp(static_cast<float>(u_ptr[base + j]), -7.0f, 7.0f);
+        float y = (gv / (1.0f + std::exp(-gv))) * uv;
+        tmp[j] = y;
+        amax = std::max(amax, std::abs(y));
+      }
+      as[r * ng + g] = amax / 127.0f;
+      const __m512 vinv = _mm512_set1_ps(127.0f / amax);
+      int8_t* dst = aq + r * inter + base;
+      for (int j = 0; j < BK; j += 16) {
+        __m512 sv = _mm512_min_ps(vhi, _mm512_max_ps(vlo, _mm512_mul_ps(_mm512_load_ps(tmp + j), vinv)));
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + j), _mm512_cvtsepi32_epi8(_mm512_cvtps_epi32(sv)));
+      }
+    }
+  }
+}
+
+Tensor moe_parexp_int8_g128(
+    const Tensor& x, const Tensor& router, const Tensor& bias,
+    const Tensor& w13, const Tensor& s13, const Tensor& w2, const Tensor& s2,
+    const Tensor& sw13, const Tensor& ss13, const Tensor& sw2, const Tensor& ss2) {
+  const int64_t m = x.size(0), h = x.size(1);
+  const int64_t inter = w2.size(2) * 4;
+  const int64_t n13 = 2 * inter;
+  const int64_t gh = h / BK, gi = inter / BK;
+  if (!m) return at::empty_like(x);
+
+  auto [weights, ids] = route(x, router, bias);
+  auto q_tok = at::empty({m, h}, x.options().dtype(at::kChar));
+  auto sc_tok = at::empty({m, gh}, x.options().dtype(at::kFloat));
+  quant_bf16_to_int8_g128(x.const_data_ptr<BF>(), q_tok.data_ptr<int8_t>(), sc_tok.data_ptr<float>(), m, h);
+
+  std::array<int64_t, E + 1> offsets{};
+  const auto* id = ids.const_data_ptr<int32_t>();
+  const int64_t n_routed = ids.numel();
+  for (int64_t n = 0; n < n_routed; ++n) ++offsets[id[n] + 1];
+  for (int e = 0; e < E; ++e) offsets[e + 1] += offsets[e];
+  auto cursors = offsets;
+
+  const int64_t total_rows = n_routed + m;
+  std::vector<int64_t> slot_for_row(n_routed);
+  std::vector<float> rw_for_row(total_rows);
+  auto all_q = at::empty({total_rows, h}, q_tok.options());
+  auto all_sc = at::empty({total_rows, gh}, sc_tok.options());
+
+  const int8_t* q_src = q_tok.const_data_ptr<int8_t>();
+  const float* sc_src = sc_tok.const_data_ptr<float>();
+  const float* w_flat = weights.const_data_ptr<float>();
+  int8_t* q_dst = all_q.data_ptr<int8_t>();
+  float* sc_dst = all_sc.data_ptr<float>();
+
+  for (int64_t n = 0; n < n_routed; ++n) {
+    const int64_t dst = cursors[id[n]]++;
+    const int64_t tok = n / K;
+    slot_for_row[dst] = n;
+    rw_for_row[dst] = w_flat[n];
+    std::memcpy(q_dst + dst * h, q_src + tok * h, h);
+    std::memcpy(sc_dst + dst * gh, sc_src + tok * gh, gh * sizeof(float));
+  }
+  std::memcpy(q_dst + n_routed * h, q_src, m * h);
+  std::memcpy(sc_dst + n_routed * gh, sc_src, m * gh * sizeof(float));
+  // Matches glm5_ops.cpp route() contract: weights are normalized (no 2.5x yet);
+  // shared gets 1/2.5 here and final sum multiplies everything by 2.5f -> routed*2.5 + shared*1.0!
+  const float inv_scale = static_cast<float>(1.0 / 2.5);
+  for (int64_t r = 0; r < m; ++r) rw_for_row[n_routed + r] = inv_scale;
+
+  const int8_t* w13_base = w13.const_data_ptr<int8_t>();
+  const float* s13_base = s13.const_data_ptr<float>();
+  const int8_t* w2_base = w2.const_data_ptr<int8_t>();
+  const float* s2_base = s2.const_data_ptr<float>();
+  const int64_t w13_stride = n13 * h, s13_stride = n13 * gh;
+  const int64_t w2_stride = h * inter, s2_stride = h * gi;
+
+  struct I8Task { int64_t row_off, m, mt; const int8_t* w13; const float* s13; const int8_t* w2; const float* s2; bool is_shared; };
+  std::vector<I8Task> tasks;
+  tasks.reserve(std::min<int64_t>(n_routed, E) + 1);
+  for (int e = 0; e < E; ++e) {
+    const int64_t lo = offsets[e], hi = offsets[e + 1];
+    if (hi == lo) continue;
+    const int64_t em = hi - lo;
+    tasks.push_back(I8Task{lo, em, (em + BM - 1) / BM, w13_base + e * w13_stride, s13_base + e * s13_stride,
+                           w2_base + e * w2_stride, s2_base + e * s2_stride, false});
+  }
+  tasks.push_back(I8Task{n_routed, m, (m + BM - 1) / BM, sw13.const_data_ptr<int8_t>(), ss13.const_data_ptr<float>(),
+                         sw2.const_data_ptr<int8_t>(), ss2.const_data_ptr<float>(), true});
+
+  const int64_t nt13 = n13 / BN, nt2 = h / BN;
+  struct WorkItem { int32_t ti, mt, nt; };
+  std::vector<WorkItem> work13, work2;
+  work13.reserve(tasks.size() * nt13);
+  work2.reserve(tasks.size() * nt2);
+  for (int32_t ti = 0; ti < static_cast<int32_t>(tasks.size()); ++ti) {
+    for (int32_t mt = 0; mt < static_cast<int32_t>(tasks[ti].mt); ++mt) {
+      for (int32_t nt = 0; nt < static_cast<int32_t>(nt13); ++nt) work13.push_back({ti, mt, nt});
+      for (int32_t nt = 0; nt < static_cast<int32_t>(nt2); ++nt) work2.push_back({ti, mt, nt});
+    }
+  }
+
+  const int moe_nt = select_moe_threads(m);
+  auto gate_up = at::empty({total_rows, n13}, x.options());
+  BF* gu_ptr = gate_up.data_ptr<BF>();
+  const int64_t n_w13 = static_cast<int64_t>(work13.size());
+  #pragma omp parallel num_threads(moe_nt)
+  {
+    alignas(64) int8_t atile[BM * BK];
+    alignas(64) int32_t c_i32[BM * BN];
+    alignas(64) float accum[BM * BN];
+    #pragma omp for schedule(static)
+    for (int64_t idx = 0; idx < n_w13; ++idx) {
+      const auto& wi = work13[idx];
+      const auto& tk = tasks[wi.ti];
+      const int64_t row_local = wi.mt * BM, col = wi.nt * BN;
+      const int rows = static_cast<int>(std::min<int64_t>(BM, tk.m - row_local));
+      const int8_t* a = q_dst + (tk.row_off + row_local) * h;
+      const float* sa = sc_dst + (tk.row_off + row_local) * gh;
+      const int8_t* b_tile = tk.w13 + wi.nt * (h * BN);
+      const float* s_tile = tk.s13 + wi.nt * (gh * BN);
+      std::fill_n(accum, rows * BN, 0.f);
+      for (int64_t g = 0; g < gh; ++g) {
+        for (int i = 0; i < rows; ++i) std::memcpy(atile + i * BK, a + i * h + g * BK, BK);
+        at::native::cpublas::brgemm(rows, BN, BK, BK, BN, BN, false, atile, b_tile + g * (BK * BN), c_i32, true);
+        const float* ws = s_tile + g * BN;
+        for (int i = 0; i < rows; ++i) {
+          const __m512 vsa = _mm512_set1_ps(sa[i * gh + g]);
+          for (int j = 0; j < BN; j += 16) {
+            const int off = i * BN + j;
+            __m512 cf = _mm512_cvtepi32_ps(_mm512_load_si512(c_i32 + off));
+            __m512 sc = _mm512_mul_ps(vsa, _mm512_loadu_ps(ws + j));
+            _mm512_store_ps(accum + off, _mm512_fmadd_ps(cf, sc, _mm512_load_ps(accum + off)));
+          }
+        }
+      }
+      for (int i = 0; i < rows; ++i) {
+        BF* dst_row = gu_ptr + (tk.row_off + row_local + i) * n13 + col;
+        for (int j = 0; j < BN; j += 16) {
+          _mm256_storeu_si256(reinterpret_cast<__m256i*>(dst_row + j), (__m256i)_mm512_cvtneps_pbh(_mm512_load_ps(accum + i * BN + j)));
+        }
+      }
+    }
+    at::native::cpublas::brgemm_release(true);
+  }
+
+  auto all_aq = at::empty({total_rows, inter}, q_tok.options());
+  auto all_as = at::empty({total_rows, gi}, sc_tok.options());
+  clamped_silu_quant_int8_g128(gu_ptr, all_aq.data_ptr<int8_t>(), all_as.data_ptr<float>(), total_rows, inter);
+
+  const int8_t* aq_ptr = all_aq.const_data_ptr<int8_t>();
+  const float* as_ptr = all_as.const_data_ptr<float>();
+  auto parts_f = at::empty({n_routed, h}, sc_tok.options());
+  auto shared_f = at::empty({m, h}, sc_tok.options());
+  float* parts_ptr = parts_f.data_ptr<float>();
+  float* shared_ptr = shared_f.data_ptr<float>();
+
+  const int64_t n_w2 = static_cast<int64_t>(work2.size());
+  #pragma omp parallel num_threads(moe_nt)
+  {
+    alignas(64) int8_t atile[BM * BK];
+    alignas(64) int32_t c_i32[BM * BN];
+    alignas(64) float accum[BM * BN];
+    #pragma omp for schedule(static)
+    for (int64_t idx = 0; idx < n_w2; ++idx) {
+      const auto& wi = work2[idx];
+      const auto& tk = tasks[wi.ti];
+      const int64_t row_local = wi.mt * BM, col = wi.nt * BN;
+      const int rows = static_cast<int>(std::min<int64_t>(BM, tk.m - row_local));
+      const int8_t* a = aq_ptr + (tk.row_off + row_local) * inter;
+      const float* sa = as_ptr + (tk.row_off + row_local) * gi;
+      const int8_t* b_tile = tk.w2 + wi.nt * (inter * BN);
+      const float* s_tile = tk.s2 + wi.nt * (gi * BN);
+      std::fill_n(accum, rows * BN, 0.f);
+      for (int64_t g = 0; g < gi; ++g) {
+        for (int i = 0; i < rows; ++i) std::memcpy(atile + i * BK, a + i * inter + g * BK, BK);
+        at::native::cpublas::brgemm(rows, BN, BK, BK, BN, BN, false, atile, b_tile + g * (BK * BN), c_i32, true);
+        const float* ws = s_tile + g * BN;
+        for (int i = 0; i < rows; ++i) {
+          const __m512 vsa = _mm512_set1_ps(sa[i * gi + g]);
+          for (int j = 0; j < BN; j += 16) {
+            const int off = i * BN + j;
+            __m512 cf = _mm512_cvtepi32_ps(_mm512_load_si512(c_i32 + off));
+            __m512 sc = _mm512_mul_ps(vsa, _mm512_loadu_ps(ws + j));
+            _mm512_store_ps(accum + off, _mm512_fmadd_ps(cf, sc, _mm512_load_ps(accum + off)));
+          }
+        }
+      }
+      for (int i = 0; i < rows; ++i) {
+        const int64_t gr = tk.row_off + row_local + i;
+        const __m512 vrw = _mm512_set1_ps(rw_for_row[gr]);
+        float* dst_row = tk.is_shared
+            ? (shared_ptr + (row_local + i) * h + col)
+            : (parts_ptr + slot_for_row[gr] * h + col);
+        for (int j = 0; j < BN; j += 16) {
+          _mm512_storeu_ps(dst_row + j, _mm512_mul_ps(_mm512_load_ps(accum + i * BN + j), vrw));
+        }
+      }
+    }
+    at::native::cpublas::brgemm_release(true);
+  }
+
+  auto local_sum = at::empty({m, h}, sc_tok.options());
+  float* ls_ptr = local_sum.data_ptr<float>();
+  for (int64_t tok = 0; tok < m; ++tok) {
+    const float* sh = shared_ptr + tok * h;
+    float* dst = ls_ptr + tok * h;
+    for (int64_t j = 0; j < h; j += 16) {
+      __m512 s = _mm512_loadu_ps(sh + j);
+      for (int k = 0; k < K; ++k) s = _mm512_add_ps(s, _mm512_loadu_ps(parts_ptr + (tok * K + k) * h + j));
+      _mm512_storeu_ps(dst + j, s);
+    }
+  }
+  shm_allreduce_fp32_inplace(ls_ptr, m * h);
+
+  auto out = at::empty({m, h}, x.options());
+  BF* out_ptr = out.data_ptr<BF>();
+  for (int64_t i = 0; i < m * h; ++i) out_ptr[i] = BF(ls_ptr[i] * 2.5f);
+  return out;
+}
+
 }  // namespace
 
 TORCH_LIBRARY(glm5_tp2, m) {
@@ -1613,6 +1919,9 @@ TORCH_LIBRARY(glm5_tp2, m) {
   m.def("shm_allreduce_bf16(Tensor x) -> Tensor");
   m.def("shm_allgather_fp32(Tensor x) -> Tensor");
   m.def("shm_allgather_bf16_rows(Tensor x_local, Tensor row_offsets) -> Tensor");
+  m.def("pack_int8_vnni4_2d(Tensor w) -> Tensor");
+  m.def("pack_int8_vnni4_3d(Tensor w) -> Tensor");
+  m.def("moe_parexp_int8_g128(Tensor x, Tensor router, Tensor bias, Tensor w13, Tensor s13, Tensor w2, Tensor s2, Tensor sw13, Tensor ss13, Tensor sw2, Tensor ss2) -> Tensor");
   m.def("moe_parexp_ep(Tensor x, Tensor router, Tensor bias, Tensor w13, Tensor s13, Tensor w2, Tensor s2, Tensor sw13, Tensor ss13, Tensor sw2, Tensor ss2, int expert_lo, int expert_hi) -> Tensor");
   m.def("moe_parexp_tp2(Tensor x, Tensor router, Tensor bias, Tensor w13, Tensor s13, Tensor w2, Tensor s2, Tensor sw13, Tensor ss13, Tensor sw2, Tensor ss2) -> Tensor");
   m.def("kda_decode_tp(Tensor mixed_qkv, Tensor a, Tensor b, Tensor conv_w, Tensor a_log, Tensor dt_bias, Tensor conv_state, Tensor temporal_state, Tensor slots) -> Tensor");
@@ -1630,6 +1939,9 @@ TORCH_LIBRARY(glm5_tp2, m) {
   m.impl("shm_allreduce_bf16", c10::kCPU, &shm_allreduce_bf16);
   m.impl("shm_allgather_fp32", c10::kCPU, &shm_allgather_fp32);
   m.impl("shm_allgather_bf16_rows", c10::kCPU, &shm_allgather_bf16_rows);
+  m.impl("pack_int8_vnni4_2d", c10::kCPU, &pack_int8_vnni4_2d);
+  m.impl("pack_int8_vnni4_3d", c10::kCPU, &pack_int8_vnni4_3d);
+  m.impl("moe_parexp_int8_g128", c10::kCPU, &moe_parexp_int8_g128);
   m.impl("moe_parexp_ep", c10::kCPU, &moe_parexp_ep);
   m.impl("moe_parexp_tp2", c10::kCPU, &moe_parexp_tp2);
   m.impl("kda_decode_tp", c10::kCPU, &kda_decode_tp);
