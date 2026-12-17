@@ -484,6 +484,26 @@ def _install_hc_pre_cpu() -> None:
             return _orig_hc_pre(self, x, hc_fn, hc_scale, hc_base, norm, forward_batch)
         _t = time.perf_counter()
         _used_ck_pre = False
+        # Mitigation #1: single-region full-chain fused hc_pre (prologue + Sinkhorn + combine + RMSNorm)
+        # with zero intermediate tensor allocations. Enabled by default with mhc_glue; set
+        # INTEL_CPU_DSV4_MHC_FULL_FUSE=0 for paired A/B against the multi-call Stage-1 path.
+        if norm is not None and _os.environ.get("INTEL_CPU_DSV4_MHC_FULL_FUSE", "1") == "1":
+            try:
+                from . import _dsa_ckernels as _ck
+
+                if _ck.enabled("mhc_glue"):
+                    _w = getattr(norm, "weight", None)
+                    _neps = getattr(norm, "variance_epsilon", self.rms_norm_eps)
+                    _wt = _w.data if hasattr(_w, "data") else _w
+                    if _wt is not None:
+                        y_fused, post_f, comb_f = _ck.mhc_pre_fused(
+                            x, hc_fn, hc_scale, hc_base, _wt,
+                            self.hc_mult, self.hc_sinkhorn_iters,
+                            self.hc_eps, self.rms_norm_eps, float(_neps),
+                        )
+                        return y_fused, post_f, comb_f, True
+            except Exception as _e:  # noqa: BLE001
+                logger.warning("[DSV4] mhc_pre_fused fell back to multi-call path: %r", _e)
         try:
             from . import _dsa_ckernels as _ck
 
@@ -2331,20 +2351,6 @@ def _batched_mla_attend(
         _tacc("mla.b.mask", _ts, "framework")
         _ts = time.perf_counter()
     nk = K_all.shape[0]
-    qb = q[:, 0].to(torch.bfloat16).reshape(T * H, _Dq)[:, :D]
-    # K_all is already bf16 from the gather -> Kb/Vb are plain slices (contiguous for the AMX
-    # GEMMs); the old .to(bfloat16) round-trip is gone.
-    Kb = K_all[:, :D].contiguous()
-    Vb = K_all[:, :head_dim_v].contiguous()
-    _fused = os.environ.get("INTEL_CPU_DSV4_ATTN_FUSED") == "1"
-    if _fused:
-        qb = qb.contiguous()  # [:, :D] slice is strided -> matmul would copy each call
-    if _TIMEIT_ON:
-        _tacc("mla.b.cvt", _ts, "framework")
-        _ts = time.perf_counter()
-    # FUSED C/C++ sparse attend (serving-integration, graph-loop): shared kv + per-query mask + per-head
-    # sink, online-softmax, no score/p DRAM materialization. Gated by DSA_CKERNEL; the eager block below
-    # is the A/B oracle + fallback. Requires the absorbed-MLA form k==v (D == head_dim_v) and a sink.
     _use_ck_attn = False
     try:
         from . import _dsa_ckernels as _ck
@@ -2353,17 +2359,38 @@ def _batched_mla_attend(
         _use_ck_attn = False
     if _use_ck_attn:
         try:
-            q_in = q[:, 0, :, :D].to(torch.float32).contiguous()   # [T,H,D]
-            kv_sh = K_all[:, :D].to(torch.float32).contiguous()    # [nk,D] shared latent (k==v)
+            _use_bf16_amx = (
+                _os.environ.get("INTEL_CPU_DSV4_SPARSE_BF16_AMX", "1") == "1"
+                and _os.environ.get("INTEL_CPU_DSV4_SPARSE_SCALAR") is None
+                and D == 512 and H >= 32 and (H % 32) == 0
+            )
+            if _use_bf16_amx:
+                q_bf16 = q[:, 0, :, :D].to(torch.bfloat16).contiguous()   # [T,H,512] native bf16
+                kv_bf16 = K_all[:, :D].to(torch.bfloat16).contiguous()    # [nk,512] native bf16
 
-            def _oracle():
-                sc = torch.matmul(q_in.reshape(T * H, D), kv_sh.t()).reshape(T, H, nk) * softmax_scale
-                sc = sc.masked_fill(~mask.unsqueeze(1), float("-inf"))
-                snk = attn_sink.reshape(1, H, 1).float().expand(T, H, 1)
-                pp = torch.nan_to_num(torch.cat([sc, snk], dim=-1).softmax(dim=-1)[..., :-1], nan=0.0)
-                return torch.matmul(pp.reshape(T * H, nk), kv_sh).reshape(T, H, D)
+                def _oracle_amx():
+                    qf = q_bf16.float(); kvf = kv_bf16.float()
+                    sc = torch.matmul(qf.reshape(T * H, D), kvf.t()).reshape(T, H, nk) * softmax_scale
+                    sc = sc.masked_fill(~mask.unsqueeze(1), float("-inf"))
+                    snk = attn_sink.reshape(1, H, 1).float().expand(T, H, 1)
+                    pp = torch.nan_to_num(torch.cat([sc, snk], dim=-1).softmax(dim=-1)[..., :-1], nan=0.0)
+                    return torch.matmul(pp.reshape(T * H, nk), kvf).reshape(T, H, D)
 
-            out = _ck.sparse_attend_masked(q_in, kv_sh, mask, attn_sink, float(softmax_scale), _oracle)
+                out = _ck.sparse_attend_masked_bf16_amx(
+                    q_bf16, kv_bf16, mask, attn_sink, float(softmax_scale), _oracle_amx
+                )
+            else:
+                q_in = q[:, 0, :, :D].to(torch.float32).contiguous()   # [T,H,D]
+                kv_sh = K_all[:, :D].to(torch.float32).contiguous()    # [nk,D] shared latent (k==v)
+
+                def _oracle():
+                    sc = torch.matmul(q_in.reshape(T * H, D), kv_sh.t()).reshape(T, H, nk) * softmax_scale
+                    sc = sc.masked_fill(~mask.unsqueeze(1), float("-inf"))
+                    snk = attn_sink.reshape(1, H, 1).float().expand(T, H, 1)
+                    pp = torch.nan_to_num(torch.cat([sc, snk], dim=-1).softmax(dim=-1)[..., :-1], nan=0.0)
+                    return torch.matmul(pp.reshape(T * H, nk), kv_sh).reshape(T, H, D)
+
+                out = _ck.sparse_attend_masked(q_in, kv_sh, mask, attn_sink, float(softmax_scale), _oracle)
             if _TIMEIT_ON:
                 _tacc("mla.b.pv", _ts, "kernel")
             _maybe_boundary_capture(q, K_all, mask, softmax_scale, attn_sink, out, _handoff, _KV_VALID.get(dp), n, T, H, D, head_dim_v)
@@ -2372,6 +2399,15 @@ def _batched_mla_attend(
             if _ck.strict():
                 raise
             logger.warning("[DSA] sparse_attend C kernel fell back to eager: %r", _e)
+    qb = q[:, 0].to(torch.bfloat16).reshape(T * H, _Dq)[:, :D]
+    Kb = K_all[:, :D].contiguous()
+    Vb = K_all[:, :head_dim_v].contiguous()
+    _fused = os.environ.get("INTEL_CPU_DSV4_ATTN_FUSED") == "1"
+    if _fused:
+        qb = qb.contiguous()  # [:, :D] slice is strided -> matmul would copy each call
+    if _TIMEIT_ON:
+        _tacc("mla.b.cvt", _ts, "framework")
+        _ts = time.perf_counter()
     scores = torch.matmul(qb.float(), Kb.float().t()).reshape(T, H, nk) * softmax_scale  # fp32 scores (match GPU FlashMLA)
     try:
         from . import _dsa_ckernels as _ckm

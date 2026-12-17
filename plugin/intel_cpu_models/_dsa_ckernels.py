@@ -144,6 +144,13 @@ def _mod(name: str, cpp: str):
     return load(name="dsv4ck_" + name, sources=[os.path.join(_KD, cpp)], extra_cflags=_CF, verbose=False)
 
 
+@functools.lru_cache(maxsize=None)
+def _mod_amx(name: str, cpp: str):
+    from torch.utils.cpp_extension import load
+    cf = _CF + ["-mamx-tile", "-mamx-bf16", "-mavx512bf16", "-mavx512bw"]
+    return load(name="dsv4ck_" + name, sources=[os.path.join(_KD, cpp)], extra_cflags=cf, verbose=False)
+
+
 def _cos(a: torch.Tensor, b: torch.Tensor) -> float:
     a = a.detach().to(torch.float32).flatten()
     b = b.detach().to(torch.float32).flatten()
@@ -240,6 +247,15 @@ def sparse_attend_masked(q, kv, mask, sink, scale, torch_fn):
     return _parity("sparse_attend", out, torch_fn)
 
 
+def sparse_attend_masked_bf16_amx(q_bf16, kv_bf16, mask, sink, scale, torch_fn):
+    # SERVING native BF16 Intel AMX sparse attend (zero FP32 Q/KV upcast, _tile_dpbf16ps).
+    out = _mod_amx("sa_amx", "sparse_attend_bf16_amx.cpp").sparse_attend_masked_bf16_amx(
+        q_bf16.contiguous(), kv_bf16.contiguous(), mask.contiguous(), sink.contiguous(), float(scale))
+    mark("sparse_attend", "c_kernel")
+    mark("sparse_attend_bf16_amx", "c_kernel")
+    return _parity("sparse_attend_bf16_amx", out, torch_fn)
+
+
 def fused_q_norm_rope(q_input, q_output, eps, freqs_real, positions):
     _mod("ew", "dsv4_elementwise.cpp").fused_q_norm_rope_cpu(
         q_input, q_output, float(eps), freqs_real, positions
@@ -280,3 +296,15 @@ def mhc_pre_prologue(x, hc_fn, eps):
     x_flat, mixes = _mod("ew", "dsv4_elementwise.cpp").mhc_pre_prologue_cpu(x, hc_fn, float(eps))
     mark("mhc_pre_prologue", "c_kernel")
     return x_flat, mixes
+
+
+def mhc_pre_fused(x, hc_fn, hc_scale, hc_base, norm_weight, hc, iters, hc_eps, rms_eps, norm_eps):
+    r = _mod("ew", "dsv4_elementwise.cpp").mhc_pre_fused_cpu(
+        x, hc_fn, hc_scale, hc_base, norm_weight,
+        int(hc), int(iters), float(hc_eps), float(rms_eps), float(norm_eps),
+    )
+    mark("mhc_pre_fused", "c_kernel")
+    mark("mhc_pre_prologue", "c_kernel")
+    mark("sinkhorn", "c_kernel")
+    mark("mhc_combine_norm", "c_kernel")
+    return r[0], r[1], r[2]

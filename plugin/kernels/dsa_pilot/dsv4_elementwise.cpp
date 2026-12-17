@@ -399,6 +399,184 @@ std::vector<torch::Tensor> mhc_pre_prologue_cpu(torch::Tensor x, torch::Tensor h
   return {x_flat, gemm.unsqueeze(1)};
 }
 
+// FULL-CHAIN FUSED hc_pre: flatten+bf16->fp32 + rsqrt + hc_fn linear + 20-iter Sinkhorn +
+// hc_combine + post-RMSNorm in ONE OpenMP region with ZERO intermediate tensor allocations.
+// x: [M, hc, H] (bf16/fp32), hc_fn: [W_out, hc*H] fp32 (W_out=(2+hc)*hc),
+// hc_scale: [3] fp32, hc_base: [W_out] fp32, norm_weight: [H] (bf16/fp32).
+// Returns {y_out [M, H] (x.dtype), post [M, hc] fp32, comb [M, hc, hc] fp32}.
+std::vector<torch::Tensor> mhc_pre_fused_cpu(
+    torch::Tensor x, torch::Tensor hc_fn, torch::Tensor hc_scale, torch::Tensor hc_base,
+    torch::Tensor norm_weight, int64_t hc, int64_t iters, double hc_eps,
+    double rms_eps, double norm_eps) {
+  TORCH_CHECK(x.device().is_cpu() && x.dim() >= 2, "x must be CPU >=2D");
+  TORCH_CHECK(hc > 0 && iters >= 0, "hc>0 and iters>=0 required");
+  auto xc = x.contiguous();
+  const int64_t M = xc.size(0);
+  int64_t W = 1;
+  for (int64_t d = 1; d < xc.dim(); ++d) W *= xc.size(d);
+  TORCH_CHECK(W > 0 && W % hc == 0, "x width must be positive and divisible by hc");
+  const int64_t H = W / hc;
+  const int64_t W_out = (2 + hc) * hc;
+  const auto dt = xc.scalar_type();
+  TORCH_CHECK(dt == torch::kBFloat16 || dt == torch::kFloat32, "bf16/fp32 only");
+
+  auto y_out = torch::empty({M, H}, dt);
+  auto post_out = torch::empty({M, hc}, torch::kFloat32);
+  auto comb_out = torch::empty({M, hc, hc}, torch::kFloat32);
+  if (M == 0) return {y_out, post_out, comb_out};
+
+  auto hcfn_f = (hc_fn.scalar_type() == torch::kFloat32 && hc_fn.is_contiguous())
+                    ? hc_fn
+                    : hc_fn.to(torch::kFloat32).contiguous();
+  auto sc_f = (hc_scale.scalar_type() == torch::kFloat32 && hc_scale.is_contiguous())
+                  ? hc_scale
+                  : hc_scale.to(torch::kFloat32).contiguous();
+  auto ba_f = (hc_base.scalar_type() == torch::kFloat32 && hc_base.is_contiguous())
+                  ? hc_base
+                  : hc_base.to(torch::kFloat32).contiguous();
+  auto nw_f = (norm_weight.scalar_type() == torch::kFloat32 && norm_weight.is_contiguous())
+                  ? norm_weight
+                  : norm_weight.to(torch::kFloat32).contiguous();
+
+  TORCH_CHECK(hcfn_f.size(0) == W_out && hcfn_f.size(1) == W, "hc_fn shape mismatch");
+  TORCH_CHECK(sc_f.numel() == 3 && ba_f.numel() == W_out && nw_f.numel() == H, "param size mismatch");
+
+  const uint8_t* xp = static_cast<const uint8_t*>(xc.data_ptr());
+  const size_t es = (dt == torch::kFloat32) ? 4 : 2;
+  const float* fp_w = hcfn_f.data_ptr<float>();
+  const float* sc = sc_f.data_ptr<float>();
+  const float* ba = ba_f.data_ptr<float>();
+  const float* nwp = nw_f.data_ptr<float>();
+  uint8_t* yp = static_cast<uint8_t*>(y_out.data_ptr());
+  float* postp = post_out.data_ptr<float>();
+  float* combp = comb_out.data_ptr<float>();
+
+  const float inv_W = 1.f / static_cast<float>(W);
+  const float inv_H = 1.f / static_cast<float>(H);
+  const float rms_e = static_cast<float>(rms_eps);
+  const float norm_e = static_cast<float>(norm_eps);
+  const float e = static_cast<float>(hc_eps);
+  const int64_t grain = (M <= 4) ? M : 1;
+
+  at::parallel_for(0, M, grain, [&](int64_t m0, int64_t m1) {
+    std::vector<float> xbuf((size_t)W);
+    std::vector<float> ybuf((size_t)H);
+    std::vector<float> mixes((size_t)W_out);
+    std::vector<float> pre((size_t)hc);
+    std::vector<float> C((size_t)(hc * hc));
+    std::vector<float> rs((size_t)hc), cs((size_t)hc);
+
+    for (int64_t m = m0; m < m1; ++m) {
+      // 1) Load x[m] once into L1-resident xbuf + compute rsqrt
+      row_to_f32(xp + (size_t)m * (size_t)W * es, dt, xbuf.data(), W);
+      const float rsqrt_x = 1.f / std::sqrt(sum_sq_f32(xbuf.data(), W) * inv_W + rms_e);
+
+      // 2) Project mixes[0..W_out) = (xbuf @ hc_fn^T) * rsqrt_x (4-row unrolled AVX-512 FMA)
+      int64_t o = 0;
+#if defined(__AVX512F__)
+      for (; o + 4 <= W_out; o += 4) {
+        const float* w0 = fp_w + (o + 0) * W;
+        const float* w1 = fp_w + (o + 1) * W;
+        const float* w2 = fp_w + (o + 2) * W;
+        const float* w3 = fp_w + (o + 3) * W;
+        __m512 a0 = _mm512_setzero_ps(), a1 = _mm512_setzero_ps();
+        __m512 a2 = _mm512_setzero_ps(), a3 = _mm512_setzero_ps();
+        int64_t k = 0;
+        for (; k + 16 <= W; k += 16) {
+          __m512 vx = _mm512_loadu_ps(xbuf.data() + k);
+          a0 = _mm512_fmadd_ps(vx, _mm512_loadu_ps(w0 + k), a0);
+          a1 = _mm512_fmadd_ps(vx, _mm512_loadu_ps(w1 + k), a1);
+          a2 = _mm512_fmadd_ps(vx, _mm512_loadu_ps(w2 + k), a2);
+          a3 = _mm512_fmadd_ps(vx, _mm512_loadu_ps(w3 + k), a3);
+        }
+        float s0 = _mm512_reduce_add_ps(a0), s1 = _mm512_reduce_add_ps(a1);
+        float s2 = _mm512_reduce_add_ps(a2), s3 = _mm512_reduce_add_ps(a3);
+        for (; k < W; ++k) {
+          float xv = xbuf[k];
+          s0 += xv * w0[k]; s1 += xv * w1[k]; s2 += xv * w2[k]; s3 += xv * w3[k];
+        }
+        mixes[o + 0] = s0 * rsqrt_x;
+        mixes[o + 1] = s1 * rsqrt_x;
+        mixes[o + 2] = s2 * rsqrt_x;
+        mixes[o + 3] = s3 * rsqrt_x;
+      }
+#endif
+      for (; o < W_out; ++o) {
+        const float* wo = fp_w + o * W;
+        float s = 0.f;
+        for (int64_t k = 0; k < W; ++k) s += xbuf[k] * wo[k];
+        mixes[o] = s * rsqrt_x;
+      }
+
+      // 3) In-place L1-resident Sinkhorn (exact oracle eps placement)
+      float* pm_out = postp + m * hc;
+      for (int64_t h = 0; h < hc; ++h) {
+        pre[h] = 1.f / (1.f + std::exp(-(mixes[h] * sc[0] + ba[h]))) + e;
+        pm_out[h] = 2.f / (1.f + std::exp(-(mixes[hc + h] * sc[1] + ba[hc + h])));
+      }
+      for (int64_t i = 0; i < hc; ++i)
+        for (int64_t j = 0; j < hc; ++j) {
+          int64_t idx = 2 * hc + i * hc + j;
+          C[i * hc + j] = mixes[idx] * sc[2] + ba[idx];
+        }
+      for (int64_t i = 0; i < hc; ++i) {
+        float mx = -INFINITY;
+        for (int64_t j = 0; j < hc; ++j) mx = std::max(mx, C[i * hc + j]);
+        float s = 0.f;
+        for (int64_t j = 0; j < hc; ++j) { C[i * hc + j] = std::exp(C[i * hc + j] - mx); s += C[i * hc + j]; }
+        for (int64_t j = 0; j < hc; ++j) C[i * hc + j] = C[i * hc + j] / s + e;
+      }
+      for (int64_t j = 0; j < hc; ++j) { cs[j] = 0.f; for (int64_t i = 0; i < hc; ++i) cs[j] += C[i * hc + j]; }
+      for (int64_t i = 0; i < hc; ++i)
+        for (int64_t j = 0; j < hc; ++j) C[i * hc + j] = C[i * hc + j] / (cs[j] + e);
+      for (int64_t it = 0; it < iters - 1; ++it) {
+        for (int64_t i = 0; i < hc; ++i) { rs[i] = 0.f; for (int64_t j = 0; j < hc; ++j) rs[i] += C[i * hc + j]; }
+        for (int64_t i = 0; i < hc; ++i)
+          for (int64_t j = 0; j < hc; ++j) C[i * hc + j] = C[i * hc + j] / (rs[i] + e);
+        for (int64_t j = 0; j < hc; ++j) { cs[j] = 0.f; for (int64_t i = 0; i < hc; ++i) cs[j] += C[i * hc + j]; }
+        for (int64_t i = 0; i < hc; ++i)
+          for (int64_t j = 0; j < hc; ++j) C[i * hc + j] = C[i * hc + j] / (cs[j] + e);
+      }
+      std::memcpy(combp + m * hc * hc, C.data(), (size_t)(hc * hc) * sizeof(float));
+
+      // 4) Fused hc_combine + RMSNorm directly from still-L1-resident xbuf
+      float ssq_y = 0.f;
+      int64_t h = 0;
+#if defined(__AVX512F__)
+      __m512 vssq = _mm512_setzero_ps();
+      for (; h + 16 <= H; h += 16) {
+        __m512 acc = _mm512_mul_ps(_mm512_set1_ps(pre[0]), _mm512_loadu_ps(xbuf.data() + h));
+        for (int64_t k = 1; k < hc; ++k) {
+          acc = _mm512_fmadd_ps(_mm512_set1_ps(pre[k]), _mm512_loadu_ps(xbuf.data() + k * H + h), acc);
+        }
+        _mm512_storeu_ps(ybuf.data() + h, acc);
+        vssq = _mm512_fmadd_ps(acc, acc, vssq);
+      }
+      ssq_y = _mm512_reduce_add_ps(vssq);
+#endif
+      for (; h < H; ++h) {
+        float acc = 0.f;
+        for (int64_t k = 0; k < hc; ++k) acc += pre[k] * xbuf[k * H + h];
+        ybuf[h] = acc;
+        ssq_y += acc * acc;
+      }
+      const float rsqrt_y = 1.f / std::sqrt(ssq_y * inv_H + norm_e);
+      int64_t h2 = 0;
+#if defined(__AVX512F__)
+      __m512 vrs = _mm512_set1_ps(rsqrt_y);
+      for (; h2 + 16 <= H; h2 += 16) {
+        __m512 v = _mm512_mul_ps(_mm512_loadu_ps(ybuf.data() + h2), vrs);
+        v = _mm512_mul_ps(v, _mm512_loadu_ps(nwp + h2));
+        _mm512_storeu_ps(ybuf.data() + h2, v);
+      }
+#endif
+      for (; h2 < H; ++h2) ybuf[h2] = ybuf[h2] * rsqrt_y * nwp[h2];
+      f32_to_row(ybuf.data(), yp + (size_t)m * (size_t)H * es, dt, H);
+    }
+  });
+  return {y_out, post_out, comb_out};
+}
+
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
   m.def("fused_q_norm_rope_cpu", &fused_q_norm_rope_cpu, "AVX-512 fused Q RMSNorm + interleaved RoPE");
   m.def("fused_rope_inplace_cpu", &fused_rope_inplace_cpu, "AVX-512 in-place interleaved RoPE");
@@ -406,4 +584,5 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
   m.def("mhc_post_cpu", &mhc_post_cpu, "AVX-512 fused MHC post combine");
   m.def("mhc_combine_rmsnorm_cpu", &mhc_combine_rmsnorm_cpu, "AVX-512 fused MHC combine + RMSNorm");
   m.def("mhc_pre_prologue_cpu", &mhc_pre_prologue_cpu, "AVX-512 fused MHC pre flatten+rmsnorm+linear");
+  m.def("mhc_pre_fused_cpu", &mhc_pre_fused_cpu, "Single-region fused hc_pre prologue + Sinkhorn + combine + RMSNorm");
 }
