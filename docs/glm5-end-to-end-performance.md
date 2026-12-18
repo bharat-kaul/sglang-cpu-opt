@@ -188,3 +188,21 @@ Fixing the two root causes identified by `431517`–`431523` — (1) making `qua
 | **16** | `965.3 ms` | `907.2 ms` (17.64 agg) | `1.06×` | **`812.9 ms`** | **`19.68`** | **`1.12×`** | **`1.19×`** |
 | **32** | `1,340.6 ms` | `1,256.7 ms` (25.46 agg) | `1.07×` | **`1,078.0 ms`** | **`29.68`** | **`1.17×`** | **`1.24×`** |
 | **64** | `1,961.6 ms` | `1,859.5 ms` (34.42 agg) | `1.05×` | **`1,440.0 ms`** | **`44.44`** | **`1.29×`** | **`1.36×`** |
+
+### Certified Group-128 W8A8 INT8 (`95.45%` Full GSM8K) & Lossless BF16 `DP6-Attn + EP6-MoE` on EMR vs. GNR
+
+To eliminate FP8's software `decode_vec` bottleneck on both EMR and GNR without any BIOS change, we evaluated two complementary native-AMX paths on the exact same 45-layer checkpoint:
+1. **Opt-in Group-128 W8A8 AMX-INT8 MoE (`moe_parexp_int8_g128`, `main` `4792641`, `1×128` activation & weight scales, zero software `decode_vec`, `TDPBSSD`):**
+   - **Full 1,319-question GSM8K signoff (`433689_[0-13]`, exact unified binary `glm5_cpu_ops_8c829374c8f152d8.so`, `eager == 0`):** **`1,259 / 1,319 (95.45%)`** — **`+0.38 pp` above the H200 GPU FP8 oracle (`95.07%`)** and **`+0.38 pp` above D10c FP8 (`95.07%`)** (`1,313` valid, `4` invalid, `2` truncated; **`3.126 tok/s`** mean decode across `72,041` tokens in **`9.53` EMR node-hours**, **`11.14×` lower** than TP1).
+2. **Lossless AMX-BF16 `TP=1 (DP6-Attn) + EP6-MoE` (`job 433380`, all 6 GNR SNC-3 domains / all 24 DDR5 channels = `1,358 GB/s`, `~110 GiB`/SNC, zero attention all-reduce, 100% lossless vs. FP8, `16/16` exact Q256 tokens):**
+   - Unlocks **`1.72–1.91×`** GNR-over-EMR BF16 (**`1.57–1.92×`** over EMR FP8) at `B = 8..64`, reaching **`66.23 aggregate tok/s` at `B = 64`** (`MoE 2.21×`, `MLA 2.08×`).
+
+| Batch | EMR FP8 TP2 (`431526`) | EMR BF16 TP2 (`433339`) | **EMR INT8-G128 TP2 (`433690`)** | **GNR INT8-G128 TP4 (`433691`)** | **GNR BF16 `DP6+EP6` (`433380`, `24t×6`)** | Best GNR / EMR FP8 |
+|---:|---:|---:|---:|---:|---:|---:|
+| **B=1** | `264.4 ms` (3.78) | `345.9 ms` (2.89) | `291.4 ms` (3.43) | **`218.5 ms` (`4.58 tok/s`)** | `295.6 ms` (3.38) | **`1.21×`** (`14.45×` vs D0) |
+| **B=2** | **`249.1 ms`** (8.03) | — | `257.2 ms` (7.78) | `265.2 ms` (7.54) | — | `0.94×` |
+| **B=4** | `457.0 ms` (8.75) | — | `441.2 ms` (9.07) | **`397.3 ms` (`10.07 agg`)** | — | **`1.15×`** |
+| **B=8** | `653.1 ms` (12.25) | `777.9 ms` (10.28) | `618.5 ms` (12.94) | `507.1 ms` (15.78) | **`408.0 ms` (`19.61 agg`)** | **`1.60×`** (`1.91×` vs EMR BF16) |
+| **B=16** | `907.2 ms` (17.64) | — | **`750.4 ms` (`21.32 agg`)** | `787.7 ms` (20.31) | — | `1.15×` |
+| **B=32** | `1,256.7 ms` (25.46) | `1,370.1 ms` (23.36) | `980.4 ms` (`32.64 agg`, `1.28×`) | `1,062.6 ms` (30.11) | **`798.7 ms` (`40.07 agg`)** | **`1.57×`** (`1.72×` vs EMR BF16) |
+| **B=64** | `1,859.5 ms` (34.42) | `1,782.6 ms` (35.90) | `1,220.1 ms` (`52.45 agg`, `1.52×`) | `1,361.6 ms` (47.00) | **`966.4 ms` (`66.23 agg`)** | **`1.92×`** (`1.84×` vs EMR BF16) |
