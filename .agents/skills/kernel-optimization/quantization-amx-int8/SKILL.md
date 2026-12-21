@@ -128,6 +128,20 @@ sub-8-bit layout (DSV4: `fused_experts_cpu` asserts `packed_w1.size(2)==packed_K
 - **Sequence:** source-conformed native-storage baseline → approved additional precision
   variants, each validated independently. Do not replace the original contract with a
   higher-precision baseline by default.
+## Bridging Missing Hardware Matrix-Precision ISAs (The Software-Unpack Trap)
+
+When a checkpoint ships in a reduced floating-point precision (e.g., **FP8 E4M3**) that the target CPU lacks native hardware matrix instructions for, per-tile **software unpack** (`FP8 → BF16` in SIMD registers before feeding a BF16 matrix unit) can silently turn a nominal memory-bound decode into a **per-core SIMD-unpack-bound** op. Symptom: doubling memory channels or cores across a newer CPU generation barely moves MoE latency because per-core unpack throughput is identical across generations.
+
+**Two portable, zero-software-unpack escape hatches** (choose based on accuracy budget and per-domain RAM `C_dom`):
+
+1. **Group-Scaled W8A8 on Native Hardware INT8 Matrix Units (e.g., AMX `TDPBSSD` / future INT8 matrix ISA):**
+   - **Never stop at naive per-token / per-channel INT8** if accuracy drops: channel-wise activation outliers in post-SiLU/residual hidden states crush non-outlier channels under a single per-token scale and can perturb stop/EOS probabilities.
+   - **Match the checkpoint's group structure (`1 × G` activation scales + `1 × G` weight scales, e.g., `G = 128`):** isolates activation and weight outliers to each `G`-element dot product with zero offline calibration, only `~3%` scale overhead, **1 byte/weight** RAM footprint, **zero software unpack**, and **`2×` matrix-unit peak** over BF16.
+   - **Gate:** validate on full-set task accuracy against the native-precision oracle (requires user approval as a precision change). *(Worked instance: Group-128 W8A8 AMX-INT8 on GLM-5.3-Flash passed full 1,319-Q GSM8K at `95.45%` vs. `95.07%` GPU oracle while delivering `1.52×` E2E at B=64 on EMR and `218.5 ms` B=1 on GNR.)*
+2. **Lossless Native-Precision Widen + Expert Parallelism (`EP` across all `N_domains`):**
+   - When `1 / N_domains` of the widened weights (e.g., BF16) fits comfortably inside per-domain RAM `C_dom` with KV headroom, load-time dequant to native hardware matrix precision + `DP(N_domains)-Attn + EP(N_domains)-MoE` removes 100% of software unpack with **zero quantization accuracy risk** and engages all memory channels at high batch. *(Worked instance: GNR BF16 `DP6+EP6` fit in `~110 GiB / 251 GiB` per SNC and hit `66.23 agg tok/s` = `1.92×` EMR FP8 at B=64.)*
+   - Always verify exact shared-expert vs. routed-expert scaling invariants (e.g., `routed * s + shared * 1.0`) with an independent FP32 reference before running task accuracy.
+
 - **The dequant bridge is UNVERIFIED until a numeric parity gate passes.** Whether you dequant at
   load for an oracle fixture or per-tile in production, the fp4→bf16 decode (scale layout, nibble order,
   group/block size, VNNI prepack, SwiGLU gate/up split) fails SILENTLY when wrong — plausible

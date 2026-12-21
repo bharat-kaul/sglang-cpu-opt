@@ -185,6 +185,21 @@ regresses before full-socket/full-node (GLM-5.3-Flash: `64t` and `128t` regresse
 `block64_handoff.moe` ran 8 sequential per-expert OpenMP regions over cross-socket interleaved memory),
 record the exact scaling blocker as a top-ranked gap-ledger item rather than stopping at 16 cores.
 
+## Multi-Domain / Sub-NUMA (SNC / Chiplet) Parallelism Selection (Architecture-Agnostic)
+
+Modern multi-socket and chiplet CPUs expose **`N_domains` memory/cache domains** (`lscpu` / `numactl --hardware`: e.g., 2 domains on 2-socket flat CPUs, 6 domains on 2-socket SNC-3 CPUs, or `8+` on future chiplet generations), often under fixed BIOS settings you cannot change. Treat `N_domains`, per-domain RAM `C_dom`, per-domain physical cores `P_dom`, and per-domain local BW `BW_dom` as **probed parameters** (`uarch-perf-probe`), never hardcoded constants:
+
+1. **Strict domain-local OpenMP invariant (never span one thread pool across domains):**
+   - Pin **physical cores only** (`--physcpubind=<local_phys_cores>`, excluding SMT siblings) and bind memory strictly to the same domain (`--membind=<d>`).
+   - Spanning a single OpenMP pool across multiple SNC/chiplet domains with passive/spin barriers triggers severe barrier collapse (`6–10×` latency inflation) and cross-domain memory hops.
+   - Cross-domain memory interleaving (`--interleave=d0,d1,...`) under a single rank is also slower than strict 1-rank-per-domain `--membind` once per-rank weights fit in `C_dom`.
+2. **Choosing between Tensor Parallelism (TP) and Hybrid Data+Expert Parallelism (`DP-Attn + EP-MoE`) given `N_domains`:**
+   - **Check capacity first:** `weights_per_rank + KV_and_state_per_rank + packing_headroom < C_dom`. If a TP2 rank approaches `C_dom` (e.g., `~250 GiB` in a `251 GiB` domain), weights spill across domains during packing and destroy local BW.
+   - **Low-batch latency (`B = 1..4`):** pick the **largest `TP`** (`TP ≤ N_domains`, 1 rank/domain) that evenly divides attention heads (`H % TP == 0`) and fits `C_dom`. Every token gets `TP × BW_dom` local bandwidth across `TP` domains. *(Worked instance: TP4 across 4 of 6 GNR SNC-3 domains beat TP2 by `1.38×` at B=1.)*
+   - **High-batch throughput (`B ≥ N_domains`) on MoE models when `H % N_domains != 0` but `E % N_domains == 0`:** do **not** leave `N_domains - TP` domains (33%+ of memory channels) idle! Use **`DP(N_domains)`-Attention (`TP=1` replicated non-routed weights per domain, each domain owning `B / N_domains` requests with ZERO attention all-reduce) + `EP(N_domains)`-MoE (`E / N_domains` routed experts per domain)** across **all `N_domains` domains**. This engages 100% of memory channels and cores, halves synchronization barriers (eliminating all attention all-reduces), and scales `mHC`/norm work linearly with `N_domains`. *(Worked instance: on 6-SNC GNR, `DP6-Attn + EP6-MoE` unlocked `1.84–1.92×` over EMR at B=8..64 with no BIOS change.)*
+3. **Probe live loaded frequency — never trust scheduler feature tags:**
+   - Before attributing any cross-generation gap to clock frequency, sample live `scaling_cur_freq` and `no_turbo` **during active decode/prefill** on the pinned cores. Scheduler tags (e.g., Slurm `notrb`) can disagree with actual loaded clocks and create false exonerations that hide real kernel/threading bottlenecks.
+
 ## Boundary with the other skills
 - `overhead-attribution` DECIDES this is the lever (kernel-tagged, far from floor, isolated-fast).
 - `sub-numa-clustering` owns the SNC math (domains, effective tp, capacity/divisibility).

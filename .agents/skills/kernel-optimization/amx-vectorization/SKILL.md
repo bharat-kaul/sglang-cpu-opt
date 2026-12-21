@@ -29,6 +29,9 @@ Probe via `lscpu` + `ONEDNN_VERBOSE=1` (expect `amx` primitive). Do NOT trust
 4. **VNNI operand layout:** B (and packed A) must be in VNNI/tile order for
    contiguous tile loads → see `weight-prepacking-brgemm`.
 
+5. **Small-M SIMD crossover inside grouped/MoE GEMMs (`rows ≤ M_cross`):**
+   In sparse/MoE grouped GEMMs, low-batch decode frequently yields active experts with **`rows = 1..4`**. Dispatching a `1×64` tile to a 16-row matrix-tile unit wastes `>75–94%` of the tile and pays tile-config/release overhead on every expert. Dispatch `rows ≤ 4` directly to a **SIMD dot-product microkernel** (e.g., AVX-512 `_mm512_dpbf16_ps` / equivalent vector dot on future CPUs) over the already-packed VNNI B-tile, and reserve hardware matrix tiles (`brgemm` / `TDP*`) for `rows > 4` (only calling `brgemm_release()` on threads that actually executed a matrix-tile call).
+
 ## Fallback
 If AMX absent but `avx512_bf16` present, use AVX-512 dot-product (lower peak);
 record the capability gap. If a needed ISA (e.g. AMX-FP16) exists in hardware but

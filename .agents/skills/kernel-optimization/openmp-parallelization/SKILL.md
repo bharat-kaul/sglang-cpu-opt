@@ -51,6 +51,18 @@ Expect ≥ 0.9 up to a single socket for a compute-bound op. If it collapses whe
 crossing a socket, you are NUMA-bound → stay single-socket or replicate weights
 per socket. Record the winning thread/affinity/NUMA config in the profile.
 
+## Op- & Batch-Adaptive Threading Inside C++ (Resolving Multi-Op Thread-Count Conflicts)
+
+A single global `OMP_NUM_THREADS` is **strictly suboptimal** on modern many-core CPUs when a forward pass mixes:
+- **Narrow-parallelism ops** (e.g., TP-sharded attention with `H_local = 10–16` heads, small norms, or tiny activation quantizations) whose barrier/wakeup floor peaks at `1–16` threads, and
+- **Wide-parallelism ops** (e.g., batched MoE grouped GEMMs with hundreds to thousands of `(expert, M_tile, N_tile)` work items) that need `24–32+` cores per domain to saturate memory bandwidth and matrix units.
+
+**Portable pattern (zero runtime pool thrash):**
+1. **Set global `OMP_NUM_THREADS` to the narrow-op sweet spot** (so third-party library GEMMs in attention/projections do not over-thread).
+2. **Pin enough physical cores per domain** (`--physcpubind`) for the widest op, and expand wide C++ loops explicitly via a compile-time/runtime **`#pragma omp parallel num_threads(op_nt)`** clause sized to `(batch_size, work_items)` — e.g., `B ≤ 2 → base`, `B = 4..8 → max(base, 24)`, `B ≥ 16 → max(base, 32)`. **Never** call `omp_set_num_threads()` repeatedly per layer (triggers libgomp team-rebind thrashing).
+3. **Keep tiny ops pure serial below their grain-size floor:** small-M activation quantization (`n_groups ≤ 256`), tiny norms (`rows ≤ 16`), and metadata ops must bypass OpenMP entirely so they neither pay fork-join latency nor trigger team-size transitions (`32 → 8 → 32`) between adjacent wide ops.
+4. **Use dynamic scheduling (`schedule(dynamic, chunk)`) when work items have skewed cost** (e.g., MoE experts receiving unequal token counts under `EP`/`TP` at medium-to-large batch).
+
 ## Anti-pitfalls
 - **Over-threading small work = inverse scaling (the grain-floor failure).** DeepSeek-V4 MoE
   `fused_experts_cpu` on a small token batch measured **0.1 ms @ 4 threads vs 2432 ms @ 60**
