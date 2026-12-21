@@ -1,0 +1,105 @@
+# Phase-0 Discovery, Op Decomposition, Dtype Audit, Scope & Coverage Gate
+# Model: nvidia/Nemotron-Labs-Cascade-3-30B-A3B (NemotronHForCausalLM)
+model: nvidia/Nemotron-Labs-Cascade-3-30B-A3B
+architecture: NemotronHForCausalLM
+checkpoint_revision: "69f8b672dd1512d2c3025183798d2276ef400c52"
+primary_reference: "/scratch/bkaul/models/Nemotron-Labs-Cascade-3-30B-A3B/modeling_nemotron_h.py"
+sglang_reference: "sglang/srt/models/nemotron_h.py (0.5.20.dev373+g5aab054ec)"
+checkpoint_bytes: 63155886464
+total_tensors: 6243
+
+layer_topology:
+  num_hidden_layers: 52
+  hybrid_override_pattern: "MEMEM*EMEMEM*EMEMEM*EMEMEM*EMEMEM*EMEMEMEM*EMEMEMEME"
+  counts:
+    mamba2: 23
+    moe: 23
+    attention: 6
+
+dtype_audit:
+  stored_dtypes: {BF16: 6220, F32: 23}
+  low_bit_inflation_traps: none
+  compute_mapping:
+    dense_and_moe_gemms: "stored BF16 -> native AMX BF16 (FP32 accum)"
+    mamba2_ssm_state: "FP32 state & FP32 chunked SSD / selective_state_update (per modeling_nemotron_h.py)"
+    moe_router: "FP32 linear + sigmoid + F32 e_score_correction_bias + top-6 + norm + scale 2.5"
+    rmsnorm_and_gated_norm: "FP32 variance/rsqrt/silu -> BF16 output"
+    attention_gqa: "NoPE (NO RoPE!), BF16 GQA 32Q/2KV head_dim=128"
+
+operating_point:
+  S: 1024
+  B_throughput: 32
+  B_latency_floor: 1
+  G: 128
+  primary_cpu: "emr (ddr5600, Xeon Platinum 8592+, 2x64c, 2 NUMA domains)"
+  secondary_cpu: "gnrap (Xeon 6980P, 2x128c, 6 SNC-3 domains)"
+
+coverage_gate:
+  verdict: GAP_ROUTE_TO_NEW_KERNEL_LEG
+  covered_ops:
+    - id: emb_lmhead
+      op: "Embedding + LM Head (131072 x 2688, BF16)"
+      status: COVERED
+      provider: "sgl_kernel / intel_amx VNNI BF16"
+    - id: rmsnorm
+      op: "NemotronHRMSNorm (53x, H=2688, eps=1e-5)"
+      status: COVERED
+      provider: "sgl_kernel.rmsnorm_cpu"
+    - id: attn_gqa_nope
+      op: "NemotronHAttention (6x, GQA 32Q/2KV, head_dim=128, NoPE)"
+      status: COVERED
+      provider: "intel_amx attention backend + VNNI QKV/O GEMM"
+    - id: mamba_proj
+      op: "Mamba-2 in_proj (2688->10304) & out_proj (4096->2688) (23x, BF16)"
+      status: COVERED
+      provider: "intel_amx VNNI BF16 GEMM"
+    - id: moe_shared_proj
+      op: "Shared Expert up_proj (2688->3712) & down_proj (3712->2688) (23x, BF16)"
+      status: COVERED
+      provider: "intel_amx VNNI BF16 GEMM"
+    - id: moe_router
+      op: "NemotronHTopkRouter (23x, FP32 linear 2688->128 + sigmoid + bias + top-6)"
+      status: COVERED_VERIFY_DISPATCH
+      provider: "FP32 linear + biased_grouped_topk_cpu (n_group=1, topk_group=1, sigmoid)"
+
+  gap_ops_phase1_authoring:
+    - id: K1_relu2_fused_moe
+      op: "Non-gated ReLU^2 FusedMoE (23x, 128 experts, top-6, H=2688, I=1856, BF16)"
+      weight_share_pct: 93.0
+      decode_b32_byte_share_pct: 86.7
+      prefill_flop_share_pct: 46.6
+      status: GAP
+      reason: "SGLang CPU fused_experts_cpu requires activation=='silu' and is_gated==True (unquant.py:786-787)"
+      donor: "ATen cpublas AMX BF16 BRGEMM + VNNI prepack + fused AVX-512 relu2 epilogue"
+      priority: 1
+    - id: K3_mamba2_selective_state_update
+      op: "Mamba-2 Decode Selective State Update (23x, H=64, D=64, N=128, G=8, FP32 state)"
+      decode_b32_byte_share_pct: 5.8
+      status: GAP
+      reason: "Triton-only in sglang/kernels/ops/mamba/triton_ops/mamba_ssm.py"
+      donor: "Custom single-pass AVX-512 C++ kernel over (B, H) reading/updating 2MB FP32 state once"
+      priority: 2
+    - id: K2_mamba2_chunk_scan
+      op: "Mamba-2 Prefill Chunked SSD (23x, H=64, D=64, N=128, G=8, chunk=128, FP32)"
+      prefill_time_budget_share_pct: 5.6
+      status: GAP
+      reason: "Triton-only in sglang/kernels/ops/mamba/triton_ops/mamba_ssm.py"
+      donor: "sglang/kernels/aot/csrc/cpu/mamba/fla.cpp structure + ATen/oneDNN FP32 GEMM + AVX-512 decay"
+      priority: 3
+    - id: K4_mamba2_gated_rmsnorm
+      op: "Mixer2RMSNormGated (23x, D=4096, group_size=512, norm_before_gate=False, eps=1e-5)"
+      status: GAP
+      reason: "Triton-only in mixer2_rms_norm_gated.py"
+      donor: "Single-pass AVX-512 C++ fused x*silu(z) + group-RMSNorm (FP32 accum, BF16 I/O)"
+      priority: 4
+    - id: K5_causal_conv1d_and_relu2
+      op: "Causal Conv1d (23x, C=6144, k=4, silu) + Shared-Expert ReLU^2"
+      status: GAP_OR_ROUTING
+      reason: "mamba.py lacks is_cpu() import for causal_conv1d; verify sgl_kernel CPU conv.cpp or ship fused C++ AVX-512"
+      donor: "sglang/kernels/aot/csrc/cpu/mamba/conv.cpp"
+      priority: 5
+
+  runtime_substrate_phase2:
+    - "HybridLinearAttnBackend + Mamba2AttnBackend CPU support paired with intel_amx full-attention backend (plugin-only, no sglang/ fork)"
+    - "CPU-native replacements for Triton mamba_state_indices / mamba_state_scatter helpers"
+    - "Cross-request Mamba conv/SSM state persistence and request-pool indexing (3 serving axes)"

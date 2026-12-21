@@ -1,0 +1,82 @@
+{
+  "schema_version": "1.0",
+  "planned_at_utc": "2026-12-21T08:41:00Z",
+  "inventory_captured_at_utc": "2026-12-21T08:39:07Z",
+  "model": "nvidia/Nemotron-Labs-Cascade-3-30B-A3B",
+  "checkpoint_path": "/scratch/bkaul/models/Nemotron-Labs-Cascade-3-30B-A3B",
+  "tp_constraints": {
+    "num_attention_heads": 32,
+    "num_key_value_heads": 2,
+    "mamba_num_heads": 64,
+    "mamba_n_groups": 8,
+    "n_routed_experts": 128,
+    "legal_tp_sizes": [1, 2],
+    "note": "num_key_value_heads=2 caps legal TP without KV replication at TP<=2; TP=1 is preferred (zero all-reduce, fits 1 NUMA domain and 1 H200 GPU)."
+  },
+  "memory_budgets": {
+    "cpu_emr_tp1_per_domain": {
+      "tp": 1,
+      "resource": "emr_ddr5600",
+      "weights_bf16_bytes": 63155886464,
+      "load_prepack_transient_bytes": 16000000000,
+      "kv_cache_b32_s1152_bytes": 240000000,
+      "mamba2_state_b32_bytes": 1600000000,
+      "activations_and_capture_bytes": 4500000000,
+      "peak_bytes": 85495886464,
+      "domain_capacity_bytes": 540630000000,
+      "headroom_bytes": 455134113536
+    },
+    "gpu_h200_tp1_per_rank": {
+      "tp": 1,
+      "resource": "h200",
+      "weights_bf16_bytes": 63155886464,
+      "load_transient_bytes": 6000000000,
+      "kv_cache_b32_s1152_bytes": 240000000,
+      "mamba2_state_b32_bytes": 1600000000,
+      "activations_and_capture_bytes": 4500000000,
+      "peak_bytes": 75495886464,
+      "rank_capacity_bytes": 150754820096,
+      "headroom_bytes": 75258933632
+    }
+  },
+  "waves": [
+    {
+      "name": "gpu_oracle_and_anchors",
+      "resource": "h200",
+      "tp": 1,
+      "max_concurrent_jobs": 1,
+      "max_concurrent_checkpoint_readers": 1,
+      "purpose": "Phase-0 GPU oracle bring-up, per-(layer,sub-op) capture, and Phase-3 GPU GSM8K/GPQA reference"
+    },
+    {
+      "name": "cpu_standalone_kernels",
+      "resource": "emr_ddr5600",
+      "tp": 1,
+      "max_concurrent_jobs": 4,
+      "max_concurrent_checkpoint_readers": 0,
+      "purpose": "Phase-1 parallel standalone C/C++ kernel sweeps & streaming benchmarks (no checkpoint read)"
+    },
+    {
+      "name": "cpu_e2e_and_accuracy",
+      "resource": "emr_ddr5600",
+      "tp": 1,
+      "max_concurrent_jobs": 4,
+      "max_concurrent_checkpoint_readers": 2,
+      "stagger_until_engine_ready": true,
+      "purpose": "Phase-2 E2E A/B (proxy + full depth) and Phase-3 staggered CPU GSM8K/GPQA shards"
+    },
+    {
+      "name": "gnrap_secondary_confirm",
+      "resource": "gnrap",
+      "tp": 1,
+      "max_concurrent_jobs": 1,
+      "max_concurrent_checkpoint_readers": 1,
+      "purpose": "Secondary GNR-AP live probe + standalone & E2E confirmation"
+    }
+  ],
+  "refresh_policy": {
+    "recheck_before_every_submit": true,
+    "verify_allocated_node_before_load": true,
+    "immutable_output_paths_per_job_id": true
+  }
+}

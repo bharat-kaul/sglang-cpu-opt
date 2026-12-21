@@ -1,0 +1,87 @@
+{
+  "schema_version": "1.0",
+  "captured_at_utc": "2026-12-21T08:39:07Z",
+  "freshness_max_age_sec": 3600,
+  "model": "nvidia/Nemotron-Labs-Cascade-3-30B-A3B",
+  "checkpoint_revision": "69f8b672dd1512d2c3025183798d2276ef400c52",
+  "checkpoint_bytes": 63155886464,
+  "kpi": {
+    "mode": "both_throughput_and_b1_latency",
+    "operating_point": {"S": 1024, "B_throughput": 32, "B_latency_floor": 1, "G": 128},
+    "primary_cpu_class": "emr_ddr5600",
+    "secondary_cpu_class": "gnrap",
+    "accuracy_route": "both_gsm8k_equiv_then_gpqa_diamond"
+  },
+  "cpus": {
+    "emr_ddr5600": {
+      "partition": "emr",
+      "constraint": "ddr5600",
+      "probed_node": "pcl-sprh01.sc.intel.com",
+      "model_name": "INTEL(R) XEON(R) PLATINUM 8592+",
+      "idle_nodes_at_capture": 16,
+      "total_nodes_in_partition": 32,
+      "sockets": 2,
+      "physical_cores_per_socket": 64,
+      "smt_threads_per_core": 2,
+      "numa_domains": 2,
+      "ram_bytes_per_domain": 540630000000,
+      "isa": ["avx512f", "avx512_bf16", "avx512_fp16", "avx512_vnni", "avx_vnni", "amx_tile", "amx_bf16", "amx_int8"],
+      "governor": "performance",
+      "calibration_status": "prior_from_pcl_spr08_needs_ddr5600_upp_refresh",
+      "prior_calibration_path": "plugin/validate/results/machine_constants_emr.json"
+    },
+    "gnrap": {
+      "partition": "gnrap",
+      "probed_node": "pcl-gnrap01 (historical profile)",
+      "model_name": "Intel Xeon 6980P",
+      "idle_nodes_at_capture": 1,
+      "total_nodes_in_partition": 1,
+      "sockets": 2,
+      "physical_cores_per_socket": 128,
+      "smt_threads_per_core": 2,
+      "numa_domains": 6,
+      "ram_bytes_per_domain": 268435456000,
+      "isa": ["avx512f", "avx512_bf16", "amx_tile", "amx_bf16", "amx_int8"],
+      "calibration_status": "prior_profile_needs_live_probe_before_gnrap_run",
+      "prior_calibration_path": ".agents/skills/kernel-optimization/cpu-gemm-amx-bf16/assets/hardware-profiles/granite-rapids-6980p.yaml"
+    }
+  },
+  "gpus": {
+    "h200": {
+      "partition": "h200",
+      "probed_node": "pcl-kini02.sc.intel.com",
+      "gpu_model": "NVIDIA H200 NVL",
+      "gpus_per_node": 8,
+      "vram_bytes_per_gpu": 150754820096,
+      "driver_version": "595.71.05",
+      "host_ram_available_bytes": 2094870396928,
+      "gres_request_syntax": "--gres=gpu:h200:1",
+      "permissible_tp_layouts": [1, 2]
+    }
+  },
+  "scheduler": {
+    "type": "slurm",
+    "max_wall_time": "1-00:00:00",
+    "partitions_queried": ["emr", "gnrap", "h100", "h200"]
+  },
+  "storage": {
+    "scratch_path": "/scratch/bkaul",
+    "scratch_mount_source": "192.168.6.202:/scratch",
+    "scratch_fstype": "nfs4",
+    "scratch_is_local": false,
+    "scratch_free_bytes": 84662393000000,
+    "nfs_home_free_bytes": 20890720000000,
+    "max_concurrent_shared_checkpoint_readers": 2
+  },
+  "software": {
+    "cpu_venv": "/scratch/bkaul/venvs/sglang-cpu",
+    "lmeval_venv": "/scratch/bkaul/venvs/lmeval",
+    "torch_cpu": "2.12.0+cpu",
+    "sglang_cpu": "0.5.20.dev373+g5aab054ec",
+    "compiler": "g++ (GCC) 14.3.1 20251022",
+    "gpu_container_runtime": "podman",
+    "gpu_podman_root": "/scratch/bkaul/podman/root",
+    "gpu_podman_runroot": "/scratch/bkaul/podman/runroot",
+    "gpu_sglang_image": "docker.io/lmsysorg/sglang:v0.5.20-cu130"
+  }
+}
