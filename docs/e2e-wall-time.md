@@ -11,25 +11,29 @@ Auditing the `main` serving path uncovered three wiring/fusion gaps: (1) serving
 
 - **Stage 1 (All-C++/AVX-512 wiring):** fixed duplicate `indexer_topk`, added zero-copy `indexer_logits_shared`, replaced scalar `sparse_attend_masked` with per-query active-key-compacted oneDNN SGEMM + AVX-512 `exp512_ps`, and ported Q/K norm+RoPE and MHC pre/combine+norm/post to AVX-512 C++ ([dsv4_elementwise.cpp](../plugin/kernels/dsa_pilot/dsv4_elementwise.cpp)).
 - **Stage 2 (Single-region cooperative MoE + Socket-local TP2):** collapsed all 4 routed MXFP4 MoE stages and all 3 shared-expert stages into **one `#pragma omp parallel` region** per call with flat dynamic `(mb, nb)` decode scheduling ([dsv4_moe_single_region.h](../plugin/kernels/dsv4_moe_single_region.h), verified **bit-exact** `max_diff = 0.0` against the original multi-region path), plus dual-socket local-DRAM **TP2** (`32t/rank`, 64 cores total).
+- **M1 + M2 Follow-Up Mitigations (2026-12-20, Job `437586` + GSM8K `437602`):**
+  - **M1 (`mhc_pre_fused_cpu`):** fused `hc_pre` prologue + 20-iter Sinkhorn + `hc_combine` + RMSNorm into one OpenMP region with zero intermediate allocations (2.03–3.83× standalone on EMR `433312`).
+  - **M2 (`sparse_attend_masked_bf16_amx`):** native BF16 Intel AMX `_tile_dpbf16ps` active-key-compacted sparse attention with zero FP32 Q/KV upcast (1.28–1.66× standalone on EMR `433312`).
+  - **3-node EMR paired A/B (`437586`, `stage12_m12 / stage12_prev`):** **+5.5% to +12.2% prefill** and **+6.4% to +23.8% decode** on top of Stage 1+2 (`B32/S128`: **214.6 tok/s prefill / 46.4 tok/s decode** on 1 socket; `B1/S1024`: **191.5 tok/s prefill / 5.86 tok/s decode**, **1.238×** decode). Same-build **1,311-Q GSM8K (`437602`)**: **1,254 / 1,311 (95.65%, 0 invalid)**, **`eager == 0`** across all 8 shards (+0.76 pp over Stage 1+2, +0.68 pp over matched GPU 94.97%).
 
-![DeepSeek-V4-Flash Stage 1+2 real-weight EMR progression](https://bharat-kaul.github.io/sglang-cpu-opt/images/c9b05427ca675287eb00687ec65ffb87de0d029fcf9675d8790875378fc8b57e/docs/plots/dsv4_stage12_emr_v1.png)
+![DeepSeek-V4-Flash Stage 1+2 + M1/M2 real-weight EMR progression](https://bharat-kaul.github.io/sglang-cpu-opt/images/e0bf42c0c100c9a17d69a9316da8e7a22cfadd9df01febeb41c4a1606640d9e3/docs/plots/dsv4_stage12_emr_v2.png)
 
-[Open Stage 1+2 progression chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/c9b05427ca675287eb00687ec65ffb87de0d029fcf9675d8790875378fc8b57e/docs/plots/dsv4_stage12_emr_v1.png) if the embed is blank. · [Vector chart](plots/dsv4_stage12_emr_v1.svg) · [Committed JSON summary](../plugin/validate/results/dsv4_stage12_emr_429141_429142.json) · [Chart generator](../plugin/validate/plot_dsv4_stage12.py).
+[Open Stage 1+2 + M1/M2 progression chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/e0bf42c0c100c9a17d69a9316da8e7a22cfadd9df01febeb41c4a1606640d9e3/docs/plots/dsv4_stage12_emr_v2.png) if the embed is blank. · [Vector chart](plots/dsv4_stage12_emr_v2.svg) · [Stage 1+2 JSON](../plugin/validate/results/dsv4_stage12_emr_429141_429142.json) · [M1+M2 JSONs](../plugin/validate/results/stage12_m12) · [Chart generator](../plugin/validate/plot_dsv4_stage12.py).
 
-### 3-Node Replicated Real-Weight EMR Results (Jobs `429141` A/B Rotated Order + `429142` TP2)
+### 3-Node Replicated Real-Weight EMR Results (Jobs `429141`/`429142` + M1/M2 Paired A/B `437586`)
 
-| Workload | `base` (`main`, 1-sock 32t) | `stage1` (All-C++ AVX-512) | `stage12` (+1-Region MoE) | Paired `stage12 / base` (3-node range) | `stage12_tp2` (2-sock 64c) | `tp2 / base` |
+| Workload | `base` (`main`, 1-sock 32t) | `stage1` (All-C++ AVX-512) | `stage12` (+1-Region MoE) | **`stage12_m12` (+M1/M2 BF16 AMX)** | Paired `m12 / stage12` (3-node range) | `stage12_tp2` (2-sock 64c) |
 |---|---:|---:|---:|---:|---:|---:|
-| **B1 / S128 Prefill** | 60.98 tok/s | 65.53 tok/s (1.07×) | **72.85 tok/s** | **1.209×** [1.186–1.240×] | **95.87 tok/s** | **1.57×** |
-| **B1 / S128 Decode** | 4.91 tok/s (203.6 ms) | 5.24 tok/s (1.08×) | **5.35 tok/s** (186.8 ms) | **1.090×** [1.087–1.107×] | **5.76 tok/s** (173.5 ms) | **1.17×** |
-| **B32 / S128 Prefill** | 146.71 tok/s | 189.17 tok/s (1.28×) | **192.33 tok/s** | **1.295×** [1.282–1.320×] | **211.99 tok/s** | **1.44×** |
-| **B32 / S128 Decode** | 38.37 tok/s (834.1 ms) | 41.18 tok/s (1.07×) | **45.70 tok/s** (700.2 ms) | **1.191×** [1.106–1.284×] | **51.94 tok/s** (616.1 ms) | **1.35×** |
-| **B1 / S1024 Prefill** | 122.92 tok/s | 162.98 tok/s (1.32×) | **171.98 tok/s** | **1.425×** [1.372–1.443×] | **185.01 tok/s** | **1.51×** |
-| **B1 / S1024 Decode** | 4.76 tok/s (210.0 ms) | 5.03 tok/s (1.06×) | **5.38 tok/s** (185.7 ms) | **1.163×** [1.090–1.218×] | **5.60 tok/s** (178.7 ms) | **1.18×** |
-| **B64 / S128 Decode** | — | — | — | — | **72.95 tok/s** (877.3 ms) | — |
+| **B1 / S128 Prefill** | 60.98 tok/s | 65.53 tok/s (1.07×) | 72.85 tok/s (1.21×) | **77.69 tok/s** (**1.28×**) | **1.055×** [1.010–1.073×] | **95.87 tok/s** (1.57×) |
+| **B1 / S128 Decode** | 4.91 tok/s (203.6 ms) | 5.24 tok/s (1.08×) | 5.35 tok/s (1.09×) | **5.72 tok/s** (174.8 ms, **1.16×**) | **1.064×** [1.064–1.086×] | **5.76 tok/s** (1.17×) |
+| **B32 / S128 Prefill** | 146.71 tok/s | 189.17 tok/s (1.28×) | 192.33 tok/s (1.30×) | **214.55 tok/s** (**1.38×**) | **1.063×** [1.058–1.072×] | **211.99 tok/s** (1.44×) |
+| **B32 / S128 Decode** | 38.37 tok/s (834.1 ms) | 41.18 tok/s (1.07×) | 45.70 tok/s (1.19×) | **46.41 tok/s** (689.5 ms, **1.29×**) | **1.086×** [1.024–1.088×] | **51.94 tok/s** (1.35×) |
+| **B1 / S1024 Prefill** | 122.92 tok/s | 162.98 tok/s (1.32×) | 171.98 tok/s (1.43×) | **191.51 tok/s** (**1.60×**) | **1.122×** [1.104–1.125×] | **185.01 tok/s** (1.51×) |
+| **B1 / S1024 Decode** | 4.76 tok/s (210.0 ms) | 5.03 tok/s (1.06×) | 5.38 tok/s (1.16×) | **5.86 tok/s** (170.6 ms, **1.44×**) | **1.238×** [1.205–1.256×] | **5.60 tok/s** (1.18×) |
+| **B64 / S128 Decode** | — | — | — | — | — | **72.95 tok/s** (877.3 ms) |
 
-- **Strict dispatch provenance (`INTEL_CPU_DSV4_CK_STRICT=1`):** **`eager == 0`** across all 11 hot ops (`compressor`, `indexer`, `k_norm_rope`, `mhc_combine_norm`, `mhc_pre_prologue`, `moe`, `q_norm_rope`, `rope_inplace`, `sinkhorn`, `sparse_attend`, `topk`).
-- **Same-build full 1,311-question GSM8K signoff (jobs `429394` + `429395`, staggered 8 shards, 4.15 EMR node-hours):** **1,244 / 1,311 (94.89%)** with **0 invalid** answers and **`eager == 0`** across all 8 shards — **−0.08 pp** vs. matched GPU (**1,245 / 1,311 = 94.97%**) and **−0.15 pp** vs. prior cold/8t CPU (**1,246 / 1,311 = 95.04%**). [Committed GSM8K summary](../plugin/validate/results/dsv4_stage12_gsm8k_429394_429395.json).
+- **Strict dispatch provenance (`INTEL_CPU_DSV4_CK_STRICT=1`):** **`eager == 0`** across all hot ops including `mhc_pre_fused` and `sparse_attend_bf16_amx` on all 3 A/B nodes and all 8 GSM8K shards.
+- **Same-build full 1,311-question GSM8K signoff (M1+M2 job `437602`, staggered 8 shards, 3.72 EMR node-hours):** **1,254 / 1,311 (95.65%)** with **0 invalid** answers and **`eager == 0`** across all 8 shards — **+0.68 pp** vs. matched GPU (**1,245 / 1,311 = 94.97%**) and **+0.76 pp** vs. prior Stage 1+2 (`429394`/`429395`: **1,244 / 1,311 = 94.89%**). [M1+M2 GSM8K JSONs](../plugin/validate/results/stage12_m12/gsm8k_437602) · [Stage 1+2 GSM8K JSON](../plugin/validate/results/dsv4_stage12_gsm8k_429394_429395.json).
 
 ### Matched Real-Weight GNR Confirmation (`pcl-gnrap01`, Job `430918`, 3 Reps/Arm)
 

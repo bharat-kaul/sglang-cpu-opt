@@ -1,0 +1,53 @@
+{
+  "model": "/scratch/bkaul/models/DeepSeek-V4-Flash",
+  "num_shots": 8,
+  "shard_index": 2,
+  "num_shards": 8,
+  "done": 164,
+  "total": 164,
+  "partial": false,
+  "accuracy": 0.9512,
+  "correct": 156,
+  "invalid": 0,
+  "elapsed_s": 1666.9,
+  "acc_min": 0.0,
+  "verdict": "PASS",
+  "run_identity": {
+    "model": "/scratch/bkaul/models/DeepSeek-V4-Flash",
+    "device": "cpu",
+    "tp": 1,
+    "dtype": "bfloat16",
+    "quantization": null,
+    "num_shots": 8,
+    "max_new_tokens": 256,
+    "chunk_size": 32,
+    "chunked_prefill_size": 512,
+    "mem_fraction": 0.5,
+    "num_shards": 8,
+    "shard_index": 2,
+    "sampling_params": {
+      "temperature": 0.0,
+      "max_new_tokens": 256,
+      "stop": [
+        "Question",
+        "Assistant:"
+      ]
+    },
+    "git_sha": "0454e10af532f1e64a91bc712053c3352b6bad98",
+    "env_toggles": {
+      "INTEL_CPU_DSV4_DSA_CKERNEL": "1",
+      "INTEL_CPU_DSV4_CK_STRICT": "1",
+      "INTEL_CPU_DSV4_MXFP4_MOE": "1",
+      "INTEL_CPU_DSV4_DSA_CPU": "1",
+      "INTEL_CPU_DSV4_DECODE_THREADS": "32",
+      "INTEL_CPU_DSV4_CHUNK_ACCUM": "1",
+      "INTEL_CPU_DSV4_MXFP4_CLAMP": "1",
+      "INTEL_CPU_DSV4_SHARED_CLAMP": "1",
+      "CONTEXT_LEN": "4096",
+      "SWA_RATIO": "0.5",
+      "MAX_TOTAL_TOKENS": "131072"
+    },
+    "scorer": "extract_final_answer(task_gsm8k)",
+    "protocol_version": 2
+  }
+}

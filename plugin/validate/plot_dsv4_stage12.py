@@ -1,24 +1,28 @@
 #!/usr/bin/env python3
-"""Render DSv4 Stage 1+2 real-weight EMR progression chart from committed JSON summary."""
+"""Render DSv4 Stage 1+2 + M1/M2 real-weight EMR progression chart from committed JSON summaries."""
 import json
+import statistics
 import subprocess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 DATA = REPO / "plugin/validate/results/dsv4_stage12_emr_429141_429142.json"
-OUT_SVG = REPO / "docs/plots/dsv4_stage12_emr_v1.svg"
-OUT_PNG = REPO / "docs/plots/dsv4_stage12_emr_v1.png"
+M12_DIR = REPO / "plugin/validate/results/stage12_m12"
+OUT_SVG = REPO / "docs/plots/dsv4_stage12_emr_v2.svg"
+OUT_PNG = REPO / "docs/plots/dsv4_stage12_emr_v2.png"
 
 COLORS = {
     "base": "#c0504d",
     "stage1": "#d9822b",
     "stage12": "#18796e",
+    "stage12_m12": "#0e9f6e",
     "stage12_tp2": "#1d4f91",
 }
 LABELS = {
-    "base": "Base (main, 1-sock 32t)",
-    "stage1": "Stage 1 (all-C++ AVX-512)",
-    "stage12": "Stage 1+2 (+1-region MoE)",
+    "base": "Base (1-sock 32t)",
+    "stage1": "Stage 1 (all-C++)",
+    "stage12": "Stage 1+2 (1-reg MoE)",
+    "stage12_m12": "Stage 1+2+M1+M2 (BF16 AMX)",
     "stage12_tp2": "Stage 1+2 TP2 (2-sock 64c)",
 }
 
@@ -59,7 +63,14 @@ def main():
     d = json.loads(DATA.read_text())
     arms = d["arms"]
     paired = d["paired_speedups"]
-    W, H = 1240, 560
+
+    # Load 3-node replicated M1+M2 paired A/B (job 437586)
+    m12_nodes = {}
+    for f in sorted(M12_DIR.glob("ab_43758*_*.json")):
+        j = json.loads(f.read_text())
+        m12_nodes.setdefault(j["hostname"], {})[j["arm"]] = j
+
+    W, H = 1280, 565
 
     pref_groups = []
     dec_groups = []
@@ -67,41 +78,55 @@ def main():
         b_p = arms["base"]["workloads"][wk]["prefill_median"]
         s1_p = arms["stage1"]["workloads"][wk]["prefill_median"]
         s12_p = arms["stage12"]["workloads"][wk]["prefill_median"]
+        m12_p = statistics.median(m12_nodes[n]["stage12_m12"]["workloads"][wk]["prefill_tok_s_median"] for n in m12_nodes)
+        m12_p_pair = statistics.median(
+            m12_nodes[n]["stage12_m12"]["workloads"][wk]["prefill_tok_s_median"]
+            / m12_nodes[n]["stage12_prev"]["workloads"][wk]["prefill_tok_s_median"]
+            for n in m12_nodes
+        )
         tp2_p = arms["stage12_tp2"]["workloads"][wk]["prefill_median"]
         pref_groups.append((glabel, [
             ("base", b_p, ""),
             ("stage1", s1_p, f"{paired[wk]['stage1']['prefill_median']:.2f}x"),
             ("stage12", s12_p, f"{paired[wk]['stage12']['prefill_median']:.2f}x"),
+            ("stage12_m12", m12_p, f"{paired[wk]['stage12']['prefill_median'] * m12_p_pair:.2f}x"),
             ("stage12_tp2", tp2_p, f"{tp2_p / b_p:.2f}x"),
         ]))
 
         b_d = arms["base"]["workloads"][wk]["decode_median"]
         s1_d = arms["stage1"]["workloads"][wk]["decode_median"]
         s12_d = arms["stage12"]["workloads"][wk]["decode_median"]
+        m12_d = statistics.median(m12_nodes[n]["stage12_m12"]["workloads"][wk]["decode_tok_s_median"] for n in m12_nodes)
+        m12_d_pair = statistics.median(
+            m12_nodes[n]["stage12_m12"]["workloads"][wk]["decode_tok_s_median"]
+            / m12_nodes[n]["stage12_prev"]["workloads"][wk]["decode_tok_s_median"]
+            for n in m12_nodes
+        )
         tp2_d = arms["stage12_tp2"]["workloads"][wk]["decode_median"]
         dec_groups.append((glabel, [
             ("base", b_d, ""),
             ("stage1", s1_d, f"{paired[wk]['stage1']['decode_median']:.2f}x"),
             ("stage12", s12_d, f"{paired[wk]['stage12']['decode_median']:.2f}x"),
+            ("stage12_m12", m12_d, f"{paired[wk]['stage12']['decode_median'] * m12_d_pair:.2f}x"),
             ("stage12_tp2", tp2_d, f"{tp2_d / b_d:.2f}x"),
         ]))
 
     svg = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="DejaVu Sans, Arial, sans-serif">',
         f'<rect width="{W}" height="{H}" fill="#ffffff"/>',
-        '<text x="36" y="34" font-size="19" font-weight="700" fill="#0f172a">DeepSeek-V4-Flash Real-Weight EMR Progression — Stage 1 (All-C++ Wiring) + Stage 2 (1-Region MoE &amp; TP2)</text>',
-        '<text x="36" y="54" font-size="12" fill="#475569">3-node replicated medians (jobs 429141 A/B + 429142 TP2), 43L MXFP4 · Same-build GSM8K: 1,244/1,311 (94.89%, 0 invalid vs. GPU 94.97%) · eager=0 (11 ops)</text>',
+        '<text x="36" y="34" font-size="18.5" font-weight="700" fill="#0f172a">DeepSeek-V4-Flash Real-Weight EMR Progression — Stage 1 + Stage 2 + M1/M2 (Fused mHC &amp; BF16 AMX Sparse Attend)</text>',
+        '<text x="36" y="54" font-size="12" fill="#475569">3-node medians (429141/429142 + M1/M2 paired A/B 437586), 43L MXFP4 · Same-build GSM8K (437602): 1,254/1,311 (95.65%, 0 invalid vs. GPU 94.97%) · eager=0</text>',
     ]
     # Legend
     lx = 36
-    for arm in ("base", "stage1", "stage12", "stage12_tp2"):
+    for arm, step in [("base", 185), ("stage1", 185), ("stage12", 215), ("stage12_m12", 285), ("stage12_tp2", 260)]:
         svg.append(f'<rect x="{lx}" y="68" width="14" height="14" rx="2" fill="{COLORS[arm]}"/>')
         svg.append(f'<text x="{lx + 20}" y="79" font-size="11.5" fill="#1e293b">{LABELS[arm]}</text>')
-        lx += 275
+        lx += step
 
-    svg.append(draw_panel(64, 145, 535, 345, "Prefill Throughput (tok/s)", "Higher is better · Stage 1+2 paired up to 1.43x; TP2 up to 1.57x", pref_groups, 240.0, "tok/s"))
-    svg.append(draw_panel(665, 145, 535, 345, "Decode Throughput (tok/s)", "Higher is better · B32 Stage 1+2 paired 1.19x; TP2 1.35x (B64 TP2: 73.0 tok/s)", dec_groups, 64.0, "tok/s"))
-    svg.append('<text x="36" y="542" font-size="10.5" fill="#64748b">Source: plugin/validate/results/dsv4_stage12_emr_429141_429142.json · Base/Stage1/Stage1+2: 1-socket 32t paired on same 3 nodes; TP2: 2-socket 64c local DRAM.</text>')
+    svg.append(draw_panel(64, 145, 555, 345, "Prefill Throughput (tok/s)", "Higher is better · M1+M2 adds +5.5–12.2% over Stage 1+2 (cumul. up to 1.60x 1-sock)", pref_groups, 240.0, "tok/s"))
+    svg.append(draw_panel(685, 145, 555, 345, "Decode Throughput (tok/s)", "Higher is better · M1+M2 adds +6.4–23.8% over Stage 1+2 (B32: 46.4 tok/s; TP2 B64: 73.0)", dec_groups, 64.0, "tok/s"))
+    svg.append('<text x="36" y="546" font-size="10.5" fill="#64748b">Sources: plugin/validate/results/dsv4_stage12_emr_429141_429142.json + stage12_m12/ab_43758*_*.json (paired 3-node EMR) + gsm8k_437602 (8 shards, 3.72 node-h).</text>')
     svg.append("</svg>")
     OUT_SVG.write_text("\n".join(svg) + "\n")
     subprocess.run(["rsvg-convert", "-z", "2", str(OUT_SVG), "-o", str(OUT_PNG)], check=True)

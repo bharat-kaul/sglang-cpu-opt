@@ -112,7 +112,7 @@ the flagship below, and **GLM-5.3-Flash**, whose kernel and full-model results a
 **two genuinely novel op families** — DeepSeek Sparse Attention (lightning-indexer + KV-compressor +
 top-k sparse-MLA) and MHC hash-clustering — while everything else is covered by the DeepSeek-V2 CPU donors.
 
-> **Deep dives for this model:** 🧩 **[Kernel performance journey](docs/kernel-pilot-performance.md)** (per-kernel Q1/Q2/Q3 roofline cards → baseline → C/C++) · ⏱️ **[End-to-end wall time](docs/e2e-wall-time.md)** (Stage 1+2 progression + EMR/GNR vs. roofline) · 📦 **[Upstream PR-handoff package](docs/dsv4-pr-handoff.md)** (upstream file map + one-command reproduction) · ✅ **[Full accuracy evaluation](docs/dev/DSv4-accuracy-closure.md)** (CPU 95.04% / Stage 1+2 94.89%, matched GPU 94.97%) · 🔎 **[Prefill/decode review brief](docs/dsv4-prefill-decode-review-brief.md)** · 📐 **[Per-GEMM regime analysis](docs/dsv4-gemm-regime-analysis.md)**.
+> **Deep dives for this model:** 🧩 **[Kernel performance journey](docs/kernel-pilot-performance.md)** (per-kernel Q1/Q2/Q3 roofline cards → baseline → C/C++) · ⏱️ **[End-to-end wall time](docs/e2e-wall-time.md)** (Stage 1+2 + M1/M2 progression + EMR/GNR vs. roofline) · 📦 **[Upstream PR-handoff package](docs/dsv4-pr-handoff.md)** (upstream file map + one-command reproduction) · ✅ **[Full accuracy evaluation](docs/dev/DSv4-accuracy-closure.md)** (M1+M2 95.65%, matched GPU 94.97%) · 🔎 **[Prefill/decode review brief](docs/dsv4-prefill-decode-review-brief.md)** · 📐 **[Per-GEMM regime analysis](docs/dsv4-gemm-regime-analysis.md)**.
 
 - **Scope** — scope-discovery surfaced the *true* scope (DSA + MHC **plus** a runtime infra layer, not
   the "4 DSA kernels" a static op-scan implied) → [coverage/scope](plugin/coverage/deepseek_v4_flash_coverage.yaml).
@@ -137,8 +137,8 @@ top-k sparse-MLA) and MHC hash-clustering — while everything else is covered b
   CPU reproduces all 1311 generation texts and answers from its prior 1246 run.
   Earlier prepack, compressed-state and batching repairs remain part of the serving path.
   [Result, exact flags, limitations and reproduce commands](docs/dev/DSv4-accuracy-closure.md).
-- **Performance measured (Stage 1+2 real-weight EMR, 3-node replicated, jobs `429141`/`429142`):**
-  On top of the prior optimized `main` baseline, wiring all 11 hot ops to native C++/AVX-512 (`eager == 0` under `CK_STRICT=1`, active-key-compacted `sparse_attend_masked`, zero-copy `indexer_logits_shared`, AVX-512 Q/K norm+RoPE & MHC glue) plus **single-region cooperative MXFP4 MoE** delivered **1.21–1.43× prefill** and **1.09–1.19× decode** paired on 1 socket (32t) — reaching **192.3 tok/s prefill / 45.7 tok/s decode** at B32/S128 — and **212.0 tok/s prefill (1.44×) / 51.9 tok/s decode (1.35×)** (73.0 tok/s at B64) on dual-socket local-DRAM **TP2** (64c). **Same-build full 1,311-question GSM8K signoff (`429394`/`429395`):** **1,244/1,311 (94.89%)**, 0 invalid (−0.08 pp vs. GPU 94.97%), `eager == 0` across all 8 shards. → [Stage 1+2 journey & data](docs/e2e-wall-time.md#stage-1--stage-2-performance-improvement-journey-2026-12-14-real-weight-emr).
+- **Performance measured (Stage 1+2 + M1/M2 real-weight EMR, 3-node replicated, jobs `429141`/`429142`/`437586`):**
+  Wiring all hot ops to native C++/AVX-512/AMX (`eager == 0` under `CK_STRICT=1`), single-region cooperative MXFP4 MoE, **M1** full-chain fused `mhc_pre_fused_cpu`, and **M2** native BF16 Intel AMX `sparse_attend_masked_bf16_amx` delivered **1.28–1.60× prefill** and **1.16–1.44× decode** cumulative on 1 socket (32t) — reaching **214.6 tok/s prefill / 46.4 tok/s decode** at B32/S128 and **191.5 tok/s prefill / 5.86 tok/s decode** (+23.8% decode from M1+M2) at B1/S1024 — plus **51.9 tok/s** (B32) / **73.0 tok/s** (B64) on dual-socket **TP2** (64c). **Same-build full 1,311-Q GSM8K signoff (`437602`):** **1,254/1,311 (95.65%)**, 0 invalid (+0.68 pp vs. GPU 94.97%), `eager == 0` across all 8 shards. → [Stage 1+2 + M1/M2 journey & data](docs/e2e-wall-time.md#stage-1--stage-2-performance-improvement-journey-2026-12-14-real-weight-emr).
   *(Historical naive→C/AMX 43L proxy extrapolation: prefill 79.8 → 174.5 tok/s, 2.19×; decode 36.2 → 57.5 tok/s, 1.59×.)*
 
 **Key learnings (each distilled into a reusable skill — full set in the [playbook](docs/methodology-playbook.md)):**
@@ -384,16 +384,16 @@ end-to-end wall-time roofline-vs-measured chart** (the full enablement, not just
   not duplicated here. Historical proxy/idealized-roofline charts remain there;
   no shared roofline is claimed for this cross-experiment comparison.
 
-  **(c) Latest Stage 1+2 real-weight EMR + GNR progression (2026-12-14/15).**
-  Wiring all 11 hot ops to native C++/AVX-512 (`eager == 0`) + single-region cooperative MXFP4 MoE
-  improves `main` on **EMR** (3-node replicated) by **1.21–1.43× prefill / 1.09–1.19× decode** paired on 1 socket (32t),
-  and **1.44–1.57× prefill / 1.17–1.35× decode** on TP2 (64c), with same-build full-set GSM8K **1,244/1,311 (94.89%, 0 invalid)** vs. GPU **94.97%**.
+  **(c) Latest Stage 1+2 + M1/M2 real-weight EMR + GNR progression (2026-12-14–20).**
+  Wiring all hot ops to native C++/AVX-512/AMX (`eager == 0`) + single-region cooperative MXFP4 MoE + **M1** full-chain fused `mhc_pre_fused_cpu` + **M2** native BF16 AMX `sparse_attend_masked_bf16_amx`
+  improves `main` on **EMR** (3-node replicated, jobs `429141`/`429142`/`437586`) by **1.28–1.60× prefill / 1.16–1.44× decode** cumulative on 1 socket (32t) (`B32/S128`: **214.6 / 46.4 tok/s**; `B1/S1024`: **191.5 / 5.86 tok/s**, +23.8% decode from M1+M2),
+  and up to **51.9 tok/s (B32) / 73.0 tok/s (B64)** on TP2 (64c), with same-build full-set GSM8K **1,254/1,311 (95.65%, 0 invalid)** (`437602`) vs. GPU **94.97%**.
   On **GNR** (`pcl-gnrap01`, job `430918`), paired TP1 improves **1.25–1.33× prefill / 1.07–1.16× decode** (B32: `121.7 → 154.4` / `35.0 → 40.8 tok/s`),
   and TP2 reaches **181.4 tok/s prefill (1.49×) / 55.1 tok/s decode (1.57×)** at B32 with identical output token SHA-256s to EMR.
 
-  ![DeepSeek-V4-Flash Stage 1+2 real-weight EMR progression](https://bharat-kaul.github.io/sglang-cpu-opt/images/c9b05427ca675287eb00687ec65ffb87de0d029fcf9675d8790875378fc8b57e/docs/plots/dsv4_stage12_emr_v1.png)
+  ![DeepSeek-V4-Flash Stage 1+2 + M1/M2 real-weight EMR progression](https://bharat-kaul.github.io/sglang-cpu-opt/images/e0bf42c0c100c9a17d69a9316da8e7a22cfadd9df01febeb41c4a1606640d9e3/docs/plots/dsv4_stage12_emr_v2.png)
 
-  [Open DSv4 Stage 1+2 chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/c9b05427ca675287eb00687ec65ffb87de0d029fcf9675d8790875378fc8b57e/docs/plots/dsv4_stage12_emr_v1.png) if the embed is blank. · [Full Stage 1+2 table & provenance](docs/e2e-wall-time.md#stage-1--stage-2-performance-improvement-journey-2026-12-14-real-weight-emr).
+  [Open DSv4 Stage 1+2 + M1/M2 chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/e0bf42c0c100c9a17d69a9316da8e7a22cfadd9df01febeb41c4a1606640d9e3/docs/plots/dsv4_stage12_emr_v2.png) if the embed is blank. · [Full Stage 1+2 + M1/M2 table & provenance](docs/e2e-wall-time.md#stage-1--stage-2-performance-improvement-journey-2026-12-14-real-weight-emr).
 - **GLM-5.3-Flash — native/fused kernels and full-model integration (EMR).**
 
   **(a) Per-kernel: starting baseline versus optimized versus modeled roofline.**
