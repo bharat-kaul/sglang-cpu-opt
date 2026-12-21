@@ -1,0 +1,816 @@
+// Native CPU C++/AVX-512/AMX kernels for Nemotron-Labs-Cascade-3-30B-A3B (NemotronHForCausalLM)
+// Build flags: -O3 -march=native -fopenmp -mprefer-vector-width=512 -DCPU_CAPABILITY_AVX512
+//
+// Kernels:
+//   K1: relu2_fused_moe_cpu            - Non-gated ReLU^2 FusedMoE (VNNI2 + AVX-512-BF16 tinygemm + AMX brgemm)
+//   K2: mamba2_chunk_scan_cpu          - Prefill chunked SSD (chunk_size=128, FP32 state/accum, varlen)
+//   K3: mamba2_selective_state_update  - Decode single-pass AVX-512 FP32 SSM state update
+//   K4: mamba2_gated_rmsnorm_cpu       - Single-pass AVX-512 group-RMSNorm (norm_before_gate=False)
+//   K5: relu2_cpu                      - AVX-512 ReLU^2 for shared expert
+
+#include <ATen/ATen.h>
+#include <ATen/Parallel.h>
+#include <ATen/native/CPUBlas.h>
+#include <torch/extension.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <immintrin.h>
+#include <omp.h>
+#include <vector>
+
+namespace {
+
+#if defined(__AVX512F__) && defined(__AVX512BF16__)
+inline __m512 bf16_to_fp32_16(const at::BFloat16* p) {
+  __m256i v16 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(p));
+  __m512i v32 = _mm512_slli_epi32(_mm512_cvtepu16_epi32(v16), 16);
+  return _mm512_castsi512_ps(v32);
+}
+
+inline void fp32_to_bf16_32(at::BFloat16* dst, __m512 v0, __m512 v1) {
+  __m512bh vb = _mm512_cvtne2ps_pbh(v1, v0);
+  _mm512_storeu_si512(reinterpret_cast<__m512i*>(dst), reinterpret_cast<__m512i>(vb));
+}
+
+// Fast AVX-512 expf (Cephes-class minimax, ~1 ULP over [-88, 88])
+inline __m512 avx512_exp_ps(__m512 x) {
+  const __m512 exp_hi = _mm512_set1_ps(88.3762626647949f);
+  const __m512 exp_lo = _mm512_set1_ps(-88.3762626647949f);
+  const __m512 log2ef = _mm512_set1_ps(1.44269504088896341f);
+  const __m512 c1 = _mm512_set1_ps(0.693359375f);
+  const __m512 c2 = _mm512_set1_ps(-2.12194440e-4f);
+  const __m512 p0 = _mm512_set1_ps(1.9875691500e-4f);
+  const __m512 p1 = _mm512_set1_ps(1.3981999507e-3f);
+  const __m512 p2 = _mm512_set1_ps(8.3334519073e-3f);
+  const __m512 p3 = _mm512_set1_ps(4.1665795894e-2f);
+  const __m512 p4 = _mm512_set1_ps(1.6666665459e-1f);
+  const __m512 p5 = _mm512_set1_ps(5.0000001201e-1f);
+  const __m512 one = _mm512_set1_ps(1.0f);
+
+  x = _mm512_min_ps(_mm512_max_ps(x, exp_lo), exp_hi);
+  __m512 fx = _mm512_roundscale_ps(_mm512_mul_ps(x, log2ef), _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
+  x = _mm512_fnmadd_ps(fx, c1, x);
+  x = _mm512_fnmadd_ps(fx, c2, x);
+
+  __m512 y = p0;
+  y = _mm512_fmadd_ps(y, x, p1);
+  y = _mm512_fmadd_ps(y, x, p2);
+  y = _mm512_fmadd_ps(y, x, p3);
+  y = _mm512_fmadd_ps(y, x, p4);
+  y = _mm512_fmadd_ps(y, x, p5);
+  y = _mm512_fmadd_ps(y, _mm512_mul_ps(x, x), _mm512_add_ps(x, one));
+
+  __m512i emm0 = _mm512_cvtps_epi32(fx);
+  emm0 = _mm512_add_epi32(emm0, _mm512_set1_epi32(0x7f));
+  emm0 = _mm512_slli_epi32(emm0, 23);
+  return _mm512_mul_ps(y, _mm512_castsi512_ps(emm0));
+}
+
+template <int ROWS, bool APPLY_RELU2_TO_BF16>
+inline void tinygemm_vnni2_bf16_n32(
+    const at::BFloat16* __restrict__ A,
+    const at::BFloat16* __restrict__ B,  // [K/2, 32, 2]
+    void* __restrict__ C_out,
+    int64_t K,
+    int64_t lda,
+    int64_t ldc) {
+  __m512 acc0[ROWS];
+  __m512 acc1[ROWS];
+#pragma GCC unroll 4
+  for (int r = 0; r < ROWS; ++r) {
+    acc0[r] = _mm512_setzero_ps();
+    acc1[r] = _mm512_setzero_ps();
+  }
+  const int64_t K2 = K >> 1;
+  const uint32_t* A32 = reinterpret_cast<const uint32_t*>(A);
+  const int64_t lda32 = lda >> 1;
+
+  for (int64_t k = 0; k < K2; ++k) {
+    const __m512bh b0 = reinterpret_cast<__m512bh>(_mm512_loadu_si512(B + k * 64));
+    const __m512bh b1 = reinterpret_cast<__m512bh>(_mm512_loadu_si512(B + k * 64 + 32));
+#pragma GCC unroll 4
+    for (int r = 0; r < ROWS; ++r) {
+      __m512bh a_bcast = reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int>(A32[r * lda32 + k])));
+      acc0[r] = _mm512_dpbf16_ps(acc0[r], a_bcast, b0);
+      acc1[r] = _mm512_dpbf16_ps(acc1[r], a_bcast, b1);
+    }
+  }
+
+  if constexpr (APPLY_RELU2_TO_BF16) {
+    const __m512 zero = _mm512_setzero_ps();
+    auto* dst = reinterpret_cast<at::BFloat16*>(C_out);
+#pragma GCC unroll 4
+    for (int r = 0; r < ROWS; ++r) {
+      __m512 v0 = _mm512_max_ps(acc0[r], zero);
+      __m512 v1 = _mm512_max_ps(acc1[r], zero);
+      v0 = _mm512_mul_ps(v0, v0);
+      v1 = _mm512_mul_ps(v1, v1);
+      fp32_to_bf16_32(dst + r * ldc, v0, v1);
+    }
+  } else {
+    auto* dst = reinterpret_cast<float*>(C_out);
+#pragma GCC unroll 4
+    for (int r = 0; r < ROWS; ++r) {
+      _mm512_storeu_ps(dst + r * ldc, acc0[r]);
+      _mm512_storeu_ps(dst + r * ldc + 16, acc1[r]);
+    }
+  }
+}
+
+template <bool APPLY_RELU2_TO_BF16>
+inline void dispatch_tinygemm_n32(
+    const at::BFloat16* A,
+    const at::BFloat16* B,
+    void* C_out,
+    int64_t M,
+    int64_t K,
+    int64_t lda,
+    int64_t ldc) {
+  int64_t m = 0;
+  for (; m + 4 <= M; m += 4) {
+    void* dst = APPLY_RELU2_TO_BF16
+                    ? static_cast<void*>(reinterpret_cast<at::BFloat16*>(C_out) + m * ldc)
+                    : static_cast<void*>(reinterpret_cast<float*>(C_out) + m * ldc);
+    tinygemm_vnni2_bf16_n32<4, APPLY_RELU2_TO_BF16>(A + m * lda, B, dst, K, lda, ldc);
+  }
+  int64_t rem = M - m;
+  if (rem > 0) {
+    void* dst = APPLY_RELU2_TO_BF16
+                    ? static_cast<void*>(reinterpret_cast<at::BFloat16*>(C_out) + m * ldc)
+                    : static_cast<void*>(reinterpret_cast<float*>(C_out) + m * ldc);
+    if (rem == 1)
+      tinygemm_vnni2_bf16_n32<1, APPLY_RELU2_TO_BF16>(A + m * lda, B, dst, K, lda, ldc);
+    else if (rem == 2)
+      tinygemm_vnni2_bf16_n32<2, APPLY_RELU2_TO_BF16>(A + m * lda, B, dst, K, lda, ldc);
+    else if (rem == 3)
+      tinygemm_vnni2_bf16_n32<3, APPLY_RELU2_TO_BF16>(A + m * lda, B, dst, K, lda, ldc);
+  }
+}
+
+inline void relu2_fp32_to_bf16_row(at::BFloat16* __restrict__ dst, const float* __restrict__ src, int64_t N) {
+  const __m512 zero = _mm512_setzero_ps();
+  int64_t j = 0;
+  for (; j + 32 <= N; j += 32) {
+    __m512 v0 = _mm512_max_ps(_mm512_loadu_ps(src + j), zero);
+    __m512 v1 = _mm512_max_ps(_mm512_loadu_ps(src + j + 16), zero);
+    v0 = _mm512_mul_ps(v0, v0);
+    v1 = _mm512_mul_ps(v1, v1);
+    fp32_to_bf16_32(dst + j, v0, v1);
+  }
+  for (; j < N; ++j) {
+    float v = src[j] > 0.0f ? src[j] : 0.0f;
+    dst[j] = static_cast<at::BFloat16>(v * v);
+  }
+}
+#endif
+
+}  // namespace
+
+at::Tensor pack_vnni2_bf16_3d(const at::Tensor& w) {
+  TORCH_CHECK(w.is_cpu() && w.scalar_type() == at::kBFloat16 && w.dim() == 3);
+  auto wc = w.contiguous();
+  const int64_t E = wc.size(0);
+  const int64_t N = wc.size(1);
+  const int64_t K = wc.size(2);
+  TORCH_CHECK(N % 32 == 0 && K % 2 == 0);
+  const int64_t NB = N / 32;
+  const int64_t K2 = K / 2;
+  auto out = at::empty({E, N, K}, wc.options());
+  const auto* src = wc.data_ptr<at::BFloat16>();
+  auto* dst = out.data_ptr<at::BFloat16>();
+
+#pragma omp parallel for collapse(2) schedule(static)
+  for (int64_t e = 0; e < E; ++e) {
+    for (int64_t nb = 0; nb < NB; ++nb) {
+      const at::BFloat16* s_base = src + (e * N + nb * 32) * K;
+      at::BFloat16* d_base = dst + e * N * K + nb * 32 * K;
+      for (int64_t k = 0; k < K2; ++k) {
+        for (int64_t n = 0; n < 32; ++n) {
+          d_base[k * 64 + n * 2 + 0] = s_base[n * K + k * 2 + 0];
+          d_base[k * 64 + n * 2 + 1] = s_base[n * K + k * 2 + 1];
+        }
+      }
+    }
+  }
+  return out;
+}
+
+at::Tensor relu2_fused_moe_cpu(
+    const at::Tensor& x,
+    const at::Tensor& packed_w1,
+    const at::Tensor& packed_w2,
+    const at::Tensor& topk_weights,
+    const at::Tensor& topk_ids) {
+  TORCH_CHECK(x.is_cpu() && x.scalar_type() == at::kBFloat16 && x.dim() == 2);
+  TORCH_CHECK(packed_w1.is_cpu() && packed_w1.scalar_type() == at::kBFloat16 && packed_w1.dim() == 3);
+  TORCH_CHECK(packed_w2.is_cpu() && packed_w2.scalar_type() == at::kBFloat16 && packed_w2.dim() == 3);
+
+  auto xc = x.contiguous();
+  auto w1c = packed_w1.contiguous();
+  auto w2c = packed_w2.contiguous();
+  auto twc = topk_weights.to(at::kFloat).contiguous();
+  auto tidc = topk_ids.to(at::kInt).contiguous();
+
+  const int64_t M = xc.size(0);
+  const int64_t K = xc.size(1);
+  const int64_t E = w1c.size(0);
+  const int64_t N = w1c.size(1);
+  const int64_t topk = tidc.size(1);
+  TORCH_CHECK(N % 32 == 0 && K % 32 == 0);
+
+  auto output = at::empty({M, K}, xc.options());
+  if (M == 0) return output;
+
+  const int64_t total_pairs = M * topk;
+  const int32_t* ids_ptr = tidc.data_ptr<int32_t>();
+  const float* tw_ptr = twc.data_ptr<float>();
+
+  std::vector<int32_t> counts(E, 0);
+  for (int64_t i = 0; i < total_pairs; ++i) {
+    int32_t e = ids_ptr[i];
+    TORCH_CHECK(e >= 0 && e < E, "expert id out of range");
+    counts[e]++;
+  }
+  std::vector<int32_t> offsets(E + 1, 0);
+  std::vector<int32_t> active_experts;
+  active_experts.reserve(E);
+  for (int64_t e = 0; e < E; ++e) {
+    offsets[e + 1] = offsets[e] + counts[e];
+    if (counts[e] > 0) active_experts.push_back(static_cast<int32_t>(e));
+  }
+  std::vector<int32_t> cursor = offsets;
+  std::vector<int32_t> sorted_pair_ids(total_pairs);
+  for (int64_t i = 0; i < total_pairs; ++i) {
+    int32_t e = ids_ptr[i];
+    sorted_pair_ids[cursor[e]++] = static_cast<int32_t>(i);
+  }
+
+  constexpr int64_t BLOCK_M = 32;
+  constexpr int64_t BLOCK_N = 32;
+  struct MBlock { int32_t expert, start, size; };
+  std::vector<MBlock> mblocks;
+  mblocks.reserve(active_experts.size() + total_pairs / BLOCK_M + 1);
+  for (int32_t e : active_experts) {
+    int32_t s = offsets[e];
+    int32_t c = counts[e];
+    for (int32_t off = 0; off < c; off += BLOCK_M) {
+      mblocks.push_back({e, s + off, static_cast<int32_t>(std::min<int64_t>(BLOCK_M, c - off))});
+    }
+  }
+
+  const int64_t num_mb = static_cast<int64_t>(mblocks.size());
+  const int64_t NB1 = N / BLOCK_N;
+  const int64_t NB2 = K / BLOCK_N;
+  const int64_t stride_w1 = N * K;
+  const int64_t stride_w2 = K * N;
+
+  const auto* x_ptr = xc.data_ptr<at::BFloat16>();
+  const auto* w1_ptr = w1c.data_ptr<at::BFloat16>();
+  const auto* w2_ptr = w2c.data_ptr<at::BFloat16>();
+
+  auto ic1 = at::empty({total_pairs, N}, xc.options());
+  auto ic2 = at::empty({total_pairs, K}, xc.options().dtype(at::kFloat));
+  auto sorted_A = at::empty({total_pairs, K}, xc.options());
+  auto* ic1_ptr = ic1.data_ptr<at::BFloat16>();
+  auto* ic2_ptr = ic2.data_ptr<float>();
+  auto* sorted_A_ptr = sorted_A.data_ptr<at::BFloat16>();
+
+  // Single OpenMP parallel region across Stage 1 (w1+relu2), Stage 2 (w2), and Stage 3 (weighted reduce)
+  // Eliminates 2 OpenMP fork-join barriers and cuts dynamic-schedule contention.
+  const int64_t total_tasks_1 = num_mb * NB1;
+  const int64_t total_tasks_2 = num_mb * NB2;
+  std::vector<int32_t> inv_pos(total_pairs);
+  for (int64_t p = 0; p < total_pairs; ++p) inv_pos[sorted_pair_ids[p]] = static_cast<int32_t>(p);
+  auto* out_ptr = output.data_ptr<at::BFloat16>();
+
+#pragma omp parallel
+  {
+    alignas(64) float C_local[BLOCK_M * BLOCK_N];
+    bool used_brgemm = false;
+
+#pragma omp for schedule(static)
+    for (int64_t p = 0; p < total_pairs; ++p) {
+      int32_t tok = sorted_pair_ids[p] / static_cast<int32_t>(topk);
+      std::memcpy(sorted_A_ptr + p * K, x_ptr + tok * K, K * sizeof(at::BFloat16));
+    }
+
+#pragma omp for schedule(static)
+    for (int64_t task = 0; task < total_tasks_1; ++task) {
+      const int64_t mb_idx = task / NB1;
+      const int64_t nb = task % NB1;
+      const auto& mb = mblocks[mb_idx];
+      const at::BFloat16* A = sorted_A_ptr + static_cast<int64_t>(mb.start) * K;
+      const at::BFloat16* B = w1_ptr + static_cast<int64_t>(mb.expert) * stride_w1 + nb * BLOCK_N * K;
+      at::BFloat16* dst = ic1_ptr + static_cast<int64_t>(mb.start) * N + nb * BLOCK_N;
+
+#if defined(__AVX512F__) && defined(__AVX512BF16__)
+      if (mb.size <= 4) {
+        dispatch_tinygemm_n32<true>(A, B, dst, mb.size, K, K, N);
+      } else
+#endif
+      {
+        at::native::cpublas::brgemm(mb.size, BLOCK_N, K, K, BLOCK_N, BLOCK_N, false, A, B, C_local);
+        used_brgemm = true;
+        for (int64_t m = 0; m < mb.size; ++m) {
+#if defined(__AVX512F__) && defined(__AVX512BF16__)
+          relu2_fp32_to_bf16_row(dst + m * N, C_local + m * BLOCK_N, BLOCK_N);
+#else
+          for (int64_t j = 0; j < BLOCK_N; ++j) {
+            float v = C_local[m * BLOCK_N + j];
+            v = v > 0.0f ? v * v : 0.0f;
+            dst[m * N + j] = static_cast<at::BFloat16>(v);
+          }
+#endif
+        }
+      }
+    }
+
+#pragma omp for schedule(static)
+    for (int64_t task = 0; task < total_tasks_2; ++task) {
+      const int64_t mb_idx = task / NB2;
+      const int64_t nb = task % NB2;
+      const auto& mb = mblocks[mb_idx];
+      const at::BFloat16* A = ic1_ptr + static_cast<int64_t>(mb.start) * N;
+      const at::BFloat16* B = w2_ptr + static_cast<int64_t>(mb.expert) * stride_w2 + nb * BLOCK_N * N;
+      float* dst = ic2_ptr + static_cast<int64_t>(mb.start) * K + nb * BLOCK_N;
+
+#if defined(__AVX512F__) && defined(__AVX512BF16__)
+      if (mb.size <= 4) {
+        dispatch_tinygemm_n32<false>(A, B, dst, mb.size, N, N, K);
+      } else
+#endif
+      {
+        at::native::cpublas::brgemm(mb.size, BLOCK_N, N, N, BLOCK_N, K, false, A, B, dst);
+        used_brgemm = true;
+      }
+    }
+
+    if (used_brgemm) at::native::cpublas::brgemm_release();
+
+#pragma omp for schedule(static)
+    for (int64_t m = 0; m < M; ++m) {
+      at::BFloat16* o_row = out_ptr + m * K;
+      const int64_t base_pair = m * topk;
+#if defined(__AVX512F__) && defined(__AVX512BF16__)
+      for (int64_t j = 0; j < K; j += 32) {
+        __m512 acc0 = _mm512_setzero_ps();
+        __m512 acc1 = _mm512_setzero_ps();
+        for (int64_t k_i = 0; k_i < topk; ++k_i) {
+          int32_t sp = inv_pos[base_pair + k_i];
+          __m512 wv = _mm512_set1_ps(tw_ptr[base_pair + k_i]);
+          const float* r = ic2_ptr + static_cast<int64_t>(sp) * K + j;
+          acc0 = _mm512_fmadd_ps(wv, _mm512_loadu_ps(r), acc0);
+          acc1 = _mm512_fmadd_ps(wv, _mm512_loadu_ps(r + 16), acc1);
+        }
+        fp32_to_bf16_32(o_row + j, acc0, acc1);
+      }
+#else
+      for (int64_t j = 0; j < K; ++j) {
+        float acc = 0.0f;
+        for (int64_t k_i = 0; k_i < topk; ++k_i) {
+          int32_t sp = inv_pos[base_pair + k_i];
+          acc += tw_ptr[base_pair + k_i] * ic2_ptr[static_cast<int64_t>(sp) * K + j];
+        }
+        o_row[j] = static_cast<at::BFloat16>(acc);
+      }
+#endif
+    }
+  }
+
+  return output;
+}
+
+at::Tensor mamba2_selective_state_update_cpu(
+    at::Tensor state,
+    const at::Tensor& x,
+    const at::Tensor& dt,
+    const at::Tensor& A,
+    const at::Tensor& B_in,
+    const at::Tensor& C_in,
+    const at::Tensor& D_skip,
+    const at::Tensor& dt_bias,
+    const at::Tensor& state_batch_indices,
+    bool dt_softplus,
+    double dt_min,
+    double dt_max) {
+  TORCH_CHECK(state.is_cpu() && state.scalar_type() == at::kFloat && state.dim() == 4);
+  auto xc = x.to(at::kFloat).contiguous();
+  auto dtc = dt.to(at::kFloat).contiguous();
+  auto Ac = A.to(at::kFloat).contiguous();
+  auto Bc = B_in.to(at::kFloat).contiguous();
+  auto Cc = C_in.to(at::kFloat).contiguous();
+  auto Dc = D_skip.to(at::kFloat).contiguous();
+  auto dtbc = dt_bias.to(at::kFloat).contiguous();
+  auto idx_c = state_batch_indices.to(at::kLong).contiguous();
+
+  const int64_t BS = xc.size(0);
+  const int64_t H = xc.size(1);
+  const int64_t D = xc.size(2);
+  const int64_t G = Bc.size(1);
+  const int64_t N = Bc.size(2);
+  TORCH_CHECK(H % G == 0);
+  const int64_t heads_per_group = H / G;
+  const int64_t max_slots = state.size(0);
+
+  auto y = at::empty({BS, H, D}, xc.options());
+  float* s_base = state.data_ptr<float>();
+  const float* x_ptr = xc.data_ptr<float>();
+  const float* dt_ptr = dtc.data_ptr<float>();
+  const float* A_ptr = Ac.data_ptr<float>();
+  const float* B_ptr = Bc.data_ptr<float>();
+  const float* C_ptr = Cc.data_ptr<float>();
+  const float* D_ptr = Dc.data_ptr<float>();
+  const float* dtb_ptr = dtbc.data_ptr<float>();
+  const int64_t* idx_ptr = idx_c.data_ptr<int64_t>();
+  float* y_ptr = y.data_ptr<float>();
+
+  const int64_t s_stride_slot = H * D * N;
+  const int64_t s_stride_h = D * N;
+  const float f_dt_min = static_cast<float>(dt_min);
+  const float f_dt_max = static_cast<float>(dt_max);
+
+#pragma omp parallel for collapse(2) schedule(static)
+  for (int64_t b = 0; b < BS; ++b) {
+    for (int64_t h = 0; h < H; ++h) {
+      const int64_t slot = idx_ptr[b];
+      if (slot < 0 || slot >= max_slots) {
+        std::memset(y_ptr + (b * H + h) * D, 0, D * sizeof(float));
+        continue;
+      }
+      const int64_t g = h / heads_per_group;
+      float dt_val = dt_ptr[b * H + h] + dtb_ptr[h];
+      if (dt_softplus) {
+        dt_val = (dt_val > 20.0f) ? dt_val : std::log1pf(std::expf(dt_val));
+      }
+      if (dt_val < f_dt_min) dt_val = f_dt_min;
+      if (dt_val > f_dt_max) dt_val = f_dt_max;
+
+      const float dA = std::expf(dt_val * A_ptr[h]);
+      const float D_val = D_ptr[h];
+
+      float* s_hd = s_base + slot * s_stride_slot + h * s_stride_h;
+      const float* B_bg = B_ptr + (b * G + g) * N;
+      const float* C_bg = C_ptr + (b * G + g) * N;
+      const float* x_bh = x_ptr + (b * H + h) * D;
+      float* y_bh = y_ptr + (b * H + h) * D;
+
+#if defined(__AVX512F__)
+      const __m512 vdA = _mm512_set1_ps(dA);
+      for (int64_t d = 0; d < D; ++d) {
+        float* s_row = s_hd + d * N;
+        const float xv = x_bh[d];
+        const __m512 vdt_x = _mm512_set1_ps(dt_val * xv);
+        __m512 acc0 = _mm512_setzero_ps();
+        __m512 acc1 = _mm512_setzero_ps();
+        int64_t n = 0;
+        for (; n + 32 <= N; n += 32) {
+          __m512 s0 = _mm512_loadu_ps(s_row + n);
+          __m512 s1 = _mm512_loadu_ps(s_row + n + 16);
+          __m512 b0 = _mm512_loadu_ps(B_bg + n);
+          __m512 b1 = _mm512_loadu_ps(B_bg + n + 16);
+          __m512 c0 = _mm512_loadu_ps(C_bg + n);
+          __m512 c1 = _mm512_loadu_ps(C_bg + n + 16);
+          s0 = _mm512_fmadd_ps(s0, vdA, _mm512_mul_ps(vdt_x, b0));
+          s1 = _mm512_fmadd_ps(s1, vdA, _mm512_mul_ps(vdt_x, b1));
+          _mm512_storeu_ps(s_row + n, s0);
+          _mm512_storeu_ps(s_row + n + 16, s1);
+          acc0 = _mm512_fmadd_ps(s0, c0, acc0);
+          acc1 = _mm512_fmadd_ps(s1, c1, acc1);
+        }
+        float sum = _mm512_reduce_add_ps(_mm512_add_ps(acc0, acc1));
+        for (; n < N; ++n) {
+          float sn = s_row[n] * dA + dt_val * xv * B_bg[n];
+          s_row[n] = sn;
+          sum += sn * C_bg[n];
+        }
+        y_bh[d] = sum + D_val * xv;
+      }
+#else
+      for (int64_t d = 0; d < D; ++d) {
+        float* s_row = s_hd + d * N;
+        const float xv = x_bh[d];
+        const float dt_x = dt_val * xv;
+        float sum = 0.0f;
+        for (int64_t n = 0; n < N; ++n) {
+          float sn = s_row[n] * dA + dt_x * B_bg[n];
+          s_row[n] = sn;
+          sum += sn * C_bg[n];
+        }
+        y_bh[d] = sum + D_val * xv;
+      }
+#endif
+    }
+  }
+  return y.to(x.scalar_type());
+}
+
+at::Tensor mamba2_chunk_scan_cpu(
+    const at::Tensor& x,
+    const at::Tensor& dt,
+    const at::Tensor& A,
+    const at::Tensor& B_in,
+    const at::Tensor& C_in,
+    const at::Tensor& D_skip,
+    const at::Tensor& dt_bias,
+    const at::Tensor& cu_seqlens,
+    at::Tensor ssm_states,
+    const at::Tensor& state_indices,
+    const std::optional<at::Tensor>& has_initial_states,
+    int64_t chunk_size,
+    bool dt_softplus,
+    double dt_min,
+    double dt_max) {
+  auto xc = x.to(at::kFloat).contiguous();
+  auto dtc = dt.to(at::kFloat).contiguous();
+  auto Ac = A.to(at::kFloat).contiguous();
+  auto Bc = B_in.to(at::kFloat).contiguous();
+  auto Cc = C_in.to(at::kFloat).contiguous();
+  auto Dc = D_skip.to(at::kFloat).contiguous();
+  auto dtbc = dt_bias.to(at::kFloat).contiguous();
+  auto cu_c = cu_seqlens.to(at::kLong).contiguous();
+  auto sidx_c = state_indices.to(at::kLong).contiguous();
+
+  const int64_t T = xc.size(0);
+  const int64_t H = xc.size(1);
+  const int64_t D = xc.size(2);
+  const int64_t G = Bc.size(1);
+  const int64_t N = Bc.size(2);
+  const int64_t num_seqs = cu_c.size(0) - 1;
+  TORCH_CHECK(H % G == 0);
+  const int64_t heads_per_group = H / G;
+  const int64_t max_slots = ssm_states.size(0);
+
+  auto y = at::empty({T, H, D}, xc.options());
+  const float* x_ptr = xc.data_ptr<float>();
+  const float* dt_ptr = dtc.data_ptr<float>();
+  const float* A_ptr = Ac.data_ptr<float>();
+  const float* B_ptr = Bc.data_ptr<float>();
+  const float* C_ptr = Cc.data_ptr<float>();
+  const float* D_ptr = Dc.data_ptr<float>();
+  const float* dtb_ptr = dtbc.data_ptr<float>();
+  const int64_t* cu_ptr = cu_c.data_ptr<int64_t>();
+  const int64_t* sidx_ptr = sidx_c.data_ptr<int64_t>();
+  const bool* has_init_ptr = has_initial_states.has_value()
+                                 ? has_initial_states.value().to(at::kBool).contiguous().data_ptr<bool>()
+                                 : nullptr;
+  float* y_ptr = y.data_ptr<float>();
+  float* s_base = ssm_states.data_ptr<float>();
+
+  const float f_dt_min = static_cast<float>(dt_min);
+  const float f_dt_max = static_cast<float>(dt_max);
+
+#pragma omp parallel for collapse(2) schedule(dynamic, 1)
+  for (int64_t s = 0; s < num_seqs; ++s) {
+    for (int64_t h = 0; h < H; ++h) {
+      const int64_t t0 = cu_ptr[s];
+      const int64_t t1 = cu_ptr[s + 1];
+      const int64_t seq_len = t1 - t0;
+      if (seq_len <= 0) continue;
+
+      const int64_t g = h / heads_per_group;
+      const int64_t slot = sidx_ptr[s];
+      const bool use_init = (has_init_ptr != nullptr && has_init_ptr[s] && slot >= 0 && slot < max_slots);
+      const float Ah = A_ptr[h];
+      const float Dh = D_ptr[h];
+      const float dtbh = dtb_ptr[h];
+
+      std::vector<float> cur_state(D * N, 0.0f);
+      if (use_init) {
+        std::memcpy(cur_state.data(), s_base + (slot * H + h) * D * N, D * N * sizeof(float));
+      }
+
+      std::vector<float> dA_cs(chunk_size);
+      std::vector<float> x_dt(chunk_size * D);
+      std::vector<float> B_buf(chunk_size * N);
+      std::vector<float> C_buf(chunk_size * N);
+      std::vector<float> CB(chunk_size * chunk_size);
+      std::vector<float> B_dec(chunk_size * N);
+      std::vector<float> Y_diag(chunk_size * D);
+      std::vector<float> Y_off(chunk_size * D);
+
+      auto f32_opts = at::TensorOptions().dtype(at::kFloat).device(at::kCPU);
+
+      for (int64_t c0 = 0; c0 < seq_len; c0 += chunk_size) {
+        const int64_t clen = std::min(chunk_size, seq_len - c0);
+
+        float running_cs = 0.0f;
+        for (int64_t l = 0; l < clen; ++l) {
+          const int64_t tok = t0 + c0 + l;
+          float dtv = dt_ptr[tok * H + h] + dtbh;
+          if (dt_softplus) dtv = (dtv > 20.0f) ? dtv : std::log1pf(std::expf(dtv));
+          if (dtv < f_dt_min) dtv = f_dt_min;
+          if (dtv > f_dt_max) dtv = f_dt_max;
+
+          running_cs += Ah * dtv;
+          dA_cs[l] = running_cs;
+
+          const float* x_row = x_ptr + (tok * H + h) * D;
+          float* xdt_row = x_dt.data() + l * D;
+          for (int64_t d = 0; d < D; ++d) xdt_row[d] = x_row[d] * dtv;
+
+          std::memcpy(B_buf.data() + l * N, B_ptr + (tok * G + g) * N, N * sizeof(float));
+          std::memcpy(C_buf.data() + l * N, C_ptr + (tok * G + g) * N, N * sizeof(float));
+        }
+
+        auto t_B = at::from_blob(B_buf.data(), {clen, N}, f32_opts);
+        auto t_C = at::from_blob(C_buf.data(), {clen, N}, f32_opts);
+        auto t_CB = at::from_blob(CB.data(), {clen, clen}, f32_opts);
+        auto t_xdt = at::from_blob(x_dt.data(), {clen, D}, f32_opts);
+        auto t_Yd = at::from_blob(Y_diag.data(), {clen, D}, f32_opts);
+        auto t_Yo = at::from_blob(Y_off.data(), {clen, D}, f32_opts);
+        auto t_st = at::from_blob(cur_state.data(), {D, N}, f32_opts);
+        auto t_Bd = at::from_blob(B_dec.data(), {clen, N}, f32_opts);
+
+        // 1. Donor SGEMM: CB[clen, clen] = C_buf[clen, N] @ B_buf[clen, N]^T
+        at::mm_out(t_CB, t_C, t_B.t());
+
+        // Apply causal exponential decay mask to CB
+        for (int64_t l = 0; l < clen; ++l) {
+          const float csl = dA_cs[l];
+          float* cb_row = CB.data() + l * clen;
+          for (int64_t j = 0; j <= l; ++j) cb_row[j] *= std::expf(csl - dA_cs[j]);
+          for (int64_t j = l + 1; j < clen; ++j) cb_row[j] = 0.0f;
+        }
+
+        // 2. Donor SGEMM: Y_diag[clen, D] = CB[clen, clen] @ x_dt[clen, D]
+        at::mm_out(t_Yd, t_CB, t_xdt);
+
+        // 3. Donor SGEMM: Y_off[clen, D] = C_buf[clen, N] @ cur_state[D, N]^T
+        at::mm_out(t_Yo, t_C, t_st.t());
+
+        // Combine y = Y_diag + exp(dA_cs) * Y_off + D * x
+        for (int64_t l = 0; l < clen; ++l) {
+          const int64_t tok = t0 + c0 + l;
+          const float* x_row = x_ptr + (tok * H + h) * D;
+          const float* yd_row = Y_diag.data() + l * D;
+          const float* yo_row = Y_off.data() + l * D;
+          float* y_row = y_ptr + (tok * H + h) * D;
+          const float decay_out = std::expf(dA_cs[l]);
+#if defined(__AVX512F__)
+          const __m512 vdec = _mm512_set1_ps(decay_out);
+          const __m512 vDh = _mm512_set1_ps(Dh);
+          int64_t d = 0;
+          for (; d + 16 <= D; d += 16) {
+            __m512 vy = _mm512_fmadd_ps(vdec, _mm512_loadu_ps(yo_row + d), _mm512_loadu_ps(yd_row + d));
+            vy = _mm512_fmadd_ps(vDh, _mm512_loadu_ps(x_row + d), vy);
+            _mm512_storeu_ps(y_row + d, vy);
+          }
+          for (; d < D; ++d) y_row[d] = yd_row[d] + decay_out * yo_row[d] + Dh * x_row[d];
+#else
+          for (int64_t d = 0; d < D; ++d) y_row[d] = yd_row[d] + decay_out * yo_row[d] + Dh * x_row[d];
+#endif
+        }
+
+        // 4. Donor SGEMM: cur_state[D, N] = chunk_decay * cur_state + x_dt[clen, D]^T @ B_dec[clen, N]
+        const float cs_end = dA_cs[clen - 1];
+        const float chunk_decay = std::expf(cs_end);
+        for (int64_t l = 0; l < clen; ++l) {
+          const float dec = std::expf(cs_end - dA_cs[l]);
+          const float* b_row = B_buf.data() + l * N;
+          float* bd_row = B_dec.data() + l * N;
+          for (int64_t n = 0; n < N; ++n) bd_row[n] = b_row[n] * dec;
+        }
+        at::addmm_out(t_st, t_st, t_xdt.t(), t_Bd, chunk_decay, 1.0f);
+      }
+
+      if (slot >= 0 && slot < max_slots) {
+        std::memcpy(s_base + (slot * H + h) * D * N, cur_state.data(), D * N * sizeof(float));
+      }
+    }
+  }
+  return y.to(x.scalar_type());
+}
+
+at::Tensor mamba2_gated_rmsnorm_cpu(
+    const at::Tensor& x,
+    const at::Tensor& weight,
+    const at::Tensor& gate,
+    int64_t group_size,
+    double eps) {
+  TORCH_CHECK(x.is_cpu() && x.scalar_type() == at::kBFloat16 && x.dim() == 2);
+  TORCH_CHECK(gate.is_cpu() && gate.scalar_type() == at::kBFloat16 && gate.sizes() == x.sizes());
+  TORCH_CHECK(weight.is_cpu() && weight.dim() == 1 && weight.size(0) == x.size(1));
+
+  auto xc = x.contiguous();
+  auto gc = gate.contiguous();
+  auto wc = weight.to(at::kFloat).contiguous();
+
+  const int64_t T = xc.size(0);
+  const int64_t D = xc.size(1);
+  TORCH_CHECK(D % group_size == 0);
+  const int64_t n_groups = D / group_size;
+
+  auto out = at::empty_like(xc);
+  const auto* x_ptr = xc.data_ptr<at::BFloat16>();
+  const auto* g_ptr = gc.data_ptr<at::BFloat16>();
+  const float* w_ptr = wc.data_ptr<float>();
+  auto* o_ptr = out.data_ptr<at::BFloat16>();
+  const float feps = static_cast<float>(eps);
+  const float inv_gs = 1.0f / static_cast<float>(group_size);
+
+  const int64_t total_groups = T * n_groups;
+#pragma omp parallel for schedule(static) if (total_groups >= 16)
+  for (int64_t tg = 0; tg < total_groups; ++tg) {
+    const int64_t t = tg / n_groups;
+    const int64_t gr = tg % n_groups;
+    const int64_t off = gr * group_size;
+    const at::BFloat16* xr = x_ptr + t * D + off;
+    const at::BFloat16* zr = g_ptr + t * D + off;
+    const float* wr = w_ptr + off;
+    at::BFloat16* orow = o_ptr + t * D + off;
+
+    alignas(64) float u_buf[1024];
+    std::vector<float> u_heap;
+    float* u = (group_size <= 1024) ? u_buf : (u_heap.resize(group_size), u_heap.data());
+
+    float sum_sq = 0.0f;
+#if defined(__AVX512F__) && defined(__AVX512BF16__)
+    __m512 vsum = _mm512_setzero_ps();
+    const __m512 one = _mm512_set1_ps(1.0f);
+    const __m512 neg_zero = _mm512_set1_ps(-0.0f);
+    int64_t j = 0;
+    for (; j + 16 <= group_size; j += 16) {
+      __m512 vx = bf16_to_fp32_16(xr + j);
+      __m512 vz = bf16_to_fp32_16(zr + j);
+      __m512 neg_z = _mm512_xor_ps(vz, neg_zero);
+      __m512 sig = _mm512_div_ps(one, _mm512_add_ps(one, avx512_exp_ps(neg_z)));
+      __m512 vu = _mm512_mul_ps(vx, _mm512_mul_ps(vz, sig));
+      _mm512_storeu_ps(u + j, vu);
+      vsum = _mm512_fmadd_ps(vu, vu, vsum);
+    }
+    sum_sq = _mm512_reduce_add_ps(vsum);
+    for (; j < group_size; ++j) {
+      float xv = static_cast<float>(xr[j]);
+      float zv = static_cast<float>(zr[j]);
+      float uv = xv * (zv / (1.0f + std::expf(-zv)));
+      u[j] = uv;
+      sum_sq += uv * uv;
+    }
+    const float inv_rms = 1.0f / std::sqrtf(sum_sq * inv_gs + feps);
+    const __m512 vinv = _mm512_set1_ps(inv_rms);
+    j = 0;
+    for (; j + 32 <= group_size; j += 32) {
+      __m512 y0 = _mm512_mul_ps(_mm512_mul_ps(_mm512_loadu_ps(u + j), vinv), _mm512_loadu_ps(wr + j));
+      __m512 y1 = _mm512_mul_ps(_mm512_mul_ps(_mm512_loadu_ps(u + j + 16), vinv), _mm512_loadu_ps(wr + j + 16));
+      fp32_to_bf16_32(orow + j, y0, y1);
+    }
+    for (; j < group_size; ++j) {
+      orow[j] = static_cast<at::BFloat16>(u[j] * inv_rms * wr[j]);
+    }
+#else
+    for (int64_t j = 0; j < group_size; ++j) {
+      float xv = static_cast<float>(xr[j]);
+      float zv = static_cast<float>(zr[j]);
+      float uv = xv * (zv / (1.0f + std::expf(-zv)));
+      u[j] = uv;
+      sum_sq += uv * uv;
+    }
+    const float inv_rms = 1.0f / std::sqrtf(sum_sq * inv_gs + feps);
+    for (int64_t j = 0; j < group_size; ++j) {
+      orow[j] = static_cast<at::BFloat16>(u[j] * inv_rms * wr[j]);
+    }
+#endif
+  }
+  return out;
+}
+
+at::Tensor relu2_cpu(const at::Tensor& x) {
+  TORCH_CHECK(x.is_cpu() && x.scalar_type() == at::kBFloat16);
+  auto xc = x.contiguous();
+  auto out = at::empty_like(xc);
+  const int64_t N = xc.numel();
+  const auto* s = xc.data_ptr<at::BFloat16>();
+  auto* d = out.data_ptr<at::BFloat16>();
+
+#pragma omp parallel for schedule(static) if (N >= 8192)
+  for (int64_t i = 0; i < (N & ~31LL); i += 32) {
+#if defined(__AVX512F__) && defined(__AVX512BF16__)
+    const __m512 zero = _mm512_setzero_ps();
+    __m512 v0 = _mm512_max_ps(bf16_to_fp32_16(s + i), zero);
+    __m512 v1 = _mm512_max_ps(bf16_to_fp32_16(s + i + 16), zero);
+    fp32_to_bf16_32(d + i, _mm512_mul_ps(v0, v0), _mm512_mul_ps(v1, v1));
+#else
+    for (int64_t k = 0; k < 32; ++k) {
+      float v = static_cast<float>(s[i + k]);
+      d[i + k] = static_cast<at::BFloat16>(v > 0.0f ? v * v : 0.0f);
+    }
+#endif
+  }
+  for (int64_t i = (N & ~31LL); i < N; ++i) {
+    float v = static_cast<float>(s[i]);
+    d[i] = static_cast<at::BFloat16>(v > 0.0f ? v * v : 0.0f);
+  }
+  return out;
+}
+
+PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
+  m.def("pack_vnni2_bf16_3d", &pack_vnni2_bf16_3d, "Pack [E,N,K] BF16 weights to VNNI2");
+  m.def("relu2_fused_moe_cpu", &relu2_fused_moe_cpu, "K1: Non-gated ReLU^2 FusedMoE (AMX+AVX512-BF16)");
+  m.def("mamba2_selective_state_update_cpu", &mamba2_selective_state_update_cpu, "K3: Decode SSM state update");
+  m.def("mamba2_chunk_scan_cpu", &mamba2_chunk_scan_cpu, "K2: Prefill Mamba-2 chunked SSD");
+  m.def("mamba2_gated_rmsnorm_cpu", &mamba2_gated_rmsnorm_cpu, "K4: Gated Group-RMSNorm");
+  m.def("relu2_cpu", &relu2_cpu, "K5: AVX-512 ReLU^2");
+}
