@@ -218,6 +218,16 @@ def install() -> None:
     _kb.KDAAttnBackend.forward_extend = _cpu_forward_extend
     logger.info("GLM5 CPU KDA backend installed (CPU recurrence + dual cache).")
 
+    # Guard: when DSv4 CPU enablement is active, do NOT install GLM5's global monkey-patches
+    # (FusedRMSNormGated, _mhc.mhc_post, silu_and_mul_clamp) — alphabetical plugin import loads
+    # glm5_next_cpu after deepseek_v4_cpu, and loading glm5_ops.so during DSv4 corrupts DSv4's
+    # 32-thread libgomp pool.
+    import os as _os
+
+    if _os.environ.get("INTEL_CPU_DSV4_DSA_CPU", "0") == "1":
+        _INSTALLED = True
+        return
+
     # KDA o_norm is FusedRMSNormGated(activation="sigmoid"), but the CPU sgl_kernel
     # fused_rmsnorm_gated_cpu only implements silu. Route sigmoid through our native
     # AVX-512 C++ kda_gated_norm_tp when INTEL_CPU_GLM5_CKERNEL=1 (default-ON), with

@@ -2819,7 +2819,11 @@ def _install_moe_hash_cpu_fix() -> None:
 
     # Approach (A): shared-expert SwiGLU clamp (reviewer step 2), gated by INTEL_CPU_DSV4_SHARED_CLAMP=1,
     # default off. Swaps the shared-expert op for the clamped donor across ALL MoE layers; fail-closed.
-    if _os.environ.get("INTEL_CPU_DSV4_SHARED_CLAMP", "0") != "0":
+    # Symmetric isolation: only install when DSv4 CPU enablement is active so GLM5 is never affected.
+    if (
+        _os.environ.get("INTEL_CPU_DSV4_DSA_CPU", "0") == "1"
+        and _os.environ.get("INTEL_CPU_DSV4_SHARED_CLAMP", "0") != "0"
+    ):
         from intel_cpu_models._dsv4_shared_clamp import install_op_swap
         install_op_swap()
 
@@ -4192,9 +4196,13 @@ def _install_mhc_cpu() -> None:
             return (post_layer_mix * x.unsqueeze(1) + term2).type_as(x)
 
         def _mhc_post_dispatch(x, residual, post, comb):
-            # Route MHC post-boundary to in-plugin AVX-512 C++ kernel when DSA_CKERNEL=1 or COOP_MHC=1.
-            _use_c_post = _os.environ.get("INTEL_CPU_DSV4_COOP_MHC") == "1"
-            if not _use_c_post:
+            # Route MHC post-boundary to in-plugin AVX-512 C++ kernel when DSv4 CPU enablement
+            # is active and DSA_CKERNEL=1 or COOP_MHC=1 (symmetric guard: never fire during GLM5).
+            _use_c_post = (
+                _os.environ.get("INTEL_CPU_DSV4_DSA_CPU", "0") == "1"
+                and _os.environ.get("INTEL_CPU_DSV4_COOP_MHC") == "1"
+            )
+            if not _use_c_post and _os.environ.get("INTEL_CPU_DSV4_DSA_CPU", "0") == "1":
                 try:
                     from . import _dsa_ckernels as _ck
 
