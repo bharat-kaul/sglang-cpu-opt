@@ -255,61 +255,68 @@ def install() -> None:
         logger.warning("GLM5 CPU gated-norm patch not installed: %s", _e)
 
     # MHC hc_post: dispatch to zero-ATen AVX-512 C++ mhc_post_v2 when default-ON.
-    try:
-        import sglang.kernels.ops.layernorm.mhc as _mhc
+    # Guard: do NOT overwrite DSv4's mhc_post when DSv4 CPU enablement is active (alphabetical
+    # plugin import loads glm5_next_cpu after deepseek_v4_cpu; loading glm5_ops.so during a DSv4
+    # run corrupts DSv4's 32-thread libgomp pool).
+    import os as _os
 
-        def _adaptive_mhc_post(x, residual, post, comb):
-            from intel_cpu_models import _glm5_ckernels as _gck
+    if _os.environ.get("INTEL_CPU_DSV4_DSA_CPU", "0") != "1":
+        try:
+            import sglang.kernels.ops.layernorm.mhc as _mhc
 
-            if _gck.enabled() and x.dtype == torch.bfloat16 and x.size(-1) == 4096:
-                _gck.load_ops()
-                _gck.mark("mhc_post", "c_kernel")
-                m = x.size(0)
-                res_flat = residual.reshape(m, 16384).contiguous()
-                comb_flat = comb.float().reshape(m, 16).contiguous()
-                post_flat = post.float().reshape(m, 4).contiguous()
-                return torch.ops.glm5_tp2.mhc_post_v2(
-                    x.contiguous(), res_flat, comb_flat, post_flat
-                ).view_as(residual)
-            _gck.mark("mhc_post", "eager")
-            if post.dim() == 2:
-                post = post.unsqueeze(-1)  # DSV4 convention; GLM already [s,hc,1]
-            term2 = torch.einsum("sjk,sjh->skh", comb.float(), residual.float())
-            return (post * x.unsqueeze(1) + term2).type_as(x)
+            def _adaptive_mhc_post(x, residual, post, comb):
+                from intel_cpu_models import _glm5_ckernels as _gck
 
-        _mhc.mhc_post = _adaptive_mhc_post
-        logger.info("GLM5 CPU: MHC mhc_post routed through zero-ATen AVX-512 C++ mhc_post_v2.")
-    except Exception as _e:
-        logger.warning("GLM5 CPU mhc_post patch not installed: %s", _e)
+                if _gck.enabled() and x.dtype == torch.bfloat16 and x.size(-1) == 4096:
+                    _gck.load_ops()
+                    _gck.mark("mhc_post", "c_kernel")
+                    m = x.size(0)
+                    res_flat = residual.reshape(m, 16384).contiguous()
+                    comb_flat = comb.float().reshape(m, 16).contiguous()
+                    post_flat = post.float().reshape(m, 4).contiguous()
+                    return torch.ops.glm5_tp2.mhc_post_v2(
+                        x.contiguous(), res_flat, comb_flat, post_flat
+                    ).view_as(residual)
+                _gck.mark("mhc_post", "eager")
+                if post.dim() == 2:
+                    post = post.unsqueeze(-1)  # DSV4 convention; GLM already [s,hc,1]
+                term2 = torch.einsum("sjk,sjh->skh", comb.float(), residual.float())
+                return (post * x.unsqueeze(1) + term2).type_as(x)
+
+            _mhc.mhc_post = _adaptive_mhc_post
+            logger.info("GLM5 CPU: MHC mhc_post routed through zero-ATen AVX-512 C++ mhc_post_v2.")
+        except Exception as _e:
+            logger.warning("GLM5 CPU mhc_post patch not installed: %s", _e)
 
     # SwiGLU clamp (GLM swiglu_limit): dispatch to fused AVX-512 C++ clamped_silu_vector.
-    try:
-        import torch.nn.functional as _Fn
+    if _os.environ.get("INTEL_CPU_DSV4_DSA_CPU", "0") != "1":
+        try:
+            import torch.nn.functional as _Fn
 
-        def _cpu_silu_and_mul_clamp(inp, output, swiglu_limit):
-            from intel_cpu_models import _glm5_ckernels as _gck
+            def _cpu_silu_and_mul_clamp(inp, output, swiglu_limit):
+                from intel_cpu_models import _glm5_ckernels as _gck
 
-            if _gck.enabled() and inp.dtype == torch.bfloat16 and abs(float(swiglu_limit) - 7.0) < 1e-6:
-                _gck.load_ops()
-                _gck.mark("clamped_silu", "c_kernel")
-                output.copy_(torch.ops.glm5_optimized.clamped_silu_vector(inp.contiguous(), inp.size(0) >= 16))
-                return
-            _gck.mark("clamped_silu", "eager")
-            gate, up = inp.chunk(2, dim=-1)
-            gate = gate.clamp(max=swiglu_limit)
-            up = up.clamp(min=-swiglu_limit, max=swiglu_limit)
-            output.copy_((_Fn.silu(gate.float()) * up.float()).to(output.dtype))
+                if _gck.enabled() and inp.dtype == torch.bfloat16 and abs(float(swiglu_limit) - 7.0) < 1e-6:
+                    _gck.load_ops()
+                    _gck.mark("clamped_silu", "c_kernel")
+                    output.copy_(torch.ops.glm5_optimized.clamped_silu_vector(inp.contiguous(), inp.size(0) >= 16))
+                    return
+                _gck.mark("clamped_silu", "eager")
+                gate, up = inp.chunk(2, dim=-1)
+                gate = gate.clamp(max=swiglu_limit)
+                up = up.clamp(min=-swiglu_limit, max=swiglu_limit)
+                output.copy_((_Fn.silu(gate.float()) * up.float()).to(output.dtype))
 
-        import sglang.kernels.ops.attention.dsv4.moe as _dmoe
+            import sglang.kernels.ops.attention.dsv4.moe as _dmoe
 
-        _dmoe.silu_and_mul_clamp = _cpu_silu_and_mul_clamp
-        import sglang.srt.models.deepseek_v2 as _dv2
+            _dmoe.silu_and_mul_clamp = _cpu_silu_and_mul_clamp
+            import sglang.srt.models.deepseek_v2 as _dv2
 
-        if hasattr(_dv2, "silu_and_mul_clamp"):
-            _dv2.silu_and_mul_clamp = _cpu_silu_and_mul_clamp
-        logger.info("GLM5 CPU: silu_and_mul_clamp routed to torch (swiglu_limit).")
-    except Exception as _e:
-        logger.warning("GLM5 CPU silu_and_mul_clamp patch not installed: %s", _e)
+            if hasattr(_dv2, "silu_and_mul_clamp"):
+                _dv2.silu_and_mul_clamp = _cpu_silu_and_mul_clamp
+            logger.info("GLM5 CPU: silu_and_mul_clamp routed to torch (swiglu_limit).")
+        except Exception as _e:
+            logger.warning("GLM5 CPU silu_and_mul_clamp patch not installed: %s", _e)
 
     # DSA lightning Indexer (GLM MLA layers) has no CPU kernel. Its call site
     # forward_dsa_indexer_for_mha fills the index-K cache (topk only used for MTP, which base

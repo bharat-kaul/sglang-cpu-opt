@@ -36,7 +36,7 @@ run_arm() {
       export INTEL_CPU_DSV4_SPARSE_BF16_AMX=1
     fi
     echo "=== NODE=$NODE TASK=$TASK ARM=$arm SPIN=$GOMP_SPINCOUNT ==="
-    numactl --physcpubind=0-33 --membind=0 \
+    numactl --physcpubind=0-31 --membind=0 \
       python3 -u "$WT/plugin/validate/bench_dsv4_stage12.py" \
         --model "$CKPT" --arm "$arm" --tp 1 --reps 3 \
         --workloads "1:128:16,32:128:8,1:1024:8" \

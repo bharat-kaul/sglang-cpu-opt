@@ -31,9 +31,10 @@ export INTEL_CPU_DSV4_MXFP4_CLAMP=1
 export INTEL_CPU_DSV4_SHARED_CLAMP=1
 export INTEL_CPU_DSV4_COOP_MHC=0
 
-# Validated warm OpenMP thread pool (finite spin=3000 prevents GOMP_parallel livelock under preemption)
+# Validated warm OpenMP thread pool (disable GLM5 hooks so plugins never clobber each other)
+export INTEL_CPU_GLM5_CKERNEL=0
 export OMP_WAIT_POLICY=active
-export GOMP_SPINCOUNT="${GOMP_SPINCOUNT:-3000}"
+export GOMP_SPINCOUNT="${GOMP_SPINCOUNT:-1000000}"
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-32}"
 export INTEL_CPU_DSV4_DECODE_THREADS="${INTEL_CPU_DSV4_DECODE_THREADS:-32}"
 export INTEL_CPU_DSV4_DECODE_THREADS_STICKY=0
