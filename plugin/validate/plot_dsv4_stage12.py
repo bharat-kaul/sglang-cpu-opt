@@ -8,8 +8,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 DATA = REPO / "plugin/validate/results/dsv4_stage12_emr_429141_429142.json"
 M12_DIR = REPO / "plugin/validate/results/stage12_m12"
-OUT_SVG = REPO / "docs/plots/dsv4_stage12_emr_v2.svg"
-OUT_PNG = REPO / "docs/plots/dsv4_stage12_emr_v2.png"
+OUT_SVG = REPO / "docs/plots/dsv4_stage12_emr_v3.svg"
+OUT_PNG = REPO / "docs/plots/dsv4_stage12_emr_v3.png"
 
 COLORS = {
     "base": "#c0504d",
@@ -114,7 +114,7 @@ def main():
     svg = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="DejaVu Sans, Arial, sans-serif">',
         f'<rect width="{W}" height="{H}" fill="#ffffff"/>',
-        '<text x="36" y="34" font-size="18.5" font-weight="700" fill="#0f172a">DeepSeek-V4-Flash Real-Weight EMR Progression — Stage 1 + Stage 2 + M1/M2 (Fused mHC &amp; BF16 AMX Sparse Attend)</text>',
+        '<text x="36" y="34" font-size="17" font-weight="700" fill="#0f172a">DeepSeek-V4-Flash Real-Weight EMR Progression — Stage 1+2 + M1/M2 (Fused mHC &amp; BF16 AMX Sparse Attend)</text>',
         '<text x="36" y="54" font-size="12" fill="#475569">3-node medians (429141/429142 + M1/M2 paired A/B 437586), 43L MXFP4 · Same-build GSM8K (437602): 1,254/1,311 (95.65%, 0 invalid vs. GPU 94.97%) · eager=0</text>',
     ]
     # Legend

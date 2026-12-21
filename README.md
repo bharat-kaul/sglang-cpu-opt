@@ -391,9 +391,9 @@ end-to-end wall-time roofline-vs-measured chart** (the full enablement, not just
   On **GNR** (`pcl-gnrap01`, job `430918`), paired TP1 improves **1.25–1.33× prefill / 1.07–1.16× decode** (B32: `121.7 → 154.4` / `35.0 → 40.8 tok/s`),
   and TP2 reaches **181.4 tok/s prefill (1.49×) / 55.1 tok/s decode (1.57×)** at B32 with identical output token SHA-256s to EMR.
 
-  ![DeepSeek-V4-Flash Stage 1+2 + M1/M2 real-weight EMR progression](https://bharat-kaul.github.io/sglang-cpu-opt/images/e0bf42c0c100c9a17d69a9316da8e7a22cfadd9df01febeb41c4a1606640d9e3/docs/plots/dsv4_stage12_emr_v2.png)
+  ![DeepSeek-V4-Flash Stage 1+2 + M1/M2 real-weight EMR progression](https://bharat-kaul.github.io/sglang-cpu-opt/images/768f34a7818543b869804b8436654491eace671dbfb9b1eac890881912e54201/docs/plots/dsv4_stage12_emr_v3.png)
 
-  [Open DSv4 Stage 1+2 + M1/M2 chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/e0bf42c0c100c9a17d69a9316da8e7a22cfadd9df01febeb41c4a1606640d9e3/docs/plots/dsv4_stage12_emr_v2.png) if the embed is blank. · [Full Stage 1+2 + M1/M2 table & provenance](docs/e2e-wall-time.md#stage-1--stage-2-performance-improvement-journey-2026-12-14-real-weight-emr).
+  [Open DSv4 Stage 1+2 + M1/M2 chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/768f34a7818543b869804b8436654491eace671dbfb9b1eac890881912e54201/docs/plots/dsv4_stage12_emr_v3.png) if the embed is blank. · [Full Stage 1+2 + M1/M2 table & provenance](docs/e2e-wall-time.md#stage-1--stage-2-performance-improvement-journey-2026-12-14-real-weight-emr).
 - **GLM-5.3-Flash — native/fused kernels and full-model integration (EMR).**
 
   **(a) Per-kernel: starting baseline versus optimized versus modeled roofline.**

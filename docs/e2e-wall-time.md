@@ -16,9 +16,9 @@ Auditing the `main` serving path uncovered three wiring/fusion gaps: (1) serving
   - **M2 (`sparse_attend_masked_bf16_amx`):** native BF16 Intel AMX `_tile_dpbf16ps` active-key-compacted sparse attention with zero FP32 Q/KV upcast (1.28–1.66× standalone on EMR `433312`).
   - **3-node EMR paired A/B (`437586`, `stage12_m12 / stage12_prev`):** **+5.5% to +12.2% prefill** and **+6.4% to +23.8% decode** on top of Stage 1+2 (`B32/S128`: **214.6 tok/s prefill / 46.4 tok/s decode** on 1 socket; `B1/S1024`: **191.5 tok/s prefill / 5.86 tok/s decode**, **1.238×** decode). Same-build **1,311-Q GSM8K (`437602`)**: **1,254 / 1,311 (95.65%, 0 invalid)**, **`eager == 0`** across all 8 shards (+0.76 pp over Stage 1+2, +0.68 pp over matched GPU 94.97%).
 
-![DeepSeek-V4-Flash Stage 1+2 + M1/M2 real-weight EMR progression](https://bharat-kaul.github.io/sglang-cpu-opt/images/e0bf42c0c100c9a17d69a9316da8e7a22cfadd9df01febeb41c4a1606640d9e3/docs/plots/dsv4_stage12_emr_v2.png)
+![DeepSeek-V4-Flash Stage 1+2 + M1/M2 real-weight EMR progression](https://bharat-kaul.github.io/sglang-cpu-opt/images/768f34a7818543b869804b8436654491eace671dbfb9b1eac890881912e54201/docs/plots/dsv4_stage12_emr_v3.png)
 
-[Open Stage 1+2 + M1/M2 progression chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/e0bf42c0c100c9a17d69a9316da8e7a22cfadd9df01febeb41c4a1606640d9e3/docs/plots/dsv4_stage12_emr_v2.png) if the embed is blank. · [Vector chart](plots/dsv4_stage12_emr_v2.svg) · [Stage 1+2 JSON](../plugin/validate/results/dsv4_stage12_emr_429141_429142.json) · [M1+M2 JSONs](../plugin/validate/results/stage12_m12) · [Chart generator](../plugin/validate/plot_dsv4_stage12.py).
+[Open Stage 1+2 + M1/M2 progression chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/768f34a7818543b869804b8436654491eace671dbfb9b1eac890881912e54201/docs/plots/dsv4_stage12_emr_v3.png) if the embed is blank. · [Vector chart](plots/dsv4_stage12_emr_v3.svg) · [Stage 1+2 JSON](../plugin/validate/results/dsv4_stage12_emr_429141_429142.json) · [M1+M2 JSONs](../plugin/validate/results/stage12_m12) · [Chart generator](../plugin/validate/plot_dsv4_stage12.py).
 
 ### 3-Node Replicated Real-Weight EMR Results (Jobs `429141`/`429142` + M1/M2 Paired A/B `437586`)
 

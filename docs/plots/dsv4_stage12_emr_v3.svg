@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="565" viewBox="0 0 1280 565" font-family="DejaVu Sans, Arial, sans-serif">
+<rect width="1280" height="565" fill="#ffffff"/>
+<text x="36" y="34" font-size="17" font-weight="700" fill="#0f172a">DeepSeek-V4-Flash Real-Weight EMR Progression — Stage 1+2 + M1/M2 (Fused mHC &amp; BF16 AMX Sparse Attend)</text>
+<text x="36" y="54" font-size="12" fill="#475569">3-node medians (429141/429142 + M1/M2 paired A/B 437586), 43L MXFP4 · Same-build GSM8K (437602): 1,254/1,311 (95.65%, 0 invalid vs. GPU 94.97%) · eager=0</text>
+<rect x="36" y="68" width="14" height="14" rx="2" fill="#c0504d"/>
+<text x="56" y="79" font-size="11.5" fill="#1e293b">Base (1-sock 32t)</text>
+<rect x="221" y="68" width="14" height="14" rx="2" fill="#d9822b"/>
+<text x="241" y="79" font-size="11.5" fill="#1e293b">Stage 1 (all-C++)</text>
+<rect x="406" y="68" width="14" height="14" rx="2" fill="#18796e"/>
+<text x="426" y="79" font-size="11.5" fill="#1e293b">Stage 1+2 (1-reg MoE)</text>
+<rect x="621" y="68" width="14" height="14" rx="2" fill="#0e9f6e"/>
+<text x="641" y="79" font-size="11.5" fill="#1e293b">Stage 1+2+M1+M2 (BF16 AMX)</text>
+<rect x="906" y="68" width="14" height="14" rx="2" fill="#1d4f91"/>
+<text x="926" y="79" font-size="11.5" fill="#1e293b">Stage 1+2 TP2 (2-sock 64c)</text>
+<text x="64" y="121" font-size="16" font-weight="700" fill="#1a2433">Prefill Throughput (tok/s)</text>
+<text x="64" y="138" font-size="11.5" fill="#526075">Higher is better · M1+M2 adds +5.5–12.2% over Stage 1+2 (cumul. up to 1.60x 1-sock)</text>
+<line x1="64" y1="490.0" x2="619" y2="490.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="56" y="494.0" text-anchor="end" font-size="11" fill="#526075">0</text>
+<line x1="64" y1="403.8" x2="619" y2="403.8" stroke="#e2e8f0" stroke-width="1"/>
+<text x="56" y="407.8" text-anchor="end" font-size="11" fill="#526075">60</text>
+<line x1="64" y1="317.5" x2="619" y2="317.5" stroke="#e2e8f0" stroke-width="1"/>
+<text x="56" y="321.5" text-anchor="end" font-size="11" fill="#526075">120</text>
+<line x1="64" y1="231.2" x2="619" y2="231.2" stroke="#e2e8f0" stroke-width="1"/>
+<text x="56" y="235.2" text-anchor="end" font-size="11" fill="#526075">180</text>
+<line x1="64" y1="145.0" x2="619" y2="145.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="56" y="149.0" text-anchor="end" font-size="11" fill="#526075">240</text>
+<line x1="64" y1="490" x2="619" y2="490" stroke="#94a3b8" stroke-width="1.2"/>
+<rect x="67.0" y="402.3" width="31.8" height="87.7" rx="3" fill="#c0504d"/>
+<text x="82.9" y="396.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">61.0</text>
+<rect x="103.8" y="395.8" width="31.8" height="94.2" rx="3" fill="#d9822b"/>
+<text x="119.7" y="389.8" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">65.5</text>
+<text x="119.7" y="377.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#d9822b">1.07x</text>
+<rect x="140.6" y="385.3" width="31.8" height="104.7" rx="3" fill="#18796e"/>
+<text x="156.5" y="379.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">72.8</text>
+<text x="156.5" y="367.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#18796e">1.21x</text>
+<rect x="177.4" y="378.3" width="31.8" height="111.7" rx="3" fill="#0e9f6e"/>
+<text x="193.3" y="372.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">77.7</text>
+<text x="193.3" y="360.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0e9f6e">1.27x</text>
+<rect x="214.2" y="352.2" width="31.8" height="137.8" rx="3" fill="#1d4f91"/>
+<text x="230.1" y="346.2" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">95.9</text>
+<text x="230.1" y="334.2" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1d4f91">1.57x</text>
+<text x="156.5" y="508" text-anchor="middle" font-size="12" font-weight="600" fill="#1a2433">B1 / S128</text>
+<rect x="252.0" y="279.1" width="31.8" height="210.9" rx="3" fill="#c0504d"/>
+<text x="267.9" y="273.1" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">146.7</text>
+<rect x="288.8" y="218.1" width="31.8" height="271.9" rx="3" fill="#d9822b"/>
+<text x="304.7" y="212.1" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">189.2</text>
+<text x="304.7" y="200.1" text-anchor="middle" font-size="9.5" font-weight="700" fill="#d9822b">1.28x</text>
+<rect x="325.6" y="213.5" width="31.8" height="276.5" rx="3" fill="#18796e"/>
+<text x="341.5" y="207.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">192.3</text>
+<text x="341.5" y="195.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#18796e">1.30x</text>
+<rect x="362.4" y="181.6" width="31.8" height="308.4" rx="3" fill="#0e9f6e"/>
+<text x="378.3" y="175.6" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">214.5</text>
+<text x="378.3" y="163.6" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0e9f6e">1.38x</text>
+<rect x="399.2" y="185.3" width="31.8" height="304.7" rx="3" fill="#1d4f91"/>
+<text x="415.1" y="179.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">212.0</text>
+<text x="415.1" y="167.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1d4f91">1.44x</text>
+<text x="341.5" y="508" text-anchor="middle" font-size="12" font-weight="600" fill="#1a2433">B32 / S128</text>
+<rect x="437.0" y="313.3" width="31.8" height="176.7" rx="3" fill="#c0504d"/>
+<text x="452.9" y="307.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">122.9</text>
+<rect x="473.8" y="255.7" width="31.8" height="234.3" rx="3" fill="#d9822b"/>
+<text x="489.7" y="249.7" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">163.0</text>
+<text x="489.7" y="237.7" text-anchor="middle" font-size="9.5" font-weight="700" fill="#d9822b">1.32x</text>
+<rect x="510.6" y="242.8" width="31.8" height="247.2" rx="3" fill="#18796e"/>
+<text x="526.5" y="236.8" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">172.0</text>
+<text x="526.5" y="224.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#18796e">1.43x</text>
+<rect x="547.4" y="214.7" width="31.8" height="275.3" rx="3" fill="#0e9f6e"/>
+<text x="563.3" y="208.7" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">191.5</text>
+<text x="563.3" y="196.7" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0e9f6e">1.60x</text>
+<rect x="584.2" y="224.0" width="31.8" height="266.0" rx="3" fill="#1d4f91"/>
+<text x="600.1" y="218.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">185.0</text>
+<text x="600.1" y="206.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1d4f91">1.51x</text>
+<text x="526.5" y="508" text-anchor="middle" font-size="12" font-weight="600" fill="#1a2433">B1 / S1024</text>
+<text x="685" y="121" font-size="16" font-weight="700" fill="#1a2433">Decode Throughput (tok/s)</text>
+<text x="685" y="138" font-size="11.5" fill="#526075">Higher is better · M1+M2 adds +6.4–23.8% over Stage 1+2 (B32: 46.4 tok/s; TP2 B64: 73.0)</text>
+<line x1="685" y1="490.0" x2="1240" y2="490.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="677" y="494.0" text-anchor="end" font-size="11" fill="#526075">0</text>
+<line x1="685" y1="403.8" x2="1240" y2="403.8" stroke="#e2e8f0" stroke-width="1"/>
+<text x="677" y="407.8" text-anchor="end" font-size="11" fill="#526075">16</text>
+<line x1="685" y1="317.5" x2="1240" y2="317.5" stroke="#e2e8f0" stroke-width="1"/>
+<text x="677" y="321.5" text-anchor="end" font-size="11" fill="#526075">32</text>
+<line x1="685" y1="231.2" x2="1240" y2="231.2" stroke="#e2e8f0" stroke-width="1"/>
+<text x="677" y="235.2" text-anchor="end" font-size="11" fill="#526075">48</text>
+<line x1="685" y1="145.0" x2="1240" y2="145.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="677" y="149.0" text-anchor="end" font-size="11" fill="#526075">64</text>
+<line x1="685" y1="490" x2="1240" y2="490" stroke="#94a3b8" stroke-width="1.2"/>
+<rect x="688.0" y="463.5" width="31.8" height="26.5" rx="3" fill="#c0504d"/>
+<text x="703.9" y="457.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">4.9</text>
+<rect x="724.8" y="461.8" width="31.8" height="28.2" rx="3" fill="#d9822b"/>
+<text x="740.7" y="455.8" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">5.2</text>
+<text x="740.7" y="443.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#d9822b">1.08x</text>
+<rect x="761.6" y="461.1" width="31.8" height="28.9" rx="3" fill="#18796e"/>
+<text x="777.5" y="455.1" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">5.4</text>
+<text x="777.5" y="443.1" text-anchor="middle" font-size="9.5" font-weight="700" fill="#18796e">1.09x</text>
+<rect x="798.4" y="459.2" width="31.8" height="30.8" rx="3" fill="#0e9f6e"/>
+<text x="814.3" y="453.2" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">5.7</text>
+<text x="814.3" y="441.2" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0e9f6e">1.16x</text>
+<rect x="835.2" y="458.9" width="31.8" height="31.1" rx="3" fill="#1d4f91"/>
+<text x="851.1" y="452.9" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">5.8</text>
+<text x="851.1" y="440.9" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1d4f91">1.17x</text>
+<text x="777.5" y="508" text-anchor="middle" font-size="12" font-weight="600" fill="#1a2433">B1 / S128</text>
+<rect x="873.0" y="283.2" width="31.8" height="206.8" rx="3" fill="#c0504d"/>
+<text x="888.9" y="277.2" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">38.4</text>
+<rect x="909.8" y="268.0" width="31.8" height="222.0" rx="3" fill="#d9822b"/>
+<text x="925.7" y="262.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">41.2</text>
+<text x="925.7" y="250.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#d9822b">1.07x</text>
+<rect x="946.6" y="243.6" width="31.8" height="246.4" rx="3" fill="#18796e"/>
+<text x="962.5" y="237.6" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">45.7</text>
+<text x="962.5" y="225.6" text-anchor="middle" font-size="9.5" font-weight="700" fill="#18796e">1.19x</text>
+<rect x="983.4" y="239.8" width="31.8" height="250.2" rx="3" fill="#0e9f6e"/>
+<text x="999.3" y="233.8" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">46.4</text>
+<text x="999.3" y="221.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0e9f6e">1.29x</text>
+<rect x="1020.2" y="210.0" width="31.8" height="280.0" rx="3" fill="#1d4f91"/>
+<text x="1036.1" y="204.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">51.9</text>
+<text x="1036.1" y="192.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1d4f91">1.35x</text>
+<text x="962.5" y="508" text-anchor="middle" font-size="12" font-weight="600" fill="#1a2433">B32 / S128</text>
+<rect x="1058.0" y="464.3" width="31.8" height="25.7" rx="3" fill="#c0504d"/>
+<text x="1073.9" y="458.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">4.8</text>
+<rect x="1094.8" y="462.9" width="31.8" height="27.1" rx="3" fill="#d9822b"/>
+<text x="1110.7" y="456.9" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">5.0</text>
+<text x="1110.7" y="444.9" text-anchor="middle" font-size="9.5" font-weight="700" fill="#d9822b">1.06x</text>
+<rect x="1131.6" y="461.0" width="31.8" height="29.0" rx="3" fill="#18796e"/>
+<text x="1147.5" y="455.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">5.4</text>
+<text x="1147.5" y="443.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#18796e">1.16x</text>
+<rect x="1168.4" y="458.4" width="31.8" height="31.6" rx="3" fill="#0e9f6e"/>
+<text x="1184.3" y="452.4" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">5.9</text>
+<text x="1184.3" y="440.4" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0e9f6e">1.44x</text>
+<rect x="1205.2" y="459.8" width="31.8" height="30.2" rx="3" fill="#1d4f91"/>
+<text x="1221.1" y="453.8" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a2433">5.6</text>
+<text x="1221.1" y="441.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1d4f91">1.18x</text>
+<text x="1147.5" y="508" text-anchor="middle" font-size="12" font-weight="600" fill="#1a2433">B1 / S1024</text>
+<text x="36" y="546" font-size="10.5" fill="#64748b">Sources: plugin/validate/results/dsv4_stage12_emr_429141_429142.json + stage12_m12/ab_43758*_*.json (paired 3-node EMR) + gsm8k_437602 (8 shards, 3.72 node-h).</text>
+</svg>
