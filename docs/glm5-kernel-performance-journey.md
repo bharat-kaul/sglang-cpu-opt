@@ -9,7 +9,7 @@ implementation decisions**, see [the seven opt-in caller gains and ten retained
 families](#implemented-caller-gains). For **full-model 45-layer end-to-end
 performance (D0 → D10 progressive journey: 9.81× B1 decode, 17.89× B8 decode on
 TP2 dual-socket local DRAM, eager==0 strict provenance) and full 1,319-question GSM8K signoff on the exact final D10 build (95.07%
-TP2 CPU vs. 95.07% H200 GPU, 10.03 EMR node-h)**, see [GLM-5.3-Flash End-to-End CPU Performance](./glm5-end-to-end-performance.md). For the **per-kernel Q1 (compute roofline), Q2 (memory-BW roofline & AI vs. ridge), and Q3 (latency-bound) audit covering all 17 families**, see [Q1 / Q2 / Q3 Roofline Gap Audit (all 17 families)](#q1--q2--q3-roofline-gap-audit-all-17-families).
+TP2 CPU vs. 95.07% H200 GPU, 10.03 EMR node-h), plus certified opt-in Group-128 W8A8 INT8 (95.45% full GSM8K, 52.45 agg tok/s EMR B=64, 218.5 ms GNR B=1) and lossless GNR BF16 DP6+EP6 (66.23 agg tok/s B=64, 1.92× EMR FP8)**, see [GLM-5.3-Flash End-to-End CPU Performance](./glm5-end-to-end-performance.md). For the **per-kernel Q1 (compute roofline), Q2 (memory-BW roofline & AI vs. ridge), and Q3 (latency-bound) audit covering all 17 families**, see [Q1 / Q2 / Q3 Roofline Gap Audit (all 17 families)](#q1--q2--q3-roofline-gap-audit-all-17-families).
 
 **Every panel shows three quantities:** the measured **starting baseline** (red), the measured **optimized implementation** (teal), and a **modeled roofline** (purple dashed), all in milliseconds for the operation named in the panel. **Speedup = baseline / optimized. Model gap = optimized / modeled floor.** A 3× speedup is an observed improvement; a 3× model gap is not a promise of another 3×.
 

@@ -191,6 +191,9 @@ Fixing the two root causes identified by `431517`–`431523` — (1) making `qua
 
 ### Certified Group-128 W8A8 INT8 (`95.45%` Full GSM8K) & Lossless BF16 `DP6-Attn + EP6-MoE` on EMR vs. GNR
 
+![GLM-5.3-Flash EMR vs. GNR B=1..64 decode throughput and certified 1,319-Q GSM8K signoff](https://bharat-kaul.github.io/sglang-cpu-opt/images/92c61edeb833eb2eb085405eeb4e8b1c3d1922f306d9ab44d4d82a69275cfe0c/docs/plots/glm5/e2e_emr_vs_gnr_bsweep_v1.png)
+
+
 To eliminate FP8's software `decode_vec` bottleneck on both EMR and GNR without any BIOS change, we evaluated two complementary native-AMX paths on the exact same 45-layer checkpoint:
 1. **Opt-in Group-128 W8A8 AMX-INT8 MoE (`moe_parexp_int8_g128`, `main` `4792641`, `1×128` activation & weight scales, zero software `decode_vec`, `TDPBSSD`):**
    - **Full 1,319-question GSM8K signoff (`433689_[0-13]`, exact unified binary `glm5_cpu_ops_8c829374c8f152d8.so`, `eager == 0`):** **`1,259 / 1,319 (95.45%)`** — **`+0.38 pp` above the H200 GPU FP8 oracle (`95.07%`)** and **`+0.38 pp` above D10c FP8 (`95.07%`)** (`1,313` valid, `4` invalid, `2` truncated; **`3.126 tok/s`** mean decode across `72,041` tokens in **`9.53` EMR node-hours**, **`11.14×` lower** than TP1).
