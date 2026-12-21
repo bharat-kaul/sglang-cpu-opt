@@ -335,6 +335,59 @@ def main():
     }
     print(f"  [BENCH K5 T=1024] torch={base5['median_ms']:.4f}ms cpp={opt5['median_ms']:.4f}ms ({report['benchmarks']['K5_relu2_T1024']['speedup']}x)", flush=True)
 
+    # --- 6. Donor-Kernel Roofline Audit (verify existing sgl_kernel donors vs EMR ddr5600 roofline) ---
+    donor_audit = {}
+    try:
+        import sgl_kernel  # noqa: F401
+        # 6a. weight_packed_linear at mamba2.in_proj (2688 -> 10304)
+        w_lin = torch.randn(10304, 2688, dtype=torch.bfloat16) * 0.02
+        w_lin_p = torch.ops.sgl_kernel.convert_weight_packed(w_lin)
+        lin_res = {}
+        for M_l in (1, 32, 1024):
+            x_l = torch.randn(M_l, 2688, dtype=torch.bfloat16)
+            r_l = measure_streaming(lambda: torch.ops.sgl_kernel.weight_packed_linear(x_l, w_lin_p, None, True), flush_buf, reps=5, inner=1)
+            b_l = (10304 * 2688 + M_l * (2688 + 10304)) * 2
+            f_l = 2 * M_l * 10304 * 2688
+            lin_res[f"M={M_l}"] = {
+                "ms": r_l,
+                "bw_gbs": round(b_l / (r_l["median_ms"] * 1e-3) / 1e9, 1),
+                "gflops": round(f_l / (r_l["median_ms"] * 1e-3) / 1e9, 1),
+            }
+            print(f"  [DONOR linear 2688->10304 M={M_l:4d}] {r_l['median_ms']:.3f}ms ({lin_res[f'M={M_l}']['bw_gbs']} GB/s, {lin_res[f'M={M_l}']['gflops']} GF/s)", flush=True)
+        donor_audit["weight_packed_linear_mamba_inproj"] = lin_res
+
+        # 6b. rmsnorm_cpu at H=2688
+        w_rn = torch.ones(2688, dtype=torch.bfloat16)
+        rn_res = {}
+        for T_r in (1, 32, 1024):
+            x_r = torch.randn(T_r, 2688, dtype=torch.bfloat16)
+            r_r = measure_streaming(lambda: torch.ops.sgl_kernel.rmsnorm_cpu(x_r, w_rn, 1e-5), flush_buf, reps=5, inner=1)
+            rn_res[f"T={T_r}"] = {"ms": r_r, "bw_gbs": round((2 * T_r * 2688 * 2) / (r_r["median_ms"] * 1e-3) / 1e9, 1)}
+            print(f"  [DONOR rmsnorm H=2688 T={T_r:4d}] {r_r['median_ms']:.4f}ms ({rn_res[f'T={T_r}']['bw_gbs']} GB/s)", flush=True)
+        donor_audit["rmsnorm_cpu_H2688"] = rn_res
+
+        # 6c. causal_conv1d_update_cpu at C=6144, k=4, B=1,32
+        w_cv = torch.randn(6144, 4, dtype=torch.bfloat16) * 0.1
+        b_cv = torch.randn(6144, dtype=torch.bfloat16) * 0.1
+        w_cv_p = torch.ops.sgl_kernel.causal_conv1d_weight_pack(w_cv)
+        cv_res = {}
+        for B_c in (1, 32):
+            x_c = torch.randn(B_c, 6144, dtype=torch.bfloat16)
+            st_c = torch.randn(B_c, 6144, 4, dtype=torch.bfloat16)
+            idx_c = torch.arange(B_c, dtype=torch.int32)
+            r_c = measure_streaming(
+                lambda: torch.ops.sgl_kernel.causal_conv1d_update_cpu(x_c, st_c, w_cv_p, b_cv, True, idx_c, -1, True),
+                flush_buf, reps=5, inner=1,
+            )
+            bytes_c = B_c * 6144 * (4 * 2 + 2) * 2
+            cv_res[f"B={B_c}"] = {"ms": r_c, "bw_gbs": round(bytes_c / (r_c["median_ms"] * 1e-3) / 1e9, 1)}
+            print(f"  [DONOR causal_conv1d_update C=6144 B={B_c:2d}] {r_c['median_ms']:.4f}ms ({cv_res[f'B={B_c}']['bw_gbs']} GB/s)", flush=True)
+        donor_audit["causal_conv1d_update_C6144"] = cv_res
+    except Exception as exc:
+        donor_audit["error"] = str(exc)
+        print(f"  [DONOR audit error] {exc}", flush=True)
+    report["donor_audit"] = donor_audit
+
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(report, indent=2))
     print(f"[DONE] WROTE {args.out}", flush=True)

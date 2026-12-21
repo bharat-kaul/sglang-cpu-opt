@@ -89,6 +89,10 @@ inline void tinygemm_vnni2_bf16_n32(
   const int64_t lda32 = lda >> 1;
 
   for (int64_t k = 0; k < K2; ++k) {
+    if (k + 4 < K2) {
+      _mm_prefetch(reinterpret_cast<const char*>(B + (k + 4) * 64), _MM_HINT_T0);
+      _mm_prefetch(reinterpret_cast<const char*>(B + (k + 4) * 64 + 32), _MM_HINT_T0);
+    }
     const __m512bh b0 = reinterpret_cast<__m512bh>(_mm512_loadu_si512(B + k * 64));
     const __m512bh b1 = reinterpret_cast<__m512bh>(_mm512_loadu_si512(B + k * 64 + 32));
 #pragma GCC unroll 4
@@ -271,12 +275,16 @@ at::Tensor relu2_fused_moe_cpu(
   const auto* w1_ptr = w1c.data_ptr<at::BFloat16>();
   const auto* w2_ptr = w2c.data_ptr<at::BFloat16>();
 
-  auto ic1 = at::empty({total_pairs, N}, xc.options());
-  auto ic2 = at::empty({total_pairs, K}, xc.options().dtype(at::kFloat));
-  auto sorted_A = at::empty({total_pairs, K}, xc.options());
-  auto* ic1_ptr = ic1.data_ptr<at::BFloat16>();
-  auto* ic2_ptr = ic2.data_ptr<float>();
-  auto* sorted_A_ptr = sorted_A.data_ptr<at::BFloat16>();
+  // Persistent reusable scratch buffers (eliminates per-call page faults / allocs)
+  static std::vector<at::BFloat16> ic1_buf;
+  static std::vector<float> ic2_buf;
+  static std::vector<at::BFloat16> sorted_A_buf;
+  if (static_cast<int64_t>(ic1_buf.size()) < total_pairs * N) ic1_buf.resize(total_pairs * N);
+  if (static_cast<int64_t>(ic2_buf.size()) < total_pairs * K) ic2_buf.resize(total_pairs * K);
+  if (static_cast<int64_t>(sorted_A_buf.size()) < total_pairs * K) sorted_A_buf.resize(total_pairs * K);
+  auto* ic1_ptr = ic1_buf.data();
+  auto* ic2_ptr = ic2_buf.data();
+  auto* sorted_A_ptr = sorted_A_buf.data();
 
   // Single OpenMP parallel region across Stage 1 (w1+relu2), Stage 2 (w2), and Stage 3 (weighted reduce)
   // Eliminates 2 OpenMP fork-join barriers and cuts dynamic-schedule contention.
@@ -627,12 +635,21 @@ at::Tensor mamba2_chunk_scan_cpu(
         // 1. Donor SGEMM: CB[clen, clen] = C_buf[clen, N] @ B_buf[clen, N]^T
         at::mm_out(t_CB, t_C, t_B.t());
 
-        // Apply causal exponential decay mask to CB
+        // Apply causal exponential decay mask to CB (AVX-512 vectorized exp)
         for (int64_t l = 0; l < clen; ++l) {
           const float csl = dA_cs[l];
           float* cb_row = CB.data() + l * clen;
-          for (int64_t j = 0; j <= l; ++j) cb_row[j] *= std::expf(csl - dA_cs[j]);
-          for (int64_t j = l + 1; j < clen; ++j) cb_row[j] = 0.0f;
+          int64_t j = 0;
+#if defined(__AVX512F__) && defined(__AVX512BF16__)
+          const __m512 vcsl = _mm512_set1_ps(csl);
+          for (; j + 16 <= l + 1; j += 16) {
+            __m512 vdiff = _mm512_sub_ps(vcsl, _mm512_loadu_ps(dA_cs.data() + j));
+            __m512 vdec = avx512_exp_ps(vdiff);
+            _mm512_storeu_ps(cb_row + j, _mm512_mul_ps(_mm512_loadu_ps(cb_row + j), vdec));
+          }
+#endif
+          for (; j <= l; ++j) cb_row[j] *= std::expf(csl - dA_cs[j]);
+          for (int64_t j2 = l + 1; j2 < clen; ++j2) cb_row[j2] = 0.0f;
         }
 
         // 2. Donor SGEMM: Y_diag[clen, D] = CB[clen, clen] @ x_dt[clen, D]
