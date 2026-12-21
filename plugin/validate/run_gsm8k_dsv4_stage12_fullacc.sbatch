@@ -20,9 +20,14 @@ SHARD=${SLURM_ARRAY_TASK_ID}
 export SGLANG_USE_CPU_ENGINE=1
 export SGLANG_EXTERNAL_MODEL_PACKAGE=intel_cpu_models
 export PYTHONPATH=$WT/plugin
-export TORCH_EXTENSIONS_DIR="/scratch/bkaul/dsv4-s12-gsm8k-ext/${TAG}_${SHARD}"
+export TORCH_EXTENSIONS_DIR="/tmp/dsv4_s12_gsm8k_ext_${USER}_${SLURM_JOB_ID}_${SHARD}"
 export MAX_JOBS=4
 mkdir -p "$TORCH_EXTENSIONS_DIR"
+trap 'rm -rf "$TORCH_EXTENSIONS_DIR"' EXIT
+export INTEL_CPU_GLM5_CKERNEL=0
+
+# Stagger shard startup across 8 shards to avoid stampeding shared NFS on the 137 GB checkpoint
+sleep $(( SHARD * 15 ))
 
 export INTEL_CPU_DSV4_DSA_CPU=1
 export INTEL_CPU_DSV4_MXFP4_MOE=1
