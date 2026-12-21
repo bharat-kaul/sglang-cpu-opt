@@ -321,7 +321,7 @@ memory: these are combined kernel, integration and runtime-configuration gains.
 streaming bound; it is not a matched achievable mixed-op ceiling. Per-kernel
 models remain provisional, and **no whole-family achievable ceiling is certified**.
 Parallel-expert MoE and TP2 are now implemented milestones, not pending work.
-Published evidence: [docs revision `05211e9`](https://github.com/bharat-kaul/sglang-cpu-opt/blob/05211e969d1214d31c07af8b1e4928308daedd12/docs/glm5-end-to-end-performance.md).
+Published evidence: [docs revision `bd4932d`](https://github.com/bharat-kaul/sglang-cpu-opt/blob/bd4932da6b842a496f78f168f85ef4f41221300a/docs/glm5-end-to-end-performance.md).
 
 ## Roofline target vs measured (published with every result)
 Publication requires the **roofline achievable target** alongside the **measured**
@@ -433,6 +433,13 @@ end-to-end wall-time roofline-vs-measured chart** (the full enablement, not just
   The timing ladder uses short full-model forward workloads,
   **not HTTP serving throughput or long-context benchmarks**.
   **[Canonical timings, estimator/job provenance, accuracy and reproduction](https://github.com/bharat-kaul/sglang-cpu-opt/blob/docs/glm5-kernel-performance-journey/docs/glm5-end-to-end-performance.md).**
+
+  **(b2) EMR vs. GNR `B = 1..64` decode comparison (FP8, certified Group-128 INT8, and lossless GNR BF16 `DP6+EP6`) & 1,319-Q GSM8K.**
+  Zero BIOS changes (GNR fixed SNC-3): **GNR INT8-G128 TP4** reaches **4.58 tok/s at B=1** (`218.5 ms`, `1.33×` EMR INT8); **EMR INT8-G128 TP2** reaches **52.45 agg tok/s at B=64** (`1.52×` EMR FP8) with **95.45% full 1,319-Q GSM8K** (`+0.38 pp` vs. H200 GPU); and **GNR Lossless BF16 `DP6-Attn + EP6-MoE`** across all 6 SNCs reaches **66.23 agg tok/s at B=64** (`1.84×` EMR BF16 / `1.92×` EMR FP8).
+
+  ![GLM-5.3-Flash EMR vs. GNR B=1..64 decode throughput and 1,319-Q GSM8K signoff](https://bharat-kaul.github.io/sglang-cpu-opt/images/92c61edeb833eb2eb085405eeb4e8b1c3d1922f306d9ab44d4d82a69275cfe0c/docs/plots/glm5/e2e_emr_vs_gnr_bsweep_v1.png)
+
+  [Open EMR vs. GNR comparison chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/92c61edeb833eb2eb085405eeb4e8b1c3d1922f306d9ab44d4d82a69275cfe0c/docs/plots/glm5/e2e_emr_vs_gnr_bsweep_v1.png) if the embed is blank.
 
   **(c) Decode analytical bandwidth bound versus measured.**
   The report models **22.69 GB/step at B1** and **65.81 GB/step at B8**, using
