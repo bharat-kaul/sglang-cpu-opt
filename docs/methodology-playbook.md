@@ -394,6 +394,15 @@ flowchart LR
   inputs, what consumes its outputs, which operands it shares, what dimension it scales with). *A
   config-inferred shape — or a kernel scoped in isolation from its verified graph context — is flagged
   UNVERIFIED and cannot carry a perf claim.*
+- **Gate (trust): UPFRONT VNNI-PREPACK vs. CONSUMPTION-PATH AUDIT (before first forward).** Because CPU
+  enablement blanket-VNNI-packs `LinearBase` weights at load (`UnquantizedLinearMethod`), grep the target
+  model class during Phase 0 for every direct `.weight` consumer (`torch.mm`, `F.linear`, `einsum`,
+  `conv1d.weight.view`, or custom kernels that bypass `quant_method.apply`) and emit a per-weight
+  `(consumer_path, expects_vnni_or_row_major)` table in the scope manifest. Exempt every row-major consumer
+  using a **structural** predicate (never `layer.prefix` alone — subclasses such as `ReplicatedLinear` do
+  not store `self.prefix`) and place a **fail-closed runtime assertion** at the consumer call site. *(Promoted
+  upfront from §5 Rule 3 after recurring across DSv4 `wo_a`/`wkv_gate` and Nemotron-Cascade-3
+  `conv1d`/`NemotronHMoE.gate`.)*
 - **Gate (trust): REFERENCE+ORACLE HANDSHAKE — bind the source BEFORE porting; validate anchors BEFORE acceptance.** Establish the two
   correctness anchors *up front*, so every op is ported against an authoritative contract and a frozen
   per-layer target from day one (not reverse-engineered after an accuracy miss). The ordered handshake:

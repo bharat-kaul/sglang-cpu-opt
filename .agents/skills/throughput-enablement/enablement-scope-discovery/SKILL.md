@@ -63,6 +63,18 @@ the allocator; grep access to the whole repo.
      a compatible packed-input kernel with per-tile decode to a supported compute dtype,
      matching the original numerical contract. Do not widen production weights to fit an
      existing kernel; see the [canonical policy](../../../../docs/methodology-playbook.md#canonical-acceptance-policy).
+   - **Also audit WEIGHT PREPACK vs. CONSUMPTION-PATH (upfront VNNI-layout census).**
+     On CPU, `UnquantizedLinearMethod.process_weights_after_loading` blanket-VNNI-packs
+     every `LinearBase` weight. Any weight consumed directly via `.weight` (e.g.,
+     `torch.mm(x, self.gate.weight.t())`, `F.linear`, `einsum`, `conv1d.weight.view(...)`,
+     or a custom kernel) instead of `module(x)` -> `quant_method.apply` will be **silently
+     permuted** (no crash, scrambled math — hit repeatedly on DSv4 `wo_a`/`wkv_gate` and
+     Nemotron-Cascade-3 `conv1d`/`NemotronHMoE.gate`). Grep the model class for every
+     `.weight` direct access during Phase 0, record each as `MUST_EXEMPT_VNNI` in the scope
+     manifest, and **never rely on `layer.prefix` alone** to exempt it (`ReplicatedLinear`
+     does not store `self.prefix` — bind to structural traits like `weight.dim() == 3`,
+     `hasattr(layer, "e_score_correction_bias")`, or module identity + a fail-closed runtime
+     assertion at the consumer).
 5. **Classify each leaf for bring-up** (not final native acceptance): **CPU-ready** / **routing**
    (a CPU/torch path exists behind a predicate/flag — flip it) / **mechanical-port**
    (Triton index/bookkeeping kernel, no fallback, pure math → torch) / **authoring**

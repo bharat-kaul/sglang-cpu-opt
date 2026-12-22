@@ -17,11 +17,22 @@ must be C/C++ with measured optimization evidence; temporary torch paths do not 
 Prepack the original stored dtype without whole-weight widening and preserve its numerical contract.
 
 ## The wiring surface (per op kind)
-1. **Linear weights (qkv, o, gate/up/down, lm_head).** Attach
-   `PackWeightMethod` (`sglang.srt.layers.amx_utils`) so weights convert to
+1. **Linear weights (qkv, o, gate/up/down, lm_head) — UPFRONT VNNI CONSUMER AUDIT.**
+   Attach `PackWeightMethod` (`sglang.srt.layers.amx_utils`) so weights convert to
    VNNI2/tile order ONCE at load (`convert_weight_packed`; requires `OC%16==0`,
    `IC%32==0` — pad per the fallback if not). Per-call GEMM then streams A against
    packed B (BRGEMM) with no repack.
+   - **Mandatory upfront exemption & fail-closed guard (before first forward):**
+     Enumerate every `LinearBase` module whose `.weight` is read directly by a plain
+     matmul (`torch.mm`, `F.linear`, `einsum`, `conv1d`, or a custom kernel) rather than
+     dispatched through `quant_method.apply`. Explicitly exempt each from
+     `UnquantizedLinearMethod.process_weights_after_loading` using a **structural**
+     predicate (e.g., `layer.weight.dim() == 3`, `hasattr(layer, "e_score_correction_bias")`,
+     or module identity — **never `layer.prefix` alone**, because subclasses like
+     `ReplicatedLinear` do not set `self.prefix`), stamp `layer._exempt_from_prepack = True`,
+     and assert it fail-closed at the consumer call site. *(Prevents the recurring silent
+     VNNI permutation bug class seen on DSv4 `wo_a`/`wkv_gate` and Nemotron-Cascade-3
+     `conv1d`/`NemotronHMoE.gate`.)*
 2. **Attention.** Gate the CPU fast path on `use_intel_amx_backend(self)`
    (`sglang.srt.utils`) and route through the `intel_amx` attention backend for
    GQA/MHA; MLA models use the `forward_mla_fused_rope_cpu` mixin pattern.
