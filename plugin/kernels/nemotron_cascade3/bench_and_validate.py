@@ -366,23 +366,36 @@ def main():
             print(f"  [DONOR rmsnorm H=2688 T={T_r:4d}] {r_r['median_ms']:.4f}ms ({rn_res[f'T={T_r}']['bw_gbs']} GB/s)", flush=True)
         donor_audit["rmsnorm_cpu_H2688"] = rn_res
 
-        # 6c. causal_conv1d_update_cpu at C=6144, k=4, B=1,32
+        # 6c. causal_conv1d_update_cpu & causal_conv1d_fwd_cpu at C=6144, k=4 (conv_states width = k-1 = 3!)
         w_cv = torch.randn(6144, 4, dtype=torch.bfloat16) * 0.1
         b_cv = torch.randn(6144, dtype=torch.bfloat16) * 0.1
         w_cv_p = torch.ops.sgl_kernel.causal_conv1d_weight_pack(w_cv)
         cv_res = {}
         for B_c in (1, 32):
             x_c = torch.randn(B_c, 6144, dtype=torch.bfloat16)
-            st_c = torch.randn(B_c, 6144, 4, dtype=torch.bfloat16)
+            st_c = torch.randn(B_c, 6144, 3, dtype=torch.bfloat16)
             idx_c = torch.arange(B_c, dtype=torch.int32)
             r_c = measure_streaming(
-                lambda: torch.ops.sgl_kernel.causal_conv1d_update_cpu(x_c, st_c, w_cv_p, b_cv, True, idx_c, -1, True),
+                lambda: torch.ops.sgl_kernel.causal_conv1d_update_cpu(x_c, st_c, w_cv_p, b_cv, True, None, idx_c, -1, True),
                 flush_buf, reps=5, inner=1,
             )
-            bytes_c = B_c * 6144 * (4 * 2 + 2) * 2
-            cv_res[f"B={B_c}"] = {"ms": r_c, "bw_gbs": round(bytes_c / (r_c["median_ms"] * 1e-3) / 1e9, 1)}
-            print(f"  [DONOR causal_conv1d_update C=6144 B={B_c:2d}] {r_c['median_ms']:.4f}ms ({cv_res[f'B={B_c}']['bw_gbs']} GB/s)", flush=True)
-        donor_audit["causal_conv1d_update_C6144"] = cv_res
+            bytes_c = B_c * 6144 * (3 * 2 + 2) * 2
+            cv_res[f"update_B={B_c}"] = {"ms": r_c, "bw_gbs": round(bytes_c / (r_c["median_ms"] * 1e-3) / 1e9, 1)}
+            print(f"  [DONOR causal_conv1d_update C=6144 B={B_c:2d}] {r_c['median_ms']:.4f}ms ({cv_res[f'update_B={B_c}']['bw_gbs']} GB/s)", flush=True)
+        # Prefill fwd T=1024
+        x_cf = torch.randn(1024, 6144, dtype=torch.bfloat16).transpose(0, 1)  # transposed [6144, 1024]
+        st_cf = torch.zeros(1, 6144, 3, dtype=torch.bfloat16)
+        qsl_cf = torch.tensor([0, 1024], dtype=torch.int32)
+        ci_cf = torch.tensor([0], dtype=torch.int32)
+        his_cf = torch.tensor([False], dtype=torch.bool)
+        r_cf = measure_streaming(
+            lambda: torch.ops.sgl_kernel.causal_conv1d_fwd_cpu(x_cf, w_cv_p, b_cv, st_cf, qsl_cf, ci_cf, his_cf, True, -1, True),
+            flush_buf, reps=5, inner=1,
+        )
+        bytes_cf = 1024 * 6144 * 2 * 2  # read x + write y
+        cv_res["fwd_T=1024"] = {"ms": r_cf, "bw_gbs": round(bytes_cf / (r_cf["median_ms"] * 1e-3) / 1e9, 1)}
+        print(f"  [DONOR causal_conv1d_fwd C=6144 T=1024] {r_cf['median_ms']:.4f}ms ({cv_res['fwd_T=1024']['bw_gbs']} GB/s)", flush=True)
+        donor_audit["causal_conv1d_C6144"] = cv_res
     except Exception as exc:
         donor_audit["error"] = str(exc)
         print(f"  [DONOR audit error] {exc}", flush=True)

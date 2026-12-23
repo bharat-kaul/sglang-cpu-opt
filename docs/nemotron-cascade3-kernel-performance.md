@@ -1,108 +1,50 @@
 # Nemotron-Labs-Cascade-3-30B-A3B — Standalone CPU Kernel Performance Journey
 
-> **Model:** `nvidia/Nemotron-Labs-Cascade-3-30B-A3B` (`NemotronHForCausalLM`, 31.6B total / 3B active, BF16, 52 layers: 23 Mamba-2 + 23 ReLU² MoE + 6 NoPE GQA Attention)  
-> **Primary Target Hardware:** Intel Xeon Platinum 8592+ (`emr`, `--constraint=ddr5600`, 2×64c, 2 NUMA domains; pinned to NUMA 0 / 64 physical cores `0-63` for `TP=1`)  
-> **Secondary Target Hardware:** Intel Xeon 6980P (`gnrap`, 2×128c, 6 SNC-3 domains)  
-> **Operating Point:** `S = 1024`, `B = 32` (throughput headline) + `B = 1` (latency floor), `G = 128`  
-> **Authoritative Artifact:** [phase1_kernels_438064.json](../plugin/validate/nemotron_cascade3/results/phase1_kernels_438064.json) · **Source:** [nem3_cpu_kernels.cpp](../plugin/kernels/nemotron_cascade3/nem3_cpu_kernels.cpp)  
-> **Companion Page:** [End-to-End Wall-Time Journey](nemotron-cascade3-e2e-wall-time.md)
-
-## 0. Hardware Ceilings & Measurement Provenance (EMR `ddr5600`)
-
-Measured live on `emr --constraint=ddr5600` (`pcl-sprh01` via `uarch_perf_probe`, and NUMA-0 pinned `job 438064`):
-
-| Metric | Full Node (2 sockets, 128c) | Single Socket / NUMA 0 (`TP=1`, 64c) | Source |
-|---|---:|---:|---|
-| DRAM Triad Bandwidth | `1157.0 GB/s` | `578.5 GB/s` (nominal `full/2`) | [machine_constants_emr_ddr5600.json](../plugin/validate/nemotron_cascade3/machine_constants_emr_ddr5600.json) |
-| Single-Socket 2-Stream Copy BW (cold) | — | `322.5 GB/s` | `job 438064` (256 MB copy, LLC-flushed) |
-| Peak Cache Bandwidth (`128 MB`) | `2094.8 GB/s` | `1047.4 GB/s` | `uarch_perf_probe` |
-| BF16 AMX Streamed GEMM | `21,921.0 GFLOP/s` | `10,960.5 GFLOP/s` | `uarch_perf_probe` |
-| FP32 AVX-512 GEMM | `7,727.2 GFLOP/s` | `3,863.6 GFLOP/s` | `uarch_perf_probe` |
-| Roofline Ridge (BF16 / FP32) | `18.95 / 6.68 FLOP/B` | `18.95 / 6.68 FLOP/B` | `peak / DRAM Triad` |
-
-- **Build flags:** `-O3 -march=native -fopenmp -mprefer-vector-width=512 -DCPU_CAPABILITY_AVX512`
-- **ISA verification (`objdump -d`):** `759 %zmm` instructions, `40 vdpbf16ps` instructions, plus `at::native::cpublas::brgemm` (AMX BF16) and MKL/oneDNN SGEMM (`at::mm_out`/`addmm_out`).
-- **Streaming discipline:** 256 MB LLC flush (`> 2×` per-socket LLC) before **every single timed call** (`inner=1`), 5 replicates, median reported.
-- **Correctness oracle:** Authoritative PyTorch math transcribed directly from `modeling_nemotron_h.py`, FP64 cosine, both-sides finiteness, mutation test, and 3-run `torch.equal` bit-exact determinism.
+> **Model:** `nvidia/Nemotron-Labs-Cascade-3-30B-A3B` (`NemotronHForCausalLM`, 31.6B / 3B active, BF16, 52 layers: 23 Mamba-2 + 23 ReLU² MoE + 6 NoPE GQA)  
+> **Target:** Intel Xeon Platinum 8592+ (`emr --constraint=ddr5600`, NUMA 0 / 64c `TP=1`; 1-socket ceilings: `578.5 GB/s` DRAM Triad, `322.5 GB/s` cold 2-stream copy, `49.5 TF/s` prepacked BF16 AMX, `3.86 TF/s` FP32 AVX-512)  
+> **Provenance:** [nem3_cpu_kernels.cpp](../plugin/kernels/nemotron_cascade3/nem3_cpu_kernels.cpp) (`1,403 %zmm`, `120 vdpbf16ps` via `objdump`), cold-cache LLC-flushed per call (`inner=1`, 5-rep median), FP64 cosine vs. `modeling_nemotron_h.py` (`cos ∈ [0.999986, 1.000000]`), raw JSON: [phase1_kernels_441227.json](../plugin/validate/nemotron_cascade3/results/phase1_kernels_441227.json)  
+> **Companion Page:** [End-to-End Wall-Time & Accuracy Journey](nemotron-cascade3-e2e-wall-time.md)
 
 ---
 
-## 1. Per-Kernel Performance-Gap Ledger (Phase-1 Exit, `job 438064`)
+## 1. Standalone Kernels vs. EMR Roofline
 
-| Kernel | Operating Point | Roofline Floor (1-sock) | PyTorch Baseline | Optimized C/C++ (median) | Speedup | % Roof (1-sock) | Regime | Gap Class | Owning Phase | Status |
-|---|---|---:|---:|---:|---:|---:|---|---|---|---|
-| **K1** `relu2_fused_moe` | `M=1` / `M=32` / `M=64` | `0.21 / 3.07 / 4.24 ms` (Triad) | `3.18 / 40.04 / 59.49 ms` | **`0.47 / 7.08 / 9.57 ms`** | **`6.82× / 5.66× / 6.21×`** | `44% / 43% / 44%` Triad (`78–80%` copy BW) | Memory-BW | **AT-CEILING** *(persistent scratch → Phase 2)* | Phase 1 / Phase 2 | Closed (P1) |
-| **K2** `mamba2_chunk_scan` | `B=1,S=1024` / `B=4,S=1024` | `1.39 / 5.56 ms` (FP32 peak) | *(6D eager OOMs)* | **`12.50 / 20.09 ms`** | N/A (gap) | `11.1% / 27.7%` FP32 peak | Compute (small SGEMM + `expf`) | **AT-CEILING** | Phase 1 | Closed (P1) |
-| **K3** `mamba2_selective_state_update` | `B=1` / `B=32` / `B=64` | `0.007 / 0.232 / 0.463 ms` (Triad) | `0.36 / 8.92 / 16.91 ms` | **`0.04 / 0.23 / 0.56 ms`** | **`8.75× / 39.65× / 30.30×`** | `18% / 103%* / 83%` Triad | Memory-BW (`B≥32`) / Latency (`B=1`) | **AT-CEILING** | Phase 1 | Closed (P1) |
-| **K4** `mamba2_gated_rmsnorm` | `T=1` / `T=32` / `T=1024` | `0.04 / 1.36 / 43.5 µs` (Triad) | `76.6 / 323.1 / 2169 µs` | **`13.5 / 28.5 / 78.4 µs`** | **`5.67× / 11.34× / 27.67×`** | `0.3% / 4.8% / 55.5%` Triad (`99.6%` copy BW) | Latency (`T≤32`) / Memory-BW (`T=1024`) | **AT-CEILING** (`T=1024`) / **WRONG-CEILING** (`T≤32`) | Phase 1 | Closed (P1) |
-| **K5** `relu2_cpu` | `T=1024` | `26.3 µs` (Triad) | `109.1 µs` | **`38.9 µs`** | **`2.80×`** | `67.6%` Triad (L3-resident) | Cache-resident | **AT-CEILING** | Phase 1 | Closed (P1) |
+![Nemotron-Labs-Cascade-3-30B-A3B standalone CPU kernels vs. 1-socket EMR DDR5600 roofline](plots/nem3_kernels_emr_v1.png)
 
-*\*K3 `B=32` (134 MB state) sits near the EMR per-socket LLC boundary and benefits slightly from L3 residency; at `B=64` (268 MB, fully spilling LLC) it sustains `480.9 GB/s` = `83.1%` of 1-socket DRAM Triad.*
+*(GNR-AP secondary confirmation plot will be added alongside EMR once queued `job 441228` completes on `pcl-gnrap01`.)*
 
 ---
 
-## 2. Per-Kernel Deep Dives & Mandatory Q1 / Q2 / Q3 Cards
+## 2. Per-Kernel Roofline, Gap Analysis & Optimizations
 
-### K1 — `relu2_fused_moe_cpu` (Non-gated ReLU² FusedMoE, 93% of weights)
+### K1 · `relu2_fused_moe_cpu` (Non-Gated ReLU² FusedMoE — 93% of weights)
+- **Roofline (`M=32, E=128, topk=6, E_dist=89, H=2688, I=1856`):** `Bytes = 89 × 2 × 2688 × 1856 × 2 B = 1.776 GB`, `FLOPs = 32 × 6 × 4 × 2688 × 1856 = 3.831 GFLOP` → `AI = 2.16 FLOP/B` ≪ BF16 ridge (`18.95`) → **Memory-BW-bound**, 1-socket Triad floor `3.07 ms` (`5.51 ms` at 2-stream copy BW).
+- **Result vs. Roofline:** **`6.91 ms`** (**`5.15×`** vs. PyTorch `35.59 ms`; `M=1`: `0.46 ms`, `6.9×`; `M=64`: `9.50 ms`, `5.5×`) → **`256.9 GB/s`** (**`44.4%`** of Triad / **`79.7%`** of 1-socket copy BW; `554 GF/s` = `1.1%` of prepacked AMX peak due to BW bound; not latency-bound for `M≥4`).
+- **Gap & Remediation:** The remaining gap to `weight_packed_linear` (`427–490 GB/s`) is non-contiguous streaming across `89` scattered 20 MB experts plus the Stage-1→Stage-2 OMP barrier. A dual-accumulator K-unroll in `tinygemm` tested neutral (`262 → 252 GB/s`), confirming DRAM-stream/partitioning limits rather than FMA latency; further gains require expert-grouped persistent scratch or reducing precision (INT8/FP4) if accuracy budget permits.
+- **Optimizations:** Prepacked `w1` and `w2` once at load into VNNI2 `[E, N/32, K/2, 32, 2]`, fused Stages 1–3 (`sorted_A` gather, `w1` + AVX-512 `relu2`, `w2`, and AVX-512 weighted reduce) into a single `#pragma omp parallel` region with static scheduling and persistent scratch buffers, and dispatched adaptively between an AVX-512-BF16 `_mm512_dpbf16_ps` `tinygemm` (`m_size ≤ 4`, avoiding AMX tile underfill) and `at::native::cpublas::brgemm` (`m_size > 4`).
 
-| Review Question | Answer (`M=32, E=128, topk=6, H=2688, I=1856`, streaming, `emr ddr5600` NUMA 0) |
-|---|---|
-| **Q1a. Compute roofline gap (by dtype)** | Achieved `540.9 GFLOP/s` — `4.9%` of 1-socket BF16 AMX (`10,960.5 GF/s`, `95.1%` gap). |
-| **Q1b. Reason for compute gap** | Deeply memory-BW-bound at decode (`AI = 2.15 FLOP/B` ≪ BF16 ridge `18.95`); each active expert sees only `~2.2` tokens on average, streaming `1.78 GB` of BF16 weights per layer. |
-| **Q1c. Mechanisms to fix compute gap** | Already switches adaptively: AVX-512-BF16 `_mm512_dpbf16_ps` `tinygemm` for `m_size ≤ 4` (avoids AMX tile underfill) and `cpublas::brgemm` (AMX) for `m_size > 4` (prefill). |
-| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Achieved `251.0 GB/s` (`43.4%` of `578.5 GB/s` Triad, `77.8%` of `322.5 GB/s` 1-sock copy BW); `AI = 2.15 FLOP/B` vs BF16 ridge `18.95`. |
-| **Q2b. Reason for memory-BW gap** | Non-contiguous expert-weight streams (`89` distinct experts), per-call `at::empty` scratch allocations (`ic1`, `ic2`, `sorted_A`), and OpenMP barrier synchronization between Stage 1 and Stage 2. |
-| **Q2c. Mechanisms to fix memory-BW gap** | Merged Stages 1–3 into one `#pragma omp parallel` region with static scheduling (done); Phase-2 persistent thread-local scratch buffers will eliminate per-call `at::empty` page faults. |
-| **Q3. Latency-bound? (Why & mitigation)** | No at `M≥4` (BW-bound); partially at `M=1` (`0.47 ms`, 6 active experts = `120 MB`), mitigated by parallelizing over `(mblock × NB)` (`348` tasks) to fill all 64 cores even at `M=1` (`6.82×` speedup). |
+### K2 · `mamba2_chunk_scan_cpu` (Prefill Chunked SSD, `chunk_size=128`, FP32)
+- **Roofline (`B=4, S=1024, H=64, D=64, N=128, G=8`):** `FLOPs ≈ T·H·(2·C·N + 2·C·D + 4·N·D) = 21.47 GFLOP` (L2-resident `32 KB` state + `<256 KB` chunk scratch → `AI > 40 FLOP/B` ≫ FP32 ridge `6.68`) → **FP32 Compute-bound**, 1-socket floor `5.56 ms`.
+- **Result vs. Roofline:** **`18.84 ms`** (`B=1, S=1024`: `10.32 ms`) → **`1,139.7 GF/s`** (**`29.5%`** of 1-socket FP32 peak; Triton-only gap on CPU; `B=1` is slightly load-imbalanced across 64 heads at `520.4 GF/s`).
+- **Gap & Remediation:** Four small per-chunk SGEMMs (`128×128×128`, `128×64×128`, `64×128×128`) are interleaved with causal exponential decay masks and per-chunk gathers; FP32 has no AMX unit on Xeon, so small-shape SGEMM + transcendental overhead caps utilization near ~30% of peak.
+- **Optimizations:** Parallelized independently over `(seq, head)` with L2-resident running state, replaced naive triple loops with zero-allocation donor MKL/oneDNN SGEMM (`at::from_blob` + `at::mm_out`/`addmm_out`, `+31%`), and vectorized both the causal `exp(dA_cs[l] - dA_cs[j])` mask and output combination with inlined AVX-512 `avx512_exp_ps` (`+14%` at `B=1`, `cos = 1.0000000`).
 
-### K2 — `mamba2_chunk_scan_cpu` (Prefill Chunked SSD, `chunk_size=128`, FP32)
+### K3 · `mamba2_selective_state_update_cpu` (Decode SSM State Update, FP32)
+- **Roofline (`B=64` cold DRAM / `B=32`, `H=64, D=64, N=128`):** `Bytes = B × 64 × 64 × 128 × 4 B × 2 (R+W) = 268.4 MB` (`B=64`), `FLOPs = 5` per element → `AI = 0.625 FLOP/B` ≪ FP32 ridge `6.68` → **Memory-BW-bound**, 1-socket Triad floor `0.464 ms` (`B=64`).
+- **Result vs. Roofline:** **`0.52 ms`** at `B=64` (**`28.63×`** vs. PyTorch `15.03 ms`, **`511.4 GB/s` = `88.4%` of 1-socket Triad**); `B=32`: **`0.21 ms`** (**`37.44×`**, `632.8 GB/s`, partially L3-assisted); `B=1`: **`0.04 ms`** (**`8.79×`**, latency-bound at `4.2 MB`).
+- **Gap & Remediation:** **At ceiling** (`88.4%` of DRAM Triad at cold `B=64`); the remaining `11.6%` is hardware-prefetch startup and write-allocate RFO traffic — nothing material left to bridge without changing state precision (which `modeling_nemotron_h.py` requires in FP32).
+- **Optimizations:** Wrote a single-pass AVX-512 C++ kernel parallelized with `collapse(2) schedule(static)` over `(batch, head)` that computes `dt = clamp(softplus(dt + dt_bias))`, `dA = exp(dt * A)`, updates `state[d, n]` in place, and accumulates `y[d] = sum_n(state * C) + D * x` in ZMM registers in a single DRAM read+write pass.
 
-| Review Question | Answer (`B=4, S=1024, H=64, D=64, N=128, G=8`, streaming, `emr ddr5600` NUMA 0) |
-|---|---|
-| **Q1a. Compute roofline gap (by dtype)** | Achieved `1,068.9 GFLOP/s` — `27.7%` of 1-socket FP32 peak (`3,863.6 GF/s`, `72.3%` gap). |
-| **Q1b. Reason for compute gap** | Four small per-chunk SGEMMs (`128×128×128`, `128×64×128`, `64×128×128`) interleaved with scalar causal `expf` decay masks and per-chunk gather/copy; FP32 has no AMX unit. |
-| **Q1c. Mechanisms to fix compute gap** | Upgraded all 4 contractions to donor MKL/oneDNN SGEMM (`at::mm_out`/`addmm_out` over zero-alloc `at::from_blob`, `+31%` over hand-written AVX-512 loops: `815 → 1,069 GF/s`). |
-| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Compute-bound (`AI > 40 FLOP/B` ≫ FP32 ridge `6.68`); per-head state (`32 KB`) and chunk scratch (`< 256 KB`) are L1/L2-resident. |
-| **Q2b. Reason for memory-BW gap** | N/A — L2-resident compute-bound kernel. |
-| **Q2c. Mechanisms to fix memory-BW gap** | N/A — working set fits in private L2 per core (`2 MB/core`). |
-| **Q3. Latency-bound? (Why & mitigation)** | No at `B≥4`; at `B=1` (`64` heads across `64` cores), tail-head imbalance lowers utilization to `429.6 GF/s`. |
+### K4 · `mamba2_gated_rmsnorm_cpu` (`x * silu(z)` + Group-RMSNorm, `group_size=512`)
+- **Roofline (`T=1024, D=4096, group_size=512`):** `Bytes = 1024 × 4096 × 2 B × 3 (read x, z; write y) = 25.17 MB`, `AI ≈ 2 FLOP/B` → **Memory-BW-bound** at `T=1024` (Triad floor `43.5 µs`), **Latency-bound** at `T≤32`.
+- **Result vs. Roofline:** **`69.3 µs`** at `T=1024` (**`33.66×`** vs. PyTorch `2.33 ms`, **`363.2 GB/s` = `62.8%` Triad / `>100%` copy BW**); `T=32`: **`25.6 µs`** (`9.55×`); `T=1`: **`11.3 µs`** (`6.63×`).
+- **Gap & Remediation:** **At ceiling** at `T=1024` (saturates 1-socket copy bandwidth); `T≤32` (`24–768 KB`) is fixed OMP/call-dispatch latency with serial fallback below 16 groups.
+- **Optimizations:** Fused `u = x * silu(z)` (using inlined Cephes AVX-512 `avx512_exp_ps`), group sum-of-squares, and `rsqrt(var + eps) * weight` into one stack-buffered (`u[512]` L1-resident) AVX-512 pass over `(token, group)`, eliminating 4–5 eager DRAM intermediates.
 
-### K3 — `mamba2_selective_state_update_cpu` (Decode SSM State Update, FP32)
+### K5 · `relu2_cpu` (Shared-Expert Activation, `I=3712`)
+- **Roofline & Result (`T=1024`):** `15.2 MB` working set (L3-resident), **`32.0 µs`** (**`2.55×`** vs. PyTorch `81.7 µs`, `475 GB/s` cache-resident — **At ceiling**). Uses 32-wide AVX-512 BF16→FP32→`max(0,x)^2`→BF16 with serial fallback for `N < 8192`.
 
-| Review Question | Answer (`B=64` cold DRAM / `B=32`, `H=64, D=64, N=128`, streaming, `emr ddr5600` NUMA 0) |
-|---|---|
-| **Q1a. Compute roofline gap (by dtype)** | Achieved `~150 GFLOP/s` (`3.9%` of FP32 peak) — purely memory-BW-bound (`AI = 0.625 FLOP/B`). |
-| **Q1b. Reason for compute gap** | Only 5 FLOPs per 8 bytes (read + write FP32 state element); `AI = 0.625` ≪ FP32 ridge `6.68`. |
-| **Q1c. Mechanisms to fix compute gap** | N/A — compute is completely hidden behind DRAM traffic. |
-| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Achieved `480.9 GB/s` at `B=64` (`83.1%` of `578.5 GB/s` Triad, `16.9%` gap); `596.3 GB/s` at `B=32` (partially L3-assisted); `AI = 0.625 FLOP/B` vs ridge `6.68`. |
-| **Q2b. Reason for memory-BW gap** | Minimal gap (`16.9%`) at `B=64` from prefetch startup and `state` write-allocate RFO traffic; `B=1` (`4.2 MB`) is launch/barrier-limited (`101.8 GB/s`). |
-| **Q2c. Mechanisms to fix memory-BW gap** | Already fused into a single-pass AVX-512 kernel reading/writing each state element once (`39.65×` @ `B=32`, `30.30×` @ `B=64`). |
-| **Q3. Latency-bound? (Why & mitigation)** | Only at `B=1` (`40 µs`, `8.75×` vs PyTorch) due to OpenMP fork-join over `64` heads; mitigated by `collapse(2) schedule(static)`. |
-
-### K4 — `mamba2_gated_rmsnorm_cpu` (`x * silu(z)` + Group-RMSNorm, `group_size=512`)
-
-| Review Question | Answer (`T=1024` / `T=32` / `T=1`, `D=4096, group_size=512`, streaming, `emr ddr5600` NUMA 0) |
-|---|---|
-| **Q1a. Compute roofline gap (by dtype)** | Memory-BW-bound (`T=1024`) and latency-bound (`T≤32`); inlined Cephes AVX-512 `exp` hides `silu(z)` compute. |
-| **Q1b. Reason for compute gap** | Low AI (`~2 FLOP/B` ≪ ridge `6.68`). |
-| **Q1c. Mechanisms to fix compute gap** | Already uses inlined AVX-512 `avx512_exp_ps` (`~1 ULP`) + stack-resident `u[512]` L1 buffer (`27.67×` @ `T=1024`). |
-| **Q2a. Memory-BW roofline gap & AI vs. ridge** | Achieved `321.1 GB/s` at `T=1024` (`99.6%` of `322.5 GB/s` 1-sock copy BW, `55.5%` of Triad). |
-| **Q2b. Reason for memory-BW gap** | Saturates 1-socket copy bandwidth at `T=1024`; tiny working set (`24 KB` at `T=1`, `768 KB` at `T=32`) is dispatch-limited. |
-| **Q2c. Mechanisms to fix memory-BW gap** | Single-pass stack-buffered fusion already eliminates 4–5 eager DRAM round-trips. |
-| **Q3. Latency-bound? (Why & mitigation)** | Yes for `T=1` (`13.5 µs`) and `T=32` (`28.5 µs`); mitigated by serial fallback below `16` groups (`if (total_groups >= 16)`). |
-
-### K5 — `relu2_cpu` (Shared-Expert Activation, `I=3712`)
-
-| Review Question | Answer (`T=1024, I=3712`, streaming, `emr ddr5600` NUMA 0) |
-|---|---|
-| **Q1a–Q1c. Compute gap** | Pure elementwise (`AI = 0.5 FLOP/B`), AVX-512 `max(0,x)^2` achieves `2.80×` over PyTorch (`38.9 µs`). |
-| **Q2a–Q2c. Memory-BW gap** | `391 GB/s` (cache-resident `15.2 MB` working set > `322.5 GB/s` DRAM copy BW). |
-| **Q3. Latency-bound?** | Serial threshold `if (N >= 8192)` avoids OMP spawn overhead at decode `B=1`. |
-
----
-
-## 3. What Didn't Work & Self-Audit Catches (First-Class Record)
-
-1. **Measurement catch (`job 438059 → 438061`):** Initial benchmark used `inner=5` after a single LLC flush, allowing L3 reuse on calls 2–5 (`895 GB/s` on K3 `B=32`). Caught by physics sanity check (Rule 10) and fixed to `inner=1` with a 256 MB LLC flush before **every** timed call.
-2. **Cosine precision catch (`job 438059 → 438061`):** FP32 `torch.dot / norm` produced `1.0022` on large FP32 state tensors due to FP32 reduction drift. Fixed to FP64 cosine (`cos ∈ [0.999986, 1.000000]`).
-3. **Donor SGEMM symbol catch (`job 438063 → 438064`):** `at::native::cpublas::gemm` is not `TORCH_API`-exported in `libtorch_cpu.so`; switched to zero-alloc `at::from_blob` + `at::mm_out`/`addmm_out`, lifting K2 from `815 → 1,069 GF/s` (`+31%`) with `cos = 1.0000000`.
+### Audited Native C++ Donors (`sgl_kernel`, `job 441227`) — All Verified at Ceiling (No Rewrite Needed)
+- **`weight_packed_linear` (`mamba2.in_proj 2688→10304`):** `M=1`: **`0.113 ms`** (**`489.6 GB/s` = `84.6%` Triad**); `M=32`: **`0.132 ms`** (`426.9 GB/s`, `13.5 TF/s`); `M=1024`: **`1.145 ms`** (**`49.5 TF/s`** on 1 socket AMX BF16) — **At ceiling**.
+- **`rmsnorm_cpu` (`H=2688`):** `T=1024`: **`30.8 µs`** (**`357.5 GB/s`**, `61.8%` Triad / `>100%` copy BW); `T=1`: `8.9 µs` — **At ceiling**.
+- **`causal_conv1d_{fwd,update}_cpu` (`C=6144, k=4, silu`):** `fwd T=1024`: **`114.6 µs`** (**`219.6 GB/s`**, `68%` copy BW); `update B=32`: **`55.4 µs`** (`1.27 ms` total across all 23 layers); `update B=1`: `30.4 µs` — **At ceiling** (tiny working set at decode).
