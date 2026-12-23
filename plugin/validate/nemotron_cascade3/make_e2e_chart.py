@@ -41,8 +41,8 @@ panels = [
 W, H = 1080, 440
 lines = [
     f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" style="background:#ffffff;font-family:Inter,Arial,sans-serif">',
-    f'  <text x="{W/2}" y="28" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">Nemotron-Labs-Cascade-3-30B-A3B — E2E Measured vs. Calculated Roofline (EMR DDR5600)</text>',
-    f'  <text x="{W/2}" y="48" text-anchor="middle" font-size="11.5" fill="#475569">2-node means: TP=1 (32c, 441211/441235) &amp; TP=2 (64c, K2b AMX, 441242/441276) · 8-ch DDR5-5600 (358.4 GB/s/sock wire) · *real routing &lt; uniform</text>',
+    f'  <text x="{W/2}" y="28" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">Nemotron-Labs-Cascade-3-30B-A3B (BF16) — E2E Measured vs. Roofline (EMR DDR5-5600)</text>',
+    f'  <text x="{W/2}" y="48" text-anchor="middle" font-size="11.5" fill="#475569">Precision: Native BF16 (FP32 SSM state) · 2-node means: TP=1 (32c) &amp; TP=2 (64c, K2b AMX) · 358.4 GB/s/sock wire · *real routing &lt; uniform</text>',
 ]
 
 for p_idx, (title, items, max_v) in enumerate(panels):
@@ -84,8 +84,8 @@ lines.append(f'  <rect x="{W/2 + 40}" y="{H-26}" width="14" height="12" rx="2" f
 lines.append(f'  <text x="{W/2 + 60}" y="{H-16}" font-size="11.5" fill="#1e293b">Calculated Idealized Roofline (uniform routing)</text>')
 lines.append("</svg>")
 
-svg_path = ROOT / "docs/plots/nem3_e2e_emr_v2.svg"
-png_path = ROOT / "docs/plots/nem3_e2e_emr_v2.png"
+svg_path = ROOT / "docs/plots/nem3_e2e_emr_v3.svg"
+png_path = ROOT / "docs/plots/nem3_e2e_emr_v3.png"
 svg_path.write_text("\n".join(lines))
 subprocess.run(["rsvg-convert", str(svg_path), "-o", str(png_path)], check=True)
 print(f"WROTE {png_path} ({png_path.stat().st_size} bytes)")

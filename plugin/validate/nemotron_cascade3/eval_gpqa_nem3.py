@@ -35,6 +35,8 @@ def main():
     ap.add_argument("--model", required=True)
     ap.add_argument("--device", choices=["cuda", "cpu"], required=True)
     ap.add_argument("--tp", type=int, default=1)
+    ap.add_argument("--start", type=int, default=0)
+    ap.add_argument("--end", type=int, default=0)
     ap.add_argument("--thinking", action="store_true")
     ap.add_argument("--batch-size", type=int, default=32)
     ap.add_argument("--max-new-tokens", type=int, default=1024)
@@ -42,12 +44,15 @@ def main():
     args = ap.parse_args()
 
     ds = load_dataset("fingertap/GPQA-Diamond", split="test")
-    n_total = len(ds)
+    start_i = args.start
+    end_i = min(args.end, len(ds)) if args.end > 0 else len(ds)
+    n_total = end_i - start_i
     tok = AutoTokenizer.from_pretrained(args.model, trust_remote_code=True)
 
     prompts = []
     golds = []
-    for i in range(n_total):
+    qids = []
+    for i in range(start_i, end_i):
         q = ds[i]["question"].strip()
         msg = [
             {"role": "system", "content": "Solve the multiple-choice science question and end with `Answer: <A/B/C/D>`."},
@@ -56,6 +61,7 @@ def main():
         p = tok.apply_chat_template(msg, tokenize=False, add_generation_prompt=True, enable_thinking=args.thinking)
         prompts.append(p)
         golds.append(ds[i]["answer"].strip().upper())
+        qids.append(i)
 
     t0 = time.time()
     kw = dict(
@@ -83,10 +89,11 @@ def main():
         end = min(start + args.batch_size, n_total)
         outs = llm.generate(prompts[start:end], sp)
         for j, out in enumerate(outs):
-            qid = start + j
+            pos = start + j
+            qid = qids[pos]
             txt = out["text"]
             pred = extract_choice(txt)
-            gold = golds[qid]
+            gold = golds[pos]
             ok = (pred is not None and pred == gold)
             if ok:
                 correct += 1

@@ -44,8 +44,8 @@ def x_of(pct):
 
 lines = [
     f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" style="background:#ffffff;font-family:Inter,Arial,sans-serif">',
-    f'  <text x="{W/2}" y="30" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">Nemotron-Labs-Cascade-3-30B-A3B — Standalone CPU Kernels vs. EMR Roofline</text>',
-    f'  <text x="{W/2}" y="52" text-anchor="middle" font-size="12" fill="#475569">1-Socket EMR DDR5600 (Xeon 8592+, NUMA 0 / 64c, cold-cache LLC-flushed streaming, job 441240)</text>',
+    f'  <text x="{W/2}" y="30" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">Nemotron-Labs-Cascade-3-30B-A3B (BF16) — Standalone CPU Kernels vs. EMR Roofline</text>',
+    f'  <text x="{W/2}" y="52" text-anchor="middle" font-size="12" fill="#475569">Precision: Native BF16 weights (FP32 SSM state) · 1-Socket EMR DDR5-5600 (Xeon 8592+, NUMA 0 / 64c, cold streaming)</text>',
 ]
 
 # Grid & ticks
@@ -76,8 +76,8 @@ lines.append(f'  <rect x="{L_MARGIN+250}" y="{H-22}" width="14" height="12" rx="
 lines.append(f'  <text x="{L_MARGIN+270}" y="{H-12}" font-size="11.5" fill="#1e293b">Audited Native C++ Donors (sgl_kernel)</text>')
 lines.append("</svg>")
 
-svg_path = ROOT / "docs/plots/nem3_kernels_emr_v4.svg"
-png_path = ROOT / "docs/plots/nem3_kernels_emr_v4.png"
+svg_path = ROOT / "docs/plots/nem3_kernels_emr_v5.svg"
+png_path = ROOT / "docs/plots/nem3_kernels_emr_v5.png"
 svg_path.parent.mkdir(parents=True, exist_ok=True)
 svg_path.write_text("\n".join(lines))
 subprocess.run(["rsvg-convert", str(svg_path), "-o", str(png_path)], check=True)

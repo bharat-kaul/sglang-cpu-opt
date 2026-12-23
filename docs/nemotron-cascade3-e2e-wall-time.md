@@ -1,6 +1,6 @@
-# Nemotron-Labs-Cascade-3-30B-A3B — End-to-End CPU Wall-Time & Accuracy Journey
+# Nemotron-Labs-Cascade-3-30B-A3B (BF16) — End-to-End CPU Wall-Time & Accuracy Journey
 
-> **Model:** `nvidia/Nemotron-Labs-Cascade-3-30B-A3B` (`NemotronHForCausalLM`, 63.16 GB BF16, 52 layers: 23 Mamba-2 + 23 ReLU² MoE + 6 NoPE GQA)  
+> **Model & Precision:** `nvidia/Nemotron-Labs-Cascade-3-30B-A3B` (`NemotronHForCausalLM`, 63.16 GB **Native BF16 weights & activations**, FP32 Mamba-2 SSM state & router, 52 layers: 23 Mamba-2 + 23 ReLU² MoE + 6 NoPE GQA)  
 > **Target:** Intel Xeon Platinum 8592+ (`emr --constraint=ddr5600`, `TP=1` 1-socket 32c & `TP=2` dual-socket 64c, no fork of `sglang/`)  
 > **Operating Point:** `S = 1024`, `B = 32` (throughput headline) + `B = 1` (latency floor), `G = 64–128`  
 > **Companion Page:** [Standalone Kernel Performance Journey](nemotron-cascade3-kernel-performance.md) · **Launcher:** [nem3_cpu_preset.sh](../plugin/intel_cpu_models/nem3_cpu_preset.sh)
@@ -9,7 +9,7 @@
 
 ## 1. Calculated Roofline vs. Measured End-to-End (EMR `ddr5600`)
 
-![Nemotron-Labs-Cascade-3-30B-A3B E2E measured vs. calculated roofline on EMR DDR5600](plots/nem3_e2e_emr_v2.png)
+![Nemotron-Labs-Cascade-3-30B-A3B (BF16) E2E measured vs. calculated roofline on EMR DDR5600](plots/nem3_e2e_emr_v3.png)
 
 | Config (`S ≈ 1024, G = 64`, `eager == 0`, 2-node mean) | Calculated Wire Roofline (`358.4 GB/s`/sock) | Measured E2E | % of Roofline | Raw Artifact |
 |---|---:|---:|---:|---|
