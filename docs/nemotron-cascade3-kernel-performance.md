@@ -1,52 +1,49 @@
-# Nemotron-Labs-Cascade-3-30B-A3B (BF16) — Standalone CPU Kernel Performance Journey
+# Nemotron-Labs-Cascade-3-30B-A3B (BF16) — Standalone CPU Kernel Performance (`M = 1..64`)
 
 > **Model & Precision:** `nvidia/Nemotron-Labs-Cascade-3-30B-A3B` (`NemotronHForCausalLM`, 31.6B / 3B active, **Native BF16 weights & activations**, FP32 Mamba-2 SSM state & router, 52 layers: 23 Mamba-2 + 23 ReLU² MoE + 6 NoPE GQA)  
-> **Target:** Intel Xeon Platinum 8592+ (`emr --constraint=ddr5600`, NUMA 0 / 64c `TP=1`, 8-ch DDR5-5600: `358.4 GB/s` datasheet wire peak, **`291.3 GB/s` measured 1 GB cold DRAM read** (`job 441265`), `320 MB/socket` L3, `49.5 TF/s` prepacked BF16 AMX, `3.86 TF/s` FP32 AVX-512)  
-> **Provenance:** [nem3_cpu_kernels.cpp](../plugin/kernels/nemotron_cascade3/nem3_cpu_kernels.cpp) (`1,132 %zmm`, `40 vdpbf16ps` + AMX `cpublas::brgemm` via `objdump`), cold-cache LLC-flushed per call (`inner=1`, 5-rep median), FP64 cosine vs. `modeling_nemotron_h.py` (`cos ∈ [0.999986, 1.000000]`), raw JSON: [phase1_kernels_441240.json](../plugin/validate/nemotron_cascade3/results/phase1_kernels_441240.json)  
+> **Target (1 Socket / NUMA 0):** Intel Xeon Platinum 8592+ (`emr --constraint=ddr5600`, 64c, 8-ch DDR5-5600: **`358.4 GB/s` machine peak BW**, **`291.3 GB/s` measured 1 GB cold DRAM read**, `320 MB` L3, `49.5 TF/s` BF16 AMX, `3.86 TF/s` FP32)  
+> **Provenance:** [nem3_cpu_kernels.cpp](../plugin/kernels/nemotron_cascade3/nem3_cpu_kernels.cpp) (`1,132 %zmm`, `40 vdpbf16ps` + AMX `brgemm`), cold-cache LLC-flushed per call, FP64 cosine vs. `modeling_nemotron_h.py` (`cos ≥ 0.999986`), raw JSON: [best_per_m_emr_441419.json](../plugin/validate/nemotron_cascade3/results/best_per_m_emr_441419.json), [phase1_kernels_441240.json](../plugin/validate/nemotron_cascade3/results/phase1_kernels_441240.json)  
 > **Companion Page:** [End-to-End Wall-Time & Accuracy Journey](nemotron-cascade3-e2e-wall-time.md)
 
 ---
 
-## 1. Standalone Kernels vs. EMR Roofline
+## 1. Best Achievable Kernel Bandwidth Across `M = 1..64` vs. EMR Machine Peak BW
 
-![Nemotron-Labs-Cascade-3-30B-A3B (BF16) standalone CPU kernels vs. 1-socket EMR DDR5600 roofline](plots/nem3_kernels_emr_v5.png)
+![Nemotron-Labs-Cascade-3-30B-A3B (BF16) best kernel BW across M=1..64 vs EMR machine peak BW](plots/nem3_kernels_msweep_emr_v1.png)
 
-> Direct chart link (Pages): https://bharat-kaul.github.io/sglang-cpu-opt/images/49943ec60045a774146a07ce1d0ba9f52147e5ab0f925160fb8063df6429fc8b/docs/plots/nem3_kernels_emr_v5.png
+*(Every point is the best measured latency/BW across threads `1..64t` for that `M`. Curves above `358.4 GB/s` fit inside EMR's `320 MB/socket` L3 cache; GNR-AP bars will be added once `job 441275` clears the `gnrap` queue.)*
 
-*(Ops with working set `≤ 320 MB` per-socket L3 are L3-assisted and capped at `100%` of DRAM roof on the plot; K1 `2.04 GB` streams truly from DRAM and reaches **`92.2%`** of measured 1 GB DRAM read BW and **`95.2%`** of upstream `sgl_kernel.fused_experts_cpu`.)*
+### Best-Per-`M` Summary Table (1 Socket EMR DDR5-5600, Cold Streaming)
+
+| Kernel (BF16 / FP32 state) | `M = 1` | `M = 4` | `M = 16` | `M = 32` | `M = 64` | Regime (`M=1 → 64`) |
+|---|---:|---:|---:|---:|---:|---|
+| **K1** `relu2_fused_moe` *(DRAM)* | `0.483 ms` (`248 GB/s`, 64t) | `1.753 ms` (`262 GB/s`, 64t) | `4.994 ms` (`264 GB/s`, 64t) | **`7.522 ms` (`268 GB/s`, 64t)** | `8.935 ms` (`266 GB/s`, 64t) | **At DRAM ceiling** (`75%` wire / `92%` cold DRAM / `95%` vs `sgl_kernel` MoE) |
+| **K3** `selective_state_update` | `0.025 ms` (`168 GB/s`, 32t) | `0.049 ms` (`342 GB/s`, 32t) | `0.135 ms` (`496 GB/s`, 32t) | **`0.224 ms` (`598 GB/s`, 64t)** | `0.393 ms` (`684 GB/s`, 64t) | **At ceiling** (`L3`-assisted for `M≥16`, `28–37×` vs PyTorch) |
+| **K4** `mamba2_gated_rmsnorm` | `8.7 µs` (`2.8 GB/s`, 32t) | `11.2 µs` (`8.8 GB/s`, 16t) | `13.8 µs` (`28.5 GB/s`, 16t) | **`15.4 µs` (`51.1 GB/s`, 32t)** | `17.1 µs` (`92.0 GB/s`, 32t) | **Latency-bound** (`≤1.5 MB`; hits `346 GB/s` at prefill `T=1024`) |
+| **Donor** `weight_packed_linear` | `0.119 ms` (`466 GB/s`, 64t) | `0.128 ms` (`433 GB/s`, 64t) | `0.131 ms` (`428 GB/s`, 64t) | `0.145 ms` (`389 GB/s`, 64t) | `0.178 ms` (`321 GB/s`, 64t) | **At ceiling** (`55 MB` L3; `49.5 TF/s` AMX at prefill `T=1024`) |
+| **Donor** `causal_conv1d_update` | `14.6 µs` (`6.7 GB/s`, 16t) | `19.2 µs` (`20.5 GB/s`, 16t) | `25.8 µs` (`61.0 GB/s`, 16t) | `25.6 µs` (`123 GB/s`, 16t) | `32.6 µs` (`193 GB/s`, 32t) | **Latency-bound** (`≤6 MB`; prefill `fwd T=1024` hits `248 GB/s` = `85%` DRAM) |
+| **Donor** `rmsnorm_cpu` (`H=2688`) | `7.3 µs` (`1.5 GB/s`, 16t) | `9.7 µs` (`4.4 GB/s`, 16t) | `12.2 µs` (`14.1 GB/s`, 8t) | `10.7 µs` (`32.2 GB/s`, 16t) | `12.4 µs` (`55.5 GB/s`, 32t) | **Latency-bound** (`≤0.7 MB`; prefill `T=1024` hits `358 GB/s`) |
+| **K2b** `mamba2_chunk_scan` *(Prefill)* | `B=1, S=1024`: **`1.67 ms` (`3,208 GF/s`, `5.53×` vs FP32)** | `B=4, S=1024`: **`12.65 ms` (`1,698 GF/s`, `1.48×` vs FP32)** | — | — | — | **Compute-bound** (BF16 AMX + FP32 state, `cos = 0.9999998`) |
 
 ---
 
-## 2. Per-Kernel Roofline, Gap Analysis & Optimizations
+## 2. Per-Kernel Notes (Gap & Optimizations)
 
-### K1 · `relu2_fused_moe_cpu` (Non-Gated ReLU² FusedMoE — 93% of weights)
-- **Roofline (`M=32, E=128, topk=6, E_dist=102, H=2688, I=1856`):** `Bytes = 102 × 2 × 2688 × 1856 × 2 B = 2.035 GB` (true DRAM stream, `> 320 MB` L3), `AI = 2.16 FLOP/B` ≪ BF16 ridge → **Memory-BW-bound**, 1-socket DRAM floor `6.99 ms` (`291.3 GB/s` measured 1 GB DRAM read; `5.68 ms` at `358.4 GB/s` wire peak).
-- **Result vs. Roofline:** **`7.57 ms`** (`268.7 GB/s`, `job 441265`; `7.03 ms` @ `E_dist=89`, `5.1–6.9×` vs. PyTorch) → **`92.2%` of measured 1-socket DRAM read BW** (`75.0%` of wire peak) and **`95.2%` peer-relative** to Intel's upstream `sgl_kernel.fused_experts_cpu` (`282.3 GB/s` on identical `2.05 GB` footprint).
-- **Gap & Remediation:** **At DRAM ceiling** at 64 threads (`92.2%` DRAM read / `95.2%` vs. upstream MoE donor; nothing material left in BF16 without lowering weight precision to INT8/FP4). At **32 threads** (production E2E preset), controlled A/B (`job 441262`) proved **expert-grouped persistent per-thread scratch (`tls_ic1_pool`)** delivers **`+39%`** (`11.41 → 8.21 ms`, `164 → 229 GB/s`).
-- **Optimizations:** Prepacked `w1` and `w2` once at load into VNNI2 `[E, N/32, K/2, 32, 2]`, fused Stages 1–3 into a single `#pragma omp parallel` region with adaptive dispatch between **expert-grouped persistent per-thread L1 scratch** (`num_mb ≥ 2 × threads`, zero `ic1` DRAM traffic & zero inter-stage barrier) and balanced `(mb × NB)` sharding (`num_mb < 2 × threads`), and switched adaptively between AVX-512-BF16 `_mm512_dpbf16_ps` `tinygemm` (`m_size ≤ 4`) and AMX `cpublas::brgemm` (`m_size > 4`).
+### K1 · `relu2_fused_moe_cpu` (93% of weights)
+- **Gap & Why:** Flat at **`248–268 GB/s` across `M=1..64`** (`75%` of `358.4 GB/s` wire peak / `92%` of `291.3 GB/s` cold DRAM / `95%` of Intel's upstream `sgl_kernel.fused_experts_cpu` at `282 GB/s`). Nothing material remains in BF16; cutting weight precision to opt-in **`W8A16` INT8** cuts bytes `2×` and speeds up K1 by **`1.46–1.74×`** (`4.31 ms` @ `M=32`).
+- **Optimizations:** One-time VNNI2 weight packing (`[E, N/32, K/2, 32, 2]`), single `#pragma omp parallel` region fusing gather + `w1` + AVX-512 `relu2` + `w2` + weighted reduce, adaptive AVX-512-BF16 `_mm512_dpbf16_ps` `tinygemm` (`m_size ≤ 4`) vs. AMX `brgemm` (`m_size > 4`), plus adaptive expert-grouped persistent L1 scratch (`+39%` when `num_mb ≥ 2 × threads`).
 
-### K2b · `mamba2_chunk_scan_bf16_amx_cpu` (Prefill Chunked SSD, `chunk_size=128`, BF16 AMX + FP32 State)
-- **Roofline (`B=1..4, S=1024, H=64, D=64, N=128, G=8`):** `FLOPs ≈ T·H·(2·C·N + 2·C·D + 4·N·D) = 5.37 GFLOP` (`B=1`) / `21.47 GFLOP` (`B=4`), L2-resident `32 KB` state + `<256 KB` chunk scratch → **Compute-bound** (1-socket FP32 floor `1.39 / 5.56 ms`; BF16 AMX unlocks `>10×` compute headroom on the 4 inner contractions).
-- **Result vs. Roofline:** **`1.67 ms`** at `B=1, S=1024` (**`3,207.5 GF/s`**, **`5.53×`** over our FP32 SGEMM `9.25 ms`, **`83.0%`** of FP32 peak, `cos = 0.9999998`); `B=4, S=1024`: **`12.65 ms`** (**`1,698.2 GF/s`**, **`1.48×`** over FP32 SGEMM `18.66 ms`, `cos = 0.9999998`).
-- **Gap & Remediation:** Remaining time at `B=4` is per-chunk transposed VNNI2 packing (`B_buf^T`, `cur_state^T`) and scalar tail packing; further speedup requires SIMD-transposed VNNI2 packing or keeping `B`/`C` natively BF16 end-to-end.
-- **Optimizations:** Parallelized independently over `(seq, head)` with L2-resident FP32 running state, upgraded all 4 chunk contractions to BF16 AMX `at::native::cpublas::brgemm` with FP32 accumulation (matching Hopper's BF16 Tensor Core SSD, while keeping exact FP32 SGEMM fallback for non-multiple-of-16 tail chunks), and vectorized FP32→BF16 conversion and causal `exp(dA_cs)` decay with AVX-512 intrinsics (`avx512_exp_ps`).
+### K2b · `mamba2_chunk_scan_bf16_amx_cpu` (Prefill Chunked SSD, `chunk=128`)
+- **Gap & Why:** Hits **`3,208 GF/s` (`1.67 ms`)** at `B=1, S=1024` (`83%` of FP32 peak, `5.53×` over FP32 SGEMM). Remaining overhead at `B=4` (`12.65 ms`) is per-chunk transposed VNNI2 packing.
+- **Optimizations:** Independent `(seq, head)` parallelism with L2-resident FP32 state, 4 chunk contractions on BF16 AMX `cpublas::brgemm` with FP32 accumulation (exact FP32 SGEMM fallback for tail chunks), and AVX-512 vectorized `avx512_exp_ps` causal decay.
 
-### K3 · `mamba2_selective_state_update_cpu` (Decode SSM State Update, FP32)
-- **Roofline (`B=64` cold DRAM / `B=32`, `H=64, D=64, N=128`):** `Bytes = B × 64 × 64 × 128 × 4 B × 2 (R+W) = 268.4 MB` (`B=64`), `FLOPs = 5` per element → `AI = 0.625 FLOP/B` ≪ FP32 ridge `6.68` → **Memory-BW-bound**, 1-socket Triad floor `0.464 ms` (`B=64`).
-- **Result vs. Roofline:** **`0.52 ms`** at `B=64` (**`28.63×`** vs. PyTorch `15.03 ms`, **`511.4 GB/s` = `88.4%` of 1-socket Triad**); `B=32`: **`0.21 ms`** (**`37.44×`**, `632.8 GB/s`, partially L3-assisted); `B=1`: **`0.04 ms`** (**`8.79×`**, latency-bound at `4.2 MB`).
-- **Gap & Remediation:** **At ceiling** (`88.4%` of DRAM Triad at cold `B=64`); the remaining `11.6%` is hardware-prefetch startup and write-allocate RFO traffic — nothing material left to bridge without changing state precision (which `modeling_nemotron_h.py` requires in FP32).
-- **Optimizations:** Wrote a single-pass AVX-512 C++ kernel parallelized with `collapse(2) schedule(static)` over `(batch, head)` that computes `dt = clamp(softplus(dt + dt_bias))`, `dA = exp(dt * A)`, updates `state[d, n]` in place, and accumulates `y[d] = sum_n(state * C) + D * x` in ZMM registers in a single DRAM read+write pass.
+### K3 · `mamba2_selective_state_update_cpu` (Decode FP32 SSM State)
+- **Gap & Why:** Reaches **`168 GB/s` (`25 µs`)** at `M=1` and **`598–684 GB/s`** at `M=32..64` (L3-assisted, `28–37×` vs. PyTorch) — **at ceiling** across all `M`.
+- **Optimizations:** Single-pass AVX-512 C++ kernel over `(batch, head)` that computes `dt/dA`, updates `state[d, n]` in place, and accumulates `y[d]` in ZMM registers in one read+write pass.
 
-### K4 · `mamba2_gated_rmsnorm_cpu` (`x * silu(z)` + Group-RMSNorm, `group_size=512`)
-- **Roofline (`T=1024, D=4096, group_size=512`):** `Bytes = 1024 × 4096 × 2 B × 3 (read x, z; write y) = 25.17 MB`, `AI ≈ 2 FLOP/B` → **Memory-BW-bound** at `T=1024` (Triad floor `43.5 µs`), **Latency-bound** at `T≤32`.
-- **Result vs. Roofline:** **`69.3 µs`** at `T=1024` (**`33.66×`** vs. PyTorch `2.33 ms`, **`363.2 GB/s` = `62.8%` Triad / `>100%` copy BW**); `T=32`: **`25.6 µs`** (`9.55×`); `T=1`: **`11.3 µs`** (`6.63×`).
-- **Gap & Remediation:** **At ceiling** at `T=1024` (saturates 1-socket copy bandwidth); `T≤32` (`24–768 KB`) is fixed OMP/call-dispatch latency with serial fallback below 16 groups.
-- **Optimizations:** Fused `u = x * silu(z)` (using inlined Cephes AVX-512 `avx512_exp_ps`), group sum-of-squares, and `rsqrt(var + eps) * weight` into one stack-buffered (`u[512]` L1-resident) AVX-512 pass over `(token, group)`, eliminating 4–5 eager DRAM intermediates.
+### K4 · `mamba2_gated_rmsnorm_cpu` & K5 · `relu2_cpu`
+- **Gap & Why:** At `M=1..64`, K4 moves only `24 KB–1.5 MB` so latency is fixed dispatch (`8.7–17.1 µs`, best at `16–32t`); at prefill `T=1024` (`25 MB`) it saturates memory at **`346 GB/s` (`30.8×`)**. K5 (`relu2_cpu`) hits `30.8 µs` (`2.95×`) at `T=1024`.
+- **Optimizations:** Single-pass stack-buffered (`u[512]` L1-resident) AVX-512 fusion of `x * silu(z)` (inlined Cephes `avx512_exp_ps`) and group-RMSNorm (`group_size=512`), eliminating 4–5 eager DRAM intermediates.
 
-### K5 · `relu2_cpu` (Shared-Expert Activation, `I=3712`)
-- **Roofline & Result (`T=1024`):** `15.2 MB` working set (L3-resident), **`32.0 µs`** (**`2.55×`** vs. PyTorch `81.7 µs`, `475 GB/s` cache-resident — **At ceiling**). Uses 32-wide AVX-512 BF16→FP32→`max(0,x)^2`→BF16 with serial fallback for `N < 8192`.
-
-### Audited Native C++ Donors (`sgl_kernel`, `job 441227`) — All Verified at Ceiling (No Rewrite Needed)
-- **`weight_packed_linear` (`mamba2.in_proj 2688→10304`):** `M=1`: **`0.113 ms`** (**`489.6 GB/s` = `84.6%` Triad**); `M=32`: **`0.132 ms`** (`426.9 GB/s`, `13.5 TF/s`); `M=1024`: **`1.145 ms`** (**`49.5 TF/s`** on 1 socket AMX BF16) — **At ceiling**.
-- **`rmsnorm_cpu` (`H=2688`):** `T=1024`: **`30.8 µs`** (**`357.5 GB/s`**, `61.8%` Triad / `>100%` copy BW); `T=1`: `8.9 µs` — **At ceiling**.
-- **`causal_conv1d_{fwd,update}_cpu` (`C=6144, k=4, silu`):** `fwd T=1024`: **`101.5 µs`** (**`248.0 GB/s` = `85.1%`** of `291.3 GB/s` 1-socket DRAM, `job 441272`) — **At ceiling**. We tested 3 custom AVX-512 rewrites (`12 KB`-strided `151 µs`, prepacked `128×64` + NT stores `195 µs` confirming NT stores hurt on L3-resident `12.6 MB` output, and prepacked `32×64` L3-cached FP32 FMA `149 µs`); the `sgl_kernel` donor wins cleanly via BF16 VNNI (`vdpbf16ps`) 4-tap contraction. We route `has_initial_state=False` to `sgl_kernel` (`85.1%` DRAM) and `has_initial_state=True` (unsupported in upstream `conv.cpp:367`) to our AVX-512 kernel (`cos = 0.99989`). `update B=32`: **`55.4 µs`** (`1.27 ms` across 23 layers); `update B=1`: `30.4 µs`.
+### Audited `sgl_kernel` Donors (`weight_packed_linear`, `causal_conv1d`, `rmsnorm_cpu`)
+- **Gap & Why:** All verified at ceiling (`weight_packed_linear`: `466 GB/s` @ `M=1`, `49.5 TF/s` @ `T=1024`; `causal_conv1d_fwd`: `248 GB/s` = `85.1%` DRAM via BF16 VNNI `vdpbf16ps`; `rmsnorm_cpu`: `358 GB/s` @ `T=1024`). Multi-chunk `causal_conv1d_fwd` (`has_initial_state=True`, missing in upstream `conv.cpp:367`) is routed to our parity-verified AVX-512 kernel (`cos = 0.99989`).
