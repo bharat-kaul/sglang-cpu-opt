@@ -1,0 +1,17 @@
+{
+  "dataset": "fingertap/GPQA-Diamond",
+  "thinking": true,
+  "temperature": 0.0,
+  "max_new_tokens": 16384,
+  "cpu_198_correct": 145,
+  "cpu_198_acc": 0.73232,
+  "cpu_198_invalid": 2,
+  "cpu_198_unclosed_think": 73,
+  "cpu_0_192_correct": 139,
+  "cpu_0_192_acc": 0.72396,
+  "cpu_0_192_invalid": 2,
+  "gpu_0_192_correct": 137,
+  "gpu_0_192_acc": 0.71354,
+  "gpu_0_192_invalid": 2,
+  "delta_0_192_pp": 1.04
+}
