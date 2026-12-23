@@ -9,7 +9,9 @@
 
 ## 1. Calculated Roofline vs. Measured End-to-End (EMR `ddr5600`)
 
-![Nemotron-Labs-Cascade-3-30B-A3B E2E measured vs. calculated roofline on EMR DDR5600](plots/nem3_e2e_emr_v1.png)
+![Nemotron-Labs-Cascade-3-30B-A3B E2E measured vs. calculated roofline on EMR DDR5600](https://bharat-kaul.github.io/sglang-cpu-opt/images/ad9a167754f35992305dd43ca5307bba08eea37677be534bc93d90239eadc1c4/docs/plots/nem3_e2e_emr_v1.png)
+
+> Direct chart link (Pages fallback): https://bharat-kaul.github.io/sglang-cpu-opt/images/ad9a167754f35992305dd43ca5307bba08eea37677be534bc93d90239eadc1c4/docs/plots/nem3_e2e_emr_v1.png
 
 | Config (`S ≈ 1024, G = 64`, `eager == 0`) | Calculated Idealized Roofline | Measured E2E | % of Roofline | Raw Artifact |
 |---|---:|---:|---:|---|
