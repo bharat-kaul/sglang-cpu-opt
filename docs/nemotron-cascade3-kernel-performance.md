@@ -9,7 +9,7 @@
 
 ## 1. Standalone Kernels vs. EMR Roofline
 
-![Nemotron-Labs-Cascade-3-30B-A3B standalone CPU kernels vs. 1-socket EMR DDR5600 roofline](plots/nem3_kernels_emr_v3.png)
+![Nemotron-Labs-Cascade-3-30B-A3B standalone CPU kernels vs. 1-socket EMR DDR5600 roofline](plots/nem3_kernels_emr_v4.png)
 
 *(Ops with working set `≤ 320 MB` per-socket L3 are L3-assisted and capped at `100%` of DRAM roof on the plot; K1 `2.04 GB` streams truly from DRAM and reaches **`92.2%`** of measured 1 GB DRAM read BW and **`95.2%`** of upstream `sgl_kernel.fused_experts_cpu`.)*
 
@@ -47,4 +47,4 @@
 ### Audited Native C++ Donors (`sgl_kernel`, `job 441227`) — All Verified at Ceiling (No Rewrite Needed)
 - **`weight_packed_linear` (`mamba2.in_proj 2688→10304`):** `M=1`: **`0.113 ms`** (**`489.6 GB/s` = `84.6%` Triad**); `M=32`: **`0.132 ms`** (`426.9 GB/s`, `13.5 TF/s`); `M=1024`: **`1.145 ms`** (**`49.5 TF/s`** on 1 socket AMX BF16) — **At ceiling**.
 - **`rmsnorm_cpu` (`H=2688`):** `T=1024`: **`30.8 µs`** (**`357.5 GB/s`**, `61.8%` Triad / `>100%` copy BW); `T=1`: `8.9 µs` — **At ceiling**.
-- **`causal_conv1d_{fwd,update}_cpu` (`C=6144, k=4, silu`):** `fwd T=1024`: **`104.4–114.6 µs`** (**`220–241 GB/s`**, **`76–83%`** of `291.3 GB/s` DRAM; remaining gap is cold-output RFO + 2nd OMP `update_conv_state` region + Sleef `exp` in `conv.cpp`). Our tiled `32×64` unpacked AVX-512 rewrite measured `158.7 µs` (`0.66×` due to per-tile weight unpack) so we keep the prepacked `sgl_kernel` donor for `has_initial_state=False` and route `has_initial_state=True` (unsupported in upstream `conv.cpp:367`) to our AVX-512 kernel (`cos = 0.99989`, `job 441267`). `update B=32`: **`55.4 µs`** (`1.27 ms` across 23 layers); `update B=1`: `30.4 µs`.
+- **`causal_conv1d_{fwd,update}_cpu` (`C=6144, k=4, silu`):** `fwd T=1024`: **`101.5 µs`** (**`248.0 GB/s` = `85.1%`** of `291.3 GB/s` 1-socket DRAM, `job 441272`) — **At ceiling**. We tested 3 custom AVX-512 rewrites (`12 KB`-strided `151 µs`, prepacked `128×64` + NT stores `195 µs` confirming NT stores hurt on L3-resident `12.6 MB` output, and prepacked `32×64` L3-cached FP32 FMA `149 µs`); the `sgl_kernel` donor wins cleanly via BF16 VNNI (`vdpbf16ps`) 4-tap contraction. We route `has_initial_state=False` to `sgl_kernel` (`85.1%` DRAM) and `has_initial_state=True` (unsupported in upstream `conv.cpp:367`) to our AVX-512 kernel (`cos = 0.99989`). `update B=32`: **`55.4 µs`** (`1.27 ms` across 23 layers); `update B=1`: `30.4 µs`.

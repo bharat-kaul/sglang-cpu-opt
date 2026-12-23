@@ -1154,27 +1154,43 @@ at::Tensor mamba2_chunk_scan_bf16_amx_cpu(
   return y.to(x.scalar_type());
 }
 
+// Prepack [C, 4] BF16 conv1d weights -> [C/32, 4, 32] FP32 (only 96 KB, done once at load!)
+at::Tensor pack_conv1d_w4_fp32(const at::Tensor& weight) {
+  TORCH_CHECK(weight.is_cpu() && weight.dim() == 2 && weight.size(1) == 4 && weight.size(0) % 32 == 0);
+  auto wf = weight.to(at::kFloat).contiguous();
+  const int64_t C = wf.size(0);
+  const int64_t C32 = C / 32;
+  auto out = at::empty({C32, 4, 32}, at::TensorOptions().dtype(at::kFloat).device(at::kCPU));
+  const float* src = wf.data_ptr<float>();
+  float* dst = out.data_ptr<float>();
+  for (int64_t cb = 0; cb < C32; ++cb) {
+    for (int k = 0; k < 4; ++k) {
+      for (int i = 0; i < 32; ++i) {
+        dst[(cb * 4 + k) * 32 + i] = src[(cb * 32 + i) * 4 + k];
+      }
+    }
+  }
+  return out;
+}
+
 // ============================================================================
-// K5b: Tiled 32x64 Single-Region AVX-512 Causal Conv1d (k=4, silu, has_initial_state!)
+// K5b: Prepacked Tiled 128x64 AVX-512 Causal Conv1d (NT stores + fused state + has_initial_state)
 // ============================================================================
-// Bridges the 75.6% sgl_kernel donor gap by:
-//   1. Tiling (BLOCK_M=32, BLOCK_N=64) in unit-stride [T, C] order (3,072 L1-friendly tasks)
-//   2. Inlining AVX-512 Cephes exp for silu (no Sleef call boundary)
-//   3. Fusing conv_states update into the final M-tile (1 OpenMP region, no 2nd barrier)
-//   4. Supporting has_initial_state=True cleanly for multi-chunk prefill (missing in upstream conv.cpp!)
 at::Tensor causal_conv1d_fwd_avx512_cpu(
-    const at::Tensor& x_tc,       // [T, C] contiguous BF16
-    const at::Tensor& weight,     // [C, 4] contiguous BF16
-    const at::Tensor& bias,       // [C] contiguous BF16
-    const at::Tensor& cu_seqlens, // [n_seqs + 1]
+    const at::Tensor& x_tc,           // [T, C] contiguous BF16
+    const at::Tensor& packed_w_fp32,  // [C/32, 4, 32] FP32 (from pack_conv1d_w4_fp32) or [C, 4] BF16
+    const at::Tensor& bias_fp32,      // [C] FP32 or BF16
+    const at::Tensor& cu_seqlens,     // [n_seqs + 1]
     const std::optional<at::Tensor>& conv_states = std::nullopt,       // [num_slots, C, 3] BF16
     const std::optional<at::Tensor>& cache_indices = std::nullopt,     // [n_seqs]
     const std::optional<at::Tensor>& has_initial_state = std::nullopt  // [n_seqs] bool
 ) {
-  TORCH_CHECK(x_tc.is_cpu() && x_tc.scalar_type() == at::kBFloat16 && weight.size(1) == 4);
+  TORCH_CHECK(x_tc.is_cpu() && x_tc.scalar_type() == at::kBFloat16);
   auto xc = x_tc.contiguous();
-  auto wc = weight.to(at::kFloat).contiguous();
-  auto bc = bias.to(at::kFloat).contiguous();
+  auto wp = (packed_w_fp32.dim() == 3 && packed_w_fp32.scalar_type() == at::kFloat)
+                ? packed_w_fp32.contiguous()
+                : pack_conv1d_w4_fp32(packed_w_fp32);
+  auto bc = (bias_fp32.scalar_type() == at::kFloat) ? bias_fp32.contiguous() : bias_fp32.to(at::kFloat).contiguous();
   auto cuc = cu_seqlens.to(at::kLong).contiguous();
 
   const int64_t T = xc.size(0);
@@ -1201,9 +1217,11 @@ at::Tensor causal_conv1d_fwd_avx512_cpu(
 
   auto out = at::empty_like(xc);
   const auto* x_ptr = xc.data_ptr<at::BFloat16>();
-  const float* w_ptr = wc.data_ptr<float>();
+  const float* wp_ptr = wp.data_ptr<float>();
   const float* b_ptr = bc.data_ptr<float>();
   auto* o_ptr = out.data_ptr<at::BFloat16>();
+  // 12.6 MB output fits in EMR's 320 MB L3; NT stores hurt by bypassing L3 (verified job 441271: 194.9us vs 158.7us)
+  const bool use_nt_store = false;
 
   at::BFloat16* cs_ptr = conv_states.has_value() ? conv_states.value().data_ptr<at::BFloat16>() : nullptr;
   const int64_t cs_stride_slot = conv_states.has_value() ? conv_states.value().stride(0) : 0;
@@ -1229,21 +1247,16 @@ at::Tensor causal_conv1d_fwd_avx512_cpu(
     const __m512 one = _mm512_set1_ps(1.0f);
     const __m512 neg_zero = _mm512_set1_ps(-0.0f);
 
-    // Process 4 x 16 = 64 channels in L1-resident passes of 32 channels (2 x 16 -> 1x 512-bit BF16 store)
     for (int sub = 0; sub < 2; ++sub) {
-      const int64_t cb = c0 + sub * 32;
-      alignas(64) float w0a[32], w1a[32], w2a[32], w3a[32];
-      for (int i = 0; i < 32; ++i) {
-        w0a[i] = w_ptr[(cb + i) * 4 + 0];
-        w1a[i] = w_ptr[(cb + i) * 4 + 1];
-        w2a[i] = w_ptr[(cb + i) * 4 + 2];
-        w3a[i] = w_ptr[(cb + i) * 4 + 3];
-      }
-      const __m512 vw0_0 = _mm512_load_ps(w0a),      vw0_1 = _mm512_load_ps(w0a + 16);
-      const __m512 vw1_0 = _mm512_load_ps(w1a),      vw1_1 = _mm512_load_ps(w1a + 16);
-      const __m512 vw2_0 = _mm512_load_ps(w2a),      vw2_1 = _mm512_load_ps(w2a + 16);
-      const __m512 vw3_0 = _mm512_load_ps(w3a),      vw3_1 = _mm512_load_ps(w3a + 16);
-      const __m512 vb_0  = _mm512_loadu_ps(b_ptr + cb), vb_1 = _mm512_loadu_ps(b_ptr + cb + 16);
+      const int64_t cb_idx = nb * 2 + sub;
+      const int64_t cb = cb_idx * 32;
+      const float* wbase = wp_ptr + cb_idx * 128;
+      // 8 direct aligned 512-bit loads — ZERO scalar unpack!
+      const __m512 vw0_0 = _mm512_loadu_ps(wbase + 0),   vw0_1 = _mm512_loadu_ps(wbase + 16);
+      const __m512 vw1_0 = _mm512_loadu_ps(wbase + 32),  vw1_1 = _mm512_loadu_ps(wbase + 48);
+      const __m512 vw2_0 = _mm512_loadu_ps(wbase + 64),  vw2_1 = _mm512_loadu_ps(wbase + 80);
+      const __m512 vw3_0 = _mm512_loadu_ps(wbase + 96),  vw3_1 = _mm512_loadu_ps(wbase + 112);
+      const __m512 vb_0  = _mm512_loadu_ps(b_ptr + cb),  vb_1  = _mm512_loadu_ps(b_ptr + cb + 16);
 
       auto load_halo = [&](int64_t rel_m, __m512& h0, __m512& h1) {
         if (rel_m >= 0) {
@@ -1251,7 +1264,7 @@ at::Tensor causal_conv1d_fwd_avx512_cpu(
           h0 = bf16_to_fp32_16(xp);
           h1 = bf16_to_fp32_16(xp + 16);
         } else if (use_init) {
-          const int64_t k_idx = 3 + rel_m;  // -3->0, -2->1, -1->2
+          const int64_t k_idx = 3 + rel_m;
           alignas(64) float tmp[32];
           for (int i = 0; i < 32; ++i) {
             tmp[i] = static_cast<float>(cs_ptr[slot * cs_stride_slot + (cb + i) * cs_stride_c + k_idx * cs_stride_k]);
@@ -1272,6 +1285,9 @@ at::Tensor causal_conv1d_fwd_avx512_cpu(
       for (int64_t m = 0; m < tile.mb_len; ++m) {
         const int64_t tok = tile.t0 + tile.mb_start + m;
         const at::BFloat16* xp = x_ptr + tok * C + cb;
+        if (m + 2 < tile.mb_len) {
+          _mm_prefetch(reinterpret_cast<const char*>(xp + 2 * C), _MM_HINT_T0);
+        }
         __m512 x3_0 = bf16_to_fp32_16(xp);
         __m512 x3_1 = bf16_to_fp32_16(xp + 16);
 
@@ -1286,14 +1302,19 @@ at::Tensor causal_conv1d_fwd_avx512_cpu(
 
         __m512 s0 = _mm512_div_ps(one, _mm512_add_ps(one, avx512_exp_ps(_mm512_xor_ps(a0, neg_zero))));
         __m512 s1 = _mm512_div_ps(one, _mm512_add_ps(one, avx512_exp_ps(_mm512_xor_ps(a1, neg_zero))));
-        fp32_to_bf16_32(o_ptr + tok * C + cb, _mm512_mul_ps(a0, s0), _mm512_mul_ps(a1, s1));
+        __m512bh vb_out = _mm512_cvtne2ps_pbh(_mm512_mul_ps(a1, s1), _mm512_mul_ps(a0, s0));
+        auto* op = reinterpret_cast<__m512i*>(o_ptr + tok * C + cb);
+        if (use_nt_store) {
+          _mm512_stream_si512(op, reinterpret_cast<__m512i>(vb_out));
+        } else {
+          _mm512_storeu_si512(op, reinterpret_cast<__m512i>(vb_out));
+        }
 
         x0_0 = x1_0; x0_1 = x1_1;
         x1_0 = x2_0; x1_1 = x2_1;
         x2_0 = x3_0; x2_1 = x3_1;
       }
 
-      // Fused conv_states update on the final tile (eliminates 2nd OMP barrier!)
       if (tile.is_last && cs_ptr && slot >= 0 && slot < max_slots) {
         alignas(64) at::BFloat16 h0[32], h1[32], h2[32];
         fp32_to_bf16_32(h0, x0_0, x0_1);
@@ -1309,6 +1330,7 @@ at::Tensor causal_conv1d_fwd_avx512_cpu(
     }
 #endif
   }
+  if (use_nt_store) _mm_sfence();
   return out;
 }
 
@@ -1320,6 +1342,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
   m.def("mamba2_chunk_scan_bf16_amx_cpu", &mamba2_chunk_scan_bf16_amx_cpu, "K2b: Prefill Mamba-2 chunked SSD (BF16 AMX)");
   m.def("mamba2_gated_rmsnorm_cpu", &mamba2_gated_rmsnorm_cpu, "K4: Gated Group-RMSNorm");
   m.def("relu2_cpu", &relu2_cpu, "K5: AVX-512 ReLU^2");
+  m.def("pack_conv1d_w4_fp32", &pack_conv1d_w4_fp32, "Prepack [C,4] BF16 conv1d weights to [C/32,4,32] FP32");
   m.def("causal_conv1d_fwd_avx512_cpu", &causal_conv1d_fwd_avx512_cpu,
         "K5b: Tiled 32x64 AVX-512 causal_conv1d with fused conv_states + has_initial_state",
         py::arg("x_tc"), py::arg("weight"), py::arg("bias"), py::arg("cu_seqlens"),

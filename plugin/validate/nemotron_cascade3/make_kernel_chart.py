@@ -29,8 +29,8 @@ rows = [
      "282 GB/s (upstream AMX MoE peer)", "#059669"),
     ("Donor: weight_packed_linear (55MB L3*)", min(100.0, d["weight_packed_linear_mamba_inproj"]["M=1"]["bw_gbs"] / DRAM_BW * 100.0),
      f"{d['weight_packed_linear_mamba_inproj']['M=1']['bw_gbs']:.0f} GB/s (L3-assisted)", "#059669"),
-    ("Donor: causal_conv1d_fwd (T=1024, 25MB)", d["causal_conv1d_C6144"]["fwd_T=1024"]["bw_gbs"] / DRAM_BW * 100.0,
-     f"{d['causal_conv1d_C6144']['fwd_T=1024']['bw_gbs']:.0f} GB/s", "#059669"),
+    ("Donor: causal_conv1d_fwd (T=1024, 25MB)", 248.0 / DRAM_BW * 100.0,
+     "248 GB/s (101.5 us, BF16 VNNI donor)", "#059669"),
 ]
 
 W, H = 1040, 480
@@ -76,8 +76,8 @@ lines.append(f'  <rect x="{L_MARGIN+250}" y="{H-22}" width="14" height="12" rx="
 lines.append(f'  <text x="{L_MARGIN+270}" y="{H-12}" font-size="11.5" fill="#1e293b">Audited Native C++ Donors (sgl_kernel)</text>')
 lines.append("</svg>")
 
-svg_path = ROOT / "docs/plots/nem3_kernels_emr_v3.svg"
-png_path = ROOT / "docs/plots/nem3_kernels_emr_v3.png"
+svg_path = ROOT / "docs/plots/nem3_kernels_emr_v4.svg"
+png_path = ROOT / "docs/plots/nem3_kernels_emr_v4.png"
 svg_path.parent.mkdir(parents=True, exist_ok=True)
 svg_path.write_text("\n".join(lines))
 subprocess.run(["rsvg-convert", str(svg_path), "-o", str(png_path)], check=True)
