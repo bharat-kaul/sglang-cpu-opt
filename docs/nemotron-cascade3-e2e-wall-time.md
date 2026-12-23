@@ -42,7 +42,8 @@
 | 4-Prompt Greedy Parity + Axis-3 (`B1==B4`) | 4/4 reference | **4/4 exact char-for-char** (`B1==B4: True`) | `0` diffs (both TP=1 & TP=2) | **PASS** |
 | **Route B:** Full **1,319-Q GSM8K** (`B=32`, 4 CPU shards) | **`1,174/1,319` (`89.01%`)**, `0` inv | **`1,167/1,319` (`88.48%`)**, `0` inv (`TP=2` + K2b AMX) | **`-0.53 pp`** (`both_ok=1,132`, `42` vs `35`, `p=0.49`) | **PASS** |
 | **Route B:** Full **198-Q GPQA-Diamond** (`B=32`, `thinking=False`) | **`96/198` (`48.49%`)**, `7` inv | **`95/198` (`47.98%`)**, `8` inv (`TP=2` + K2b AMX) | **`-0.51 pp`** (`both_ok=70`, `26` vs `25`, `p=1.00`) | **PASS** |
-| **Route A:** **198-Q GPQA-Diamond** (`thinking=True`, `16k` cap, greedy) | **`137/192` (`71.35%`)** *(0..192)*, `2` inv | **`145/198` (`73.23%`)** (`139/192 = 72.40%` on 0..192), `2` inv | **`+1.04 pp` CPU ≥ GPU** (`73/198` hit `16k` `<think>` cap vs. `84.8%` card @ `>16k` + `temp=1.0`) | **PASS** |
+| **Route A:** **198-Q GPQA-Diamond** (`thinking=True`, `16k` cap, greedy) | **`137/192` (`71.35%`)** *(0..192)*, `2` inv | **`145/198` (`73.23%`)** (`139/192 = 72.40%`), `2` inv | **`+1.04 pp` CPU ≥ GPU** (`73/198` hit `16k` `<think>` cap) | **PASS** |
+| **Route A:** **198-Q GPQA-Diamond** (`thinking=True`, `32k` cap, `T=1.0, p=0.95`) | **`148/198` (`74.75%`)**, `0` inv (`34` >32k) | **`145/198` (`73.23%`)**, `0` inv (`35` >32k) | **`-1.52 pp` (`20` vs `17`, McNemar `p=0.74`)** *(identical GPU↔CPU distribution; `~35` Qs >32k vs. `84.8%` card)* | **PASS** |
 
 ---
 

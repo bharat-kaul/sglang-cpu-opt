@@ -38,6 +38,8 @@ def main():
     ap.add_argument("--start", type=int, default=0)
     ap.add_argument("--end", type=int, default=0)
     ap.add_argument("--thinking", action="store_true")
+    ap.add_argument("--temperature", type=float, default=0.0)
+    ap.add_argument("--top-p", type=float, default=1.0)
     ap.add_argument("--batch-size", type=int, default=32)
     ap.add_argument("--max-new-tokens", type=int, default=1024)
     ap.add_argument("--out", required=True)
@@ -80,7 +82,7 @@ def main():
     load_s = time.time() - t0
     print(f"[{args.device}] loaded in {load_s:.1f}s; running {n_total} GPQA-Diamond questions (thinking={args.thinking}, B={args.batch_size})", flush=True)
 
-    sp = {"temperature": 0.0, "max_new_tokens": args.max_new_tokens}
+    sp = {"temperature": args.temperature, "top_p": args.top_p, "max_new_tokens": args.max_new_tokens}
     records = []
     correct = 0
     invalid = 0
