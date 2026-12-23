@@ -372,6 +372,11 @@ work, and why" record** (the attempted lever, its measured number, the root caus
 deliverable — the roofline+pivot report pair + this page are); **every kernel has a gap-ledger row with an
 owning phase** (no un-triaged gap).
 
+**Succinct page format (avoid reviewer cognitive overload):**
+1. **Top-of-page plot** showing each standalone kernel's optimized performance vs. roofline on EMR (and GNR when measured), linking out to raw JSON artifacts rather than pasting verbose logs.
+2. **Per-kernel section:** compact roofline calculation, speedup vs. baseline and % of roofline (Q1/Q2/Q3), and what can bridge any significant gap (or why nothing further can be done).
+3. **One brief paragraph** summarizing the concrete C/C++ optimizations applied (plus any rejected/neutral lever in one sentence).
+
 ---
 
 ## What's different from a generic HPC-kernel guide

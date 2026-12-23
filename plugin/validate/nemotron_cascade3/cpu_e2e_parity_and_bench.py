@@ -16,6 +16,7 @@ def main():
     ap.add_argument("--model", required=True)
     ap.add_argument("--gpu-oracle", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--tp", type=int, default=1)
     ap.add_argument("--max-new-tokens", type=int, default=64)
     ap.add_argument("--bench-b1", action="store_true")
     ap.add_argument("--bench-b32", action="store_true")
@@ -28,7 +29,7 @@ def main():
     llm = sgl.Engine(
         model_path=args.model,
         device="cpu",
-        tp_size=1,
+        tp_size=args.tp,
         dtype="bfloat16",
         attention_backend="intel_amx",
         trust_remote_code=True,
