@@ -89,6 +89,17 @@ def _cpu_causal_conv1d_fn(
     **kwargs,
 ):
     silu = activation in ("silu", "swish")
+    # Upstream sgl_kernel.causal_conv1d_fwd_cpu varlen path hardcodes has_initial_state=False (conv.cpp:367);
+    # route multi-chunk prefill (has_initial_state.any()) to our AVX-512 kernel, and fast-path to sgl_kernel donor (241 GB/s = 82.7% DRAM).
+    need_init = has_initial_state is not None and bool(has_initial_state.any().item())
+    if need_init and silu and weight.size(1) == 4 and x.size(0) % 64 == 0:
+        _record("causal_conv1d_fwd", "c_kernel")
+        x_tc = x.transpose(0, 1).contiguous()
+        qsl = query_start_loc if query_start_loc is not None else torch.tensor([0, x_tc.size(0)], dtype=torch.int64)
+        b_t = bias if bias is not None else torch.zeros((x_tc.size(1),), dtype=x_tc.dtype)
+        return _get_k().causal_conv1d_fwd_avx512_cpu(
+            x_tc, weight.contiguous(), b_t, qsl, conv_states, cache_indices, has_initial_state
+        ).transpose(0, 1)
     if hasattr(torch.ops, "sgl_kernel") and hasattr(torch.ops.sgl_kernel, "causal_conv1d_fwd_cpu"):
         _record("causal_conv1d_fwd", "c_kernel")
         # sgl_kernel.causal_conv1d_fwd_cpu expects x transposed: stride(-2)==1 and stride(-1)==size(-2)

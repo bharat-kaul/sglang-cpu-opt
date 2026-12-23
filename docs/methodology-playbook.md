@@ -199,6 +199,11 @@ The recoverable-share expression is an estimate for non-overlapped work, not cau
 Confirm end-to-end gains with controlled A/B measurements. Reject non-finite/nonpositive evidence;
 if measured time beats the modeled floor, investigate the model/measurement instead of clamping it.
 
+**Default BW roofline = true cold DRAM bandwidth (`buffer ≥ 3×` total LLC, bounded by datasheet wire peak `channels × MT/s × 8 B`).**
+Never use an L3-polluted microbenchmark (such as a `192 MB` Triad on a `640 MB` LLC server) as a DRAM
+ceiling. Score all BW-bound kernels against true DRAM BW by default, and explicitly tag kernels whose
+working set fits inside LLC as **`L3-assisted`** rather than inflating the DRAM denominator.
+
 Publish separately:
 - **Idealized bound:** theoretical or resident-probe compute plus relevant bandwidth, with assumptions.
   A resident-tile rate is not automatically achievable by a full streamed kernel.

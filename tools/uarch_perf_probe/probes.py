@@ -46,8 +46,8 @@ def probe_compute_peak(n: int = 4096, dtypes=("bfloat16", "float32")) -> dict:
     return {"status": "ok", "peak": peak}
 
 
-def probe_memory_bandwidth(mb_list=(0.016, 0.128, 0.5, 2, 8, 32, 128, 512)) -> dict:
-    """Cache-ladder read BW vs footprint (knees reveal L1/L2/L3) + DRAM triad BW."""
+def probe_memory_bandwidth(mb_list=(0.016, 0.128, 0.5, 2, 8, 32, 128, 512, 1024, 2048)) -> dict:
+    """Cache-ladder read BW vs footprint (knees reveal L1/L2/L3) + true cold DRAM triad BW."""
     import torch
 
     ladder = []
@@ -55,21 +55,22 @@ def probe_memory_bandwidth(mb_list=(0.016, 0.128, 0.5, 2, 8, 32, 128, 512)) -> d
         try:
             n = max(1024, int(mb * 1024 * 1024 / 4))
             x = torch.randn(n)
-            t = hygiene.timeit(lambda x=x: x.sum(), iters=20, warmup=5)
-            ladder.append({"mb": mb, "bw_gbps": n * 4 / t["best"] / 1e9})
+            t = hygiene.timeit(lambda x=x: x.sum(), iters=10 if mb >= 512 else 20, warmup=3)
+            ladder.append({"mb": mb, "bw_gbps": n * 4 / t["median"] / 1e9})
         except Exception as e:  # noqa: BLE001
             ladder.append({"mb": mb, "error": str(e)})
     triad = None
     try:
-        n = 64 * 1024 * 1024 // 4  # 64 MB f32 -> DRAM
+        # 768 MB per array x 3 = 2.3 GB total (> 3.5x EMR 640 MB & GNR 480 MB dual-socket LLC) -> true DRAM
+        n = 768 * 1024 * 1024 // 4
         a = torch.randn(n)
         b = torch.randn(n)
         c = torch.randn(n)
-        t = hygiene.timeit(lambda: torch.add(b, c, alpha=2.0, out=a), iters=10, warmup=3)
-        triad = 3 * n * 4 / t["best"] / 1e9  # 2 read + 1 write
+        t = hygiene.timeit(lambda: torch.add(b, c, alpha=2.0, out=a), iters=6, warmup=2)
+        triad = 3 * n * 4 / t["median"] / 1e9  # 2 read + 1 write
     except Exception as e:  # noqa: BLE001
         return {"status": "ok", "cache_ladder": ladder, "dram_triad_error": str(e)}
-    return {"status": "ok", "cache_ladder": ladder, "dram_triad_bw_gbps": triad}
+    return {"status": "ok", "cache_ladder": ladder, "dram_triad_bw_gbps": triad, "dram_triad_total_mb": 2304}
 
 
 def probe_roofline_ridge(compute: dict, memory: dict) -> dict:

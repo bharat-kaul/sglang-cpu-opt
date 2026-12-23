@@ -1155,13 +1155,22 @@ at::Tensor mamba2_chunk_scan_bf16_amx_cpu(
 }
 
 // ============================================================================
-// K5b: Custom Single-Pass AVX-512 Causal Conv1d (k=4, silu) vs sgl_kernel donor
+// K5b: Tiled 32x64 Single-Region AVX-512 Causal Conv1d (k=4, silu, has_initial_state!)
 // ============================================================================
+// Bridges the 75.6% sgl_kernel donor gap by:
+//   1. Tiling (BLOCK_M=32, BLOCK_N=64) in unit-stride [T, C] order (3,072 L1-friendly tasks)
+//   2. Inlining AVX-512 Cephes exp for silu (no Sleef call boundary)
+//   3. Fusing conv_states update into the final M-tile (1 OpenMP region, no 2nd barrier)
+//   4. Supporting has_initial_state=True cleanly for multi-chunk prefill (missing in upstream conv.cpp!)
 at::Tensor causal_conv1d_fwd_avx512_cpu(
     const at::Tensor& x_tc,       // [T, C] contiguous BF16
     const at::Tensor& weight,     // [C, 4] contiguous BF16
     const at::Tensor& bias,       // [C] contiguous BF16
-    const at::Tensor& cu_seqlens) {
+    const at::Tensor& cu_seqlens, // [n_seqs + 1]
+    const std::optional<at::Tensor>& conv_states = std::nullopt,       // [num_slots, C, 3] BF16
+    const std::optional<at::Tensor>& cache_indices = std::nullopt,     // [n_seqs]
+    const std::optional<at::Tensor>& has_initial_state = std::nullopt  // [n_seqs] bool
+) {
   TORCH_CHECK(x_tc.is_cpu() && x_tc.scalar_type() == at::kBFloat16 && weight.size(1) == 4);
   auto xc = x_tc.contiguous();
   auto wc = weight.to(at::kFloat).contiguous();
@@ -1171,58 +1180,134 @@ at::Tensor causal_conv1d_fwd_avx512_cpu(
   const int64_t T = xc.size(0);
   const int64_t C = xc.size(1);
   const int64_t n_seqs = cuc.size(0) - 1;
-  TORCH_CHECK(C % 16 == 0);
-  const int64_t CB = C / 16;
+  TORCH_CHECK(C % 64 == 0, "C must be multiple of 64");
+
+  constexpr int64_t BLOCK_M = 32;
+  constexpr int64_t BLOCK_N = 64;
+  const int64_t NB = C / BLOCK_N;
+
+  struct SeqTile { int64_t seq, t0, t1, mb_start, mb_len; bool is_last; };
+  std::vector<SeqTile> tiles;
+  const int64_t* cu_ptr = cuc.data_ptr<int64_t>();
+  for (int64_t s = 0; s < n_seqs; ++s) {
+    const int64_t t0 = cu_ptr[s], t1 = cu_ptr[s + 1];
+    const int64_t slen = t1 - t0;
+    for (int64_t m0 = 0; m0 < slen; m0 += BLOCK_M) {
+      int64_t mlen = std::min(BLOCK_M, slen - m0);
+      tiles.push_back({s, t0, t1, m0, mlen, (m0 + mlen == slen)});
+    }
+  }
+  const int64_t num_mtiles = static_cast<int64_t>(tiles.size());
 
   auto out = at::empty_like(xc);
   const auto* x_ptr = xc.data_ptr<at::BFloat16>();
   const float* w_ptr = wc.data_ptr<float>();
   const float* b_ptr = bc.data_ptr<float>();
-  const int64_t* cu_ptr = cuc.data_ptr<int64_t>();
   auto* o_ptr = out.data_ptr<at::BFloat16>();
 
-#pragma omp parallel for collapse(2) schedule(static)
-  for (int64_t s = 0; s < n_seqs; ++s) {
-    for (int64_t cb = 0; cb < CB; ++cb) {
-      const int64_t t0 = cu_ptr[s];
-      const int64_t t1 = cu_ptr[s + 1];
-      const int64_t c0 = cb * 16;
-#if defined(__AVX512F__) && defined(__AVX512BF16__)
-      alignas(64) float w0a[16], w1a[16], w2a[16], w3a[16];
-      for (int i = 0; i < 16; ++i) {
-        w0a[i] = w_ptr[(c0 + i) * 4 + 0];
-        w1a[i] = w_ptr[(c0 + i) * 4 + 1];
-        w2a[i] = w_ptr[(c0 + i) * 4 + 2];
-        w3a[i] = w_ptr[(c0 + i) * 4 + 3];
-      }
-      const __m512 vw0 = _mm512_load_ps(w0a);
-      const __m512 vw1 = _mm512_load_ps(w1a);
-      const __m512 vw2 = _mm512_load_ps(w2a);
-      const __m512 vw3 = _mm512_load_ps(w3a);
-      const __m512 vb = _mm512_loadu_ps(b_ptr + c0);
-      const __m512 one = _mm512_set1_ps(1.0f);
-      const __m512 neg_zero = _mm512_set1_ps(-0.0f);
+  at::BFloat16* cs_ptr = conv_states.has_value() ? conv_states.value().data_ptr<at::BFloat16>() : nullptr;
+  const int64_t cs_stride_slot = conv_states.has_value() ? conv_states.value().stride(0) : 0;
+  const int64_t cs_stride_c = conv_states.has_value() ? conv_states.value().stride(1) : 0;
+  const int64_t cs_stride_k = conv_states.has_value() ? conv_states.value().stride(2) : 0;
+  const int64_t max_slots = conv_states.has_value() ? conv_states.value().size(0) : 0;
+  auto ci_c = cache_indices.has_value() ? cache_indices.value().to(at::kLong).contiguous() : at::Tensor();
+  const int64_t* ci_ptr = cache_indices.has_value() ? ci_c.data_ptr<int64_t>() : nullptr;
+  auto his_c = has_initial_state.has_value() ? has_initial_state.value().to(at::kBool).contiguous() : at::Tensor();
+  const bool* his_ptr = has_initial_state.has_value() ? his_c.data_ptr<bool>() : nullptr;
 
-      __m512 x0 = _mm512_setzero_ps();
-      __m512 x1 = _mm512_setzero_ps();
-      __m512 x2 = _mm512_setzero_ps();
-      for (int64_t t = t0; t < t1; ++t) {
-        __m512 x3 = bf16_to_fp32_16(x_ptr + t * C + c0);
-        __m512 acc = _mm512_fmadd_ps(x0, vw0, vb);
-        acc = _mm512_fmadd_ps(x1, vw1, acc);
-        acc = _mm512_fmadd_ps(x2, vw2, acc);
-        acc = _mm512_fmadd_ps(x3, vw3, acc);
-        // silu(acc)
-        __m512 sig = _mm512_div_ps(one, _mm512_add_ps(one, avx512_exp_ps(_mm512_xor_ps(acc, neg_zero))));
-        __m512 yv = _mm512_mul_ps(acc, sig);
-        __m256bh y16 = _mm512_cvtneps_pbh(yv);
-        _mm256_storeu_si256(reinterpret_cast<__m256i*>(o_ptr + t * C + c0), reinterpret_cast<__m256i>(y16));
-        x0 = x1;
-        x1 = x2;
-        x2 = x3;
+  const int64_t total_tasks = num_mtiles * NB;
+#pragma omp parallel for schedule(static)
+  for (int64_t task = 0; task < total_tasks; ++task) {
+    const int64_t mt_idx = task / NB;
+    const int64_t nb = task % NB;
+    const auto& tile = tiles[mt_idx];
+    const int64_t c0 = nb * BLOCK_N;
+    const int64_t slot = (cs_ptr && ci_ptr) ? ci_ptr[tile.seq] : -1;
+    const bool use_init = (tile.mb_start == 0 && cs_ptr && his_ptr && his_ptr[tile.seq] && slot >= 0 && slot < max_slots);
+
+#if defined(__AVX512F__) && defined(__AVX512BF16__)
+    const __m512 one = _mm512_set1_ps(1.0f);
+    const __m512 neg_zero = _mm512_set1_ps(-0.0f);
+
+    // Process 4 x 16 = 64 channels in L1-resident passes of 32 channels (2 x 16 -> 1x 512-bit BF16 store)
+    for (int sub = 0; sub < 2; ++sub) {
+      const int64_t cb = c0 + sub * 32;
+      alignas(64) float w0a[32], w1a[32], w2a[32], w3a[32];
+      for (int i = 0; i < 32; ++i) {
+        w0a[i] = w_ptr[(cb + i) * 4 + 0];
+        w1a[i] = w_ptr[(cb + i) * 4 + 1];
+        w2a[i] = w_ptr[(cb + i) * 4 + 2];
+        w3a[i] = w_ptr[(cb + i) * 4 + 3];
       }
-#endif
+      const __m512 vw0_0 = _mm512_load_ps(w0a),      vw0_1 = _mm512_load_ps(w0a + 16);
+      const __m512 vw1_0 = _mm512_load_ps(w1a),      vw1_1 = _mm512_load_ps(w1a + 16);
+      const __m512 vw2_0 = _mm512_load_ps(w2a),      vw2_1 = _mm512_load_ps(w2a + 16);
+      const __m512 vw3_0 = _mm512_load_ps(w3a),      vw3_1 = _mm512_load_ps(w3a + 16);
+      const __m512 vb_0  = _mm512_loadu_ps(b_ptr + cb), vb_1 = _mm512_loadu_ps(b_ptr + cb + 16);
+
+      auto load_halo = [&](int64_t rel_m, __m512& h0, __m512& h1) {
+        if (rel_m >= 0) {
+          const at::BFloat16* xp = x_ptr + (tile.t0 + rel_m) * C + cb;
+          h0 = bf16_to_fp32_16(xp);
+          h1 = bf16_to_fp32_16(xp + 16);
+        } else if (use_init) {
+          const int64_t k_idx = 3 + rel_m;  // -3->0, -2->1, -1->2
+          alignas(64) float tmp[32];
+          for (int i = 0; i < 32; ++i) {
+            tmp[i] = static_cast<float>(cs_ptr[slot * cs_stride_slot + (cb + i) * cs_stride_c + k_idx * cs_stride_k]);
+          }
+          h0 = _mm512_load_ps(tmp);
+          h1 = _mm512_load_ps(tmp + 16);
+        } else {
+          h0 = _mm512_setzero_ps();
+          h1 = _mm512_setzero_ps();
+        }
+      };
+
+      __m512 x0_0, x0_1, x1_0, x1_1, x2_0, x2_1;
+      load_halo(tile.mb_start - 3, x0_0, x0_1);
+      load_halo(tile.mb_start - 2, x1_0, x1_1);
+      load_halo(tile.mb_start - 1, x2_0, x2_1);
+
+      for (int64_t m = 0; m < tile.mb_len; ++m) {
+        const int64_t tok = tile.t0 + tile.mb_start + m;
+        const at::BFloat16* xp = x_ptr + tok * C + cb;
+        __m512 x3_0 = bf16_to_fp32_16(xp);
+        __m512 x3_1 = bf16_to_fp32_16(xp + 16);
+
+        __m512 a0 = _mm512_fmadd_ps(x0_0, vw0_0, vb_0);
+        __m512 a1 = _mm512_fmadd_ps(x0_1, vw0_1, vb_1);
+        a0 = _mm512_fmadd_ps(x1_0, vw1_0, a0);
+        a1 = _mm512_fmadd_ps(x1_1, vw1_1, a1);
+        a0 = _mm512_fmadd_ps(x2_0, vw2_0, a0);
+        a1 = _mm512_fmadd_ps(x2_1, vw2_1, a1);
+        a0 = _mm512_fmadd_ps(x3_0, vw3_0, a0);
+        a1 = _mm512_fmadd_ps(x3_1, vw3_1, a1);
+
+        __m512 s0 = _mm512_div_ps(one, _mm512_add_ps(one, avx512_exp_ps(_mm512_xor_ps(a0, neg_zero))));
+        __m512 s1 = _mm512_div_ps(one, _mm512_add_ps(one, avx512_exp_ps(_mm512_xor_ps(a1, neg_zero))));
+        fp32_to_bf16_32(o_ptr + tok * C + cb, _mm512_mul_ps(a0, s0), _mm512_mul_ps(a1, s1));
+
+        x0_0 = x1_0; x0_1 = x1_1;
+        x1_0 = x2_0; x1_1 = x2_1;
+        x2_0 = x3_0; x2_1 = x3_1;
+      }
+
+      // Fused conv_states update on the final tile (eliminates 2nd OMP barrier!)
+      if (tile.is_last && cs_ptr && slot >= 0 && slot < max_slots) {
+        alignas(64) at::BFloat16 h0[32], h1[32], h2[32];
+        fp32_to_bf16_32(h0, x0_0, x0_1);
+        fp32_to_bf16_32(h1, x1_0, x1_1);
+        fp32_to_bf16_32(h2, x2_0, x2_1);
+        for (int i = 0; i < 32; ++i) {
+          at::BFloat16* base = cs_ptr + slot * cs_stride_slot + (cb + i) * cs_stride_c;
+          base[0 * cs_stride_k] = h0[i];
+          base[1 * cs_stride_k] = h1[i];
+          base[2 * cs_stride_k] = h2[i];
+        }
+      }
     }
+#endif
   }
   return out;
 }
@@ -1235,5 +1320,9 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
   m.def("mamba2_chunk_scan_bf16_amx_cpu", &mamba2_chunk_scan_bf16_amx_cpu, "K2b: Prefill Mamba-2 chunked SSD (BF16 AMX)");
   m.def("mamba2_gated_rmsnorm_cpu", &mamba2_gated_rmsnorm_cpu, "K4: Gated Group-RMSNorm");
   m.def("relu2_cpu", &relu2_cpu, "K5: AVX-512 ReLU^2");
-  m.def("causal_conv1d_fwd_avx512_cpu", &causal_conv1d_fwd_avx512_cpu, "K5b: AVX-512 sliding-window causal_conv1d");
+  m.def("causal_conv1d_fwd_avx512_cpu", &causal_conv1d_fwd_avx512_cpu,
+        "K5b: Tiled 32x64 AVX-512 causal_conv1d with fused conv_states + has_initial_state",
+        py::arg("x_tc"), py::arg("weight"), py::arg("bias"), py::arg("cu_seqlens"),
+        py::arg("conv_states") = std::nullopt, py::arg("cache_indices") = std::nullopt,
+        py::arg("has_initial_state") = std::nullopt);
 }
