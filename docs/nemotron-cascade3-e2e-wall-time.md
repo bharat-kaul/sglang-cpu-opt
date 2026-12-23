@@ -42,3 +42,15 @@
 | 4-Prompt Greedy Parity + Axis-3 (`B1==B4`) | 4/4 reference | **4/4 exact char-for-char** (`B1==B4: True`) | `0` diffs (both TP=1 & TP=2) | **PASS** |
 | **Route B:** Full **1,319-Q GSM8K** (`B=32`, 4 CPU shards) | **`1,174/1,319` (`89.01%`)**, `0` inv | **`1,167/1,319` (`88.48%`)**, `0` inv (`TP=2` + K2b AMX) | **`-0.53 pp`** (`both_ok=1,132`, `42` vs `35`, `90.3%` identical pred) | **PASS** |
 | **Route B:** Full **198-Q GPQA-Diamond** (`B=32`, `thinking=False`) | **`96/198` (`48.49%`)**, `7` inv | **`95/198` (`47.98%`)**, `8` inv (`TP=2` + K2b AMX) | **`-0.51 pp`** (`both_ok=70`, `26` vs `25`; published `84.8%` uses `thinking=True`) | **PASS** |
+
+---
+
+## 4. Opt-In Reduced-Precision Variant: `W8A16` INT8 Routed MoE (`NEM3_CPU_MOE_W8A16=1`)
+
+Quantizing only the 23 routed `relu2` MoE layers (`93%` of weights: `58.75 → 29.38 GB`) via calibration-free per-channel symmetric INT8 while keeping Mamba-2 (FP32 state), GQA attention, norms, and router in native BF16/FP32:
+
+- **Accuracy Screen (`1× H200`, 200-Q GSM8K):** `W8A16` **`175/200` (`87.50%`, `-1.00 pp`, `0` inv)** vs. BF16 `177/200` (**PASS**); `W8A8` scored `156/200` (`78.00%`, **REJECT** — `relu2` activation outliers).
+- **Standalone `K1-W8A16` (`job 441357`, EMR NUMA 0 / 64c):** `1.46×` @ `M=1` (`0.288 ms`), `1.74×` @ `M=16` (`3.16 ms`), `1.64×` @ `M=32` (`4.31 ms`, `217.5 GB/s`, `cos = 0.999913`).
+- **E2E `TP=2` EMR `ddr5600` ([cpu_e2e_w8a16_tp2_441364.json](../plugin/validate/nemotron_cascade3/results/cpu_e2e_w8a16_tp2_441364.json)):**
+  - **`B=32` Decode:** **`931.3 tok/s` aggregate** (**`34.4 ms` TPOT**, **`1.67×`** over BF16 `558.1 tok/s`)!
+  - **`B=1` Single-Stream:** Prefill **`2,103.4 tok/s`** (`0.487 s`), Decode **`30.5 tok/s`** (`32.8 ms` TPOT); `B=32` Prefill `2,624.3 tok/s`; Axis-3 `B1==B4: True`.
