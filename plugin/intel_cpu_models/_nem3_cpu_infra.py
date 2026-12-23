@@ -399,13 +399,25 @@ def install() -> None:
     def _nem3_process_weights(self, layer):
         cfg = getattr(layer, "moe_runner_config", None)
         if cfg is not None and not cfg.is_gated and cfg.activation == "relu2":
-            if _flag("NEM3_CPU_MOE", "1"):
+            if _flag("NEM3_CPU_MOE_W8A16", "0"):
+                k = _get_k()
+                w1q, s1 = k.quantize_pack_w8a16_vnni2_3d(layer.w13_weight.data)
+                w2q, s2 = k.quantize_pack_w8a16_vnni2_3d(layer.w2_weight.data)
+                layer.w13_weight = torch.nn.Parameter(w1q, requires_grad=False)
+                layer.w2_weight = torch.nn.Parameter(w2q, requires_grad=False)
+                layer._nem3_w1_scales = s1
+                layer._nem3_w2_scales = s2
+                layer._nem3_w8a16_packed = True
+                layer._nem3_vnni_packed = False
+            elif _flag("NEM3_CPU_MOE", "1"):
                 k = _get_k()
                 layer.w13_weight = torch.nn.Parameter(k.pack_vnni2_bf16_3d(layer.w13_weight.data), requires_grad=False)
                 layer.w2_weight = torch.nn.Parameter(k.pack_vnni2_bf16_3d(layer.w2_weight.data), requires_grad=False)
                 layer._nem3_vnni_packed = True
+                layer._nem3_w8a16_packed = False
             else:
                 layer._nem3_vnni_packed = False
+                layer._nem3_w8a16_packed = False
             return
         return _orig_process(self, layer)
 
@@ -421,6 +433,14 @@ def install() -> None:
                 and not getattr(layer, "should_fuse_routed_scaling_factor_in_topk", False)
             ):
                 topk_weights = topk_weights * float(rsf)
+            if getattr(layer, "_nem3_w8a16_packed", False):
+                _t0 = time.perf_counter()
+                out = _get_k().relu2_fused_moe_w8a16_cpu(
+                    x, layer.w13_weight, layer._nem3_w1_scales, layer.w2_weight, layer._nem3_w2_scales,
+                    topk_weights, topk_ids,
+                )
+                _record("relu2_fused_moe_w8a16", "c_kernel", time.perf_counter() - _t0)
+                return StandardCombineInput(hidden_states=out)
             if getattr(layer, "_nem3_vnni_packed", False) and _flag("NEM3_CPU_MOE", "1"):
                 _t0 = time.perf_counter()
                 out = _get_k().relu2_fused_moe_cpu(x, layer.w13_weight, layer.w2_weight, topk_weights, topk_ids)
