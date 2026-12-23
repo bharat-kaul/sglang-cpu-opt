@@ -8,20 +8,21 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[3]
 tp1_1 = json.loads((ROOT / "plugin/validate/nemotron_cascade3/results/cpu_bringup_441211.json").read_text())["bench"]
 tp1_2 = json.loads((ROOT / "plugin/validate/nemotron_cascade3/results/cpu_e2e_tp1_rep2_441235.json").read_text())["bench"]
-tp2_amx = json.loads((ROOT / "plugin/validate/nemotron_cascade3/results/cpu_e2e_tp2_amx_441242.json").read_text())["bench"]
+tp2_1 = json.loads((ROOT / "plugin/validate/nemotron_cascade3/results/cpu_e2e_tp2_amx_441242.json").read_text())["bench"]
+tp2_2 = json.loads((ROOT / "plugin/validate/nemotron_cascade3/results/cpu_e2e_final_tp2_441276.json").read_text())["bench"]
 
-# Average of 2 TP=1 replicates; TP=2 final with K2b AMX
+# 2-node means for both TP=1 (32c) and TP=2 (64c, K2b AMX)
 tp1_p1 = (tp1_1["B1_S1024_G64"]["prefill_tok_s"] + tp1_2["B1_S1024_G64"]["prefill_tok_s"]) / 2
 tp1_d1 = (tp1_1["B1_S1024_G64"]["decode_tok_s"] + tp1_2["B1_S1024_G64"]["decode_tok_s"]) / 2
 tp1_p32 = (tp1_1["B32_S1024_G64"]["prefill_tok_s"] + tp1_2["B32_S1024_G64"]["prefill_tok_s"]) / 2
 tp1_d32 = (tp1_1["B32_S1024_G64"]["decode_agg_tok_s"] + tp1_2["B32_S1024_G64"]["decode_agg_tok_s"]) / 2
 
-tp2_p1 = tp2_amx["B1_S1024_G64"]["prefill_tok_s"]
-tp2_d1 = tp2_amx["B1_S1024_G64"]["decode_tok_s"]
-tp2_p32 = tp2_amx["B32_S1024_G64"]["prefill_tok_s"]
-tp2_d32 = tp2_amx["B32_S1024_G64"]["decode_agg_tok_s"]
+tp2_p1 = (tp2_1["B1_S1024_G64"]["prefill_tok_s"] + tp2_2["B1_S1024_G64"]["prefill_tok_s"]) / 2
+tp2_d1 = (tp2_1["B1_S1024_G64"]["decode_tok_s"] + tp2_2["B1_S1024_G64"]["decode_tok_s"]) / 2
+tp2_p32 = (tp2_1["B32_S1024_G64"]["prefill_tok_s"] + tp2_2["B32_S1024_G64"]["prefill_tok_s"]) / 2
+tp2_d32 = (tp2_1["B32_S1024_G64"]["decode_agg_tok_s"] + tp2_2["B32_S1024_G64"]["decode_agg_tok_s"]) / 2
 
-# Idealized ceilings (EMR DDR5600: 1-sock 578.5 GB/s & 10.96 TF/s uPP; 2-sock 1157 GB/s & 21.92 TF/s)
+# True 8-ch DDR5-5600 datasheet wire ceilings (358.4 GB/s/sock, 716.8 GB/s 2-sock) & uPP BF16 GEMM (10.96/21.92 TF/s)
 panels = [
     ("Prefill Throughput (tok/s, S=1024)", [
         ("TP=1 B=1", tp1_p1, 1789.3),
@@ -30,18 +31,18 @@ panels = [
         ("TP=2 B=32", tp2_p32, 3578.6),
     ], 4100.0),
     ("Decode Throughput (agg. tok/s, S=1024)", [
-        ("TP=1 B=1", tp1_d1, 88.0),
-        ("TP=1 B=32", tp1_d32, 348.1),
-        ("TP=2 B=1", tp2_d1, 176.0),
-        ("TP=2 B=32", tp2_d32, 696.2),
-    ], 780.0),
+        ("TP=1 B=1", tp1_d1, 54.5),
+        ("TP=1 B=32*", tp1_d32, 215.6),
+        ("TP=2 B=1", tp2_d1, 109.0),
+        ("TP=2 B=32*", tp2_d32, 431.2),
+    ], 640.0),
 ]
 
 W, H = 1080, 440
 lines = [
     f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" style="background:#ffffff;font-family:Inter,Arial,sans-serif">',
     f'  <text x="{W/2}" y="28" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">Nemotron-Labs-Cascade-3-30B-A3B — E2E Measured vs. Calculated Roofline (EMR DDR5600)</text>',
-    f'  <text x="{W/2}" y="48" text-anchor="middle" font-size="11.5" fill="#475569">TP=1 (1 socket, 32c, jobs 441211/441235) &amp; TP=2 (2 sockets, 64c, K2b AMX, job 441242) · eager == 0 · 4/4 H200 parity</text>',
+    f'  <text x="{W/2}" y="48" text-anchor="middle" font-size="11.5" fill="#475569">2-node means: TP=1 (32c, 441211/441235) &amp; TP=2 (64c, K2b AMX, 441242/441276) · 8-ch DDR5-5600 (358.4 GB/s/sock wire) · *real routing &lt; uniform</text>',
 ]
 
 for p_idx, (title, items, max_v) in enumerate(panels):
@@ -83,8 +84,8 @@ lines.append(f'  <rect x="{W/2 + 40}" y="{H-26}" width="14" height="12" rx="2" f
 lines.append(f'  <text x="{W/2 + 60}" y="{H-16}" font-size="11.5" fill="#1e293b">Calculated Idealized Roofline (uniform routing)</text>')
 lines.append("</svg>")
 
-svg_path = ROOT / "docs/plots/nem3_e2e_emr_v1.svg"
-png_path = ROOT / "docs/plots/nem3_e2e_emr_v1.png"
+svg_path = ROOT / "docs/plots/nem3_e2e_emr_v2.svg"
+png_path = ROOT / "docs/plots/nem3_e2e_emr_v2.png"
 svg_path.write_text("\n".join(lines))
 subprocess.run(["rsvg-convert", str(svg_path), "-o", str(png_path)], check=True)
 print(f"WROTE {png_path} ({png_path.stat().st_size} bytes)")

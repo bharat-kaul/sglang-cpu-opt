@@ -44,6 +44,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
     ap.add_argument("--device", choices=["cuda", "cpu"], required=True)
+    ap.add_argument("--tp", type=int, default=1)
+    ap.add_argument("--start", type=int, default=0)
+    ap.add_argument("--end", type=int, default=0, help="Exclusive end index (0=use --limit)")
     ap.add_argument("--limit", type=int, default=200, help="Number of GSM8K test questions (0=all 1319)")
     ap.add_argument("--batch-size", type=int, default=32)
     ap.add_argument("--max-new-tokens", type=int, default=512)
@@ -52,13 +55,17 @@ def main():
 
     # Load GSM8K test split (uses local HF cache if offline)
     ds = load_dataset("openai/gsm8k", "main", split="test")
-    n_total = len(ds) if args.limit <= 0 else min(args.limit, len(ds))
-    items = [ds[i] for i in range(n_total)]
+    start_i = args.start
+    end_i = args.end if args.end > 0 else (len(ds) if args.limit <= 0 else min(args.limit, len(ds)))
+    end_i = min(end_i, len(ds))
+    n_total = end_i - start_i
+    items = [(i, ds[i]) for i in range(start_i, end_i)]
 
     tok = AutoTokenizer.from_pretrained(args.model, trust_remote_code=True)
     prompts = []
     golds = []
-    for it in items:
+    qids = []
+    for qid, it in items:
         q = it["question"].strip()
         msg = [
             {"role": "system", "content": "Solve the math problem step by step and end with `#### <final_number>`."},
@@ -67,11 +74,12 @@ def main():
         p = tok.apply_chat_template(msg, tokenize=False, add_generation_prompt=True, enable_thinking=False)
         prompts.append(p)
         golds.append(norm_num(extract_num(it["answer"])))
+        qids.append(qid)
 
     t0 = time.time()
     kw = dict(
         model_path=args.model,
-        tp_size=1,
+        tp_size=args.tp,
         dtype="bfloat16",
         trust_remote_code=True,
         disable_radix_cache=True,
@@ -94,10 +102,11 @@ def main():
         end = min(start + args.batch_size, n_total)
         outs = llm.generate(prompts[start:end], sp)
         for idx_local, out in enumerate(outs):
-            qid = start + idx_local
+            pos = start + idx_local
+            qid = qids[pos]
             txt = out["text"]
             pred = norm_num(extract_num(txt))
-            gold = golds[qid]
+            gold = golds[pos]
             ok = (pred is not None and pred == gold)
             if ok:
                 correct += 1

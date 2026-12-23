@@ -9,20 +9,18 @@
 
 ## 1. Calculated Roofline vs. Measured End-to-End (EMR `ddr5600`)
 
-![Nemotron-Labs-Cascade-3-30B-A3B E2E measured vs. calculated roofline on EMR DDR5600](plots/nem3_e2e_emr_v1.png)
+![Nemotron-Labs-Cascade-3-30B-A3B E2E measured vs. calculated roofline on EMR DDR5600](plots/nem3_e2e_emr_v2.png)
 
-> Direct chart link (Pages fallback): https://bharat-kaul.github.io/sglang-cpu-opt/images/ad9a167754f35992305dd43ca5307bba08eea37677be534bc93d90239eadc1c4/docs/plots/nem3_e2e_emr_v1.png
-
-| Config (`S ≈ 1024, G = 64`, `eager == 0`) | Calculated Idealized Roofline | Measured E2E | % of Roofline | Raw Artifact |
+| Config (`S ≈ 1024, G = 64`, `eager == 0`, 2-node mean) | Calculated Wire Roofline (`358.4 GB/s`/sock) | Measured E2E | % of Roofline | Raw Artifact |
 |---|---:|---:|---:|---|
-| **TP=1** (1 socket, 32c) · **Prefill `B=1` / `B=32`** | `1,789 / 1,789 tok/s` | **`1,142 / 1,745 tok/s`** *(2-node mean)* | **`64% / 98%`** | [441211](../plugin/validate/nemotron_cascade3/results/cpu_bringup_441211.json), [441235](../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp1_rep2_441235.json) |
-| **TP=1** (1 socket, 32c) · **Decode `B=1` (TPOT)** | `88.0 tok/s` (`11.4 ms`) | **`21.6 tok/s`** (`46.2 ms`) | **`25%`** | [441211](../plugin/validate/nemotron_cascade3/results/cpu_bringup_441211.json), [441235](../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp1_rep2_441235.json) |
-| **TP=1** (1 socket, 32c) · **Decode `B=32` Agg. (TPOT)** | `348.1 tok/s`* (`91.9 ms`) | **`383.5 tok/s`** (`83.9 ms`) | **`110%*`** | [441211](../plugin/validate/nemotron_cascade3/results/cpu_bringup_441211.json), [441235](../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp1_rep2_441235.json) |
-| **TP=2** (2 sockets, 64c, **K2b AMX**) · **Prefill `B=1` / `B=32`** | `3,579 / 3,579 tok/s` | **`2,050 / 2,995 tok/s`** | **`57% / 84%`** | [441242](../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp2_amx_441242.json) |
-| **TP=2** (2 sockets, 64c, **K2b AMX**) · **Decode `B=1` (TPOT)** | `176.0 tok/s` (`5.7 ms`) | **`28.5 tok/s`** (`35.1 ms`) | **`16%`** | [441242](../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp2_amx_441242.json) |
-| **TP=2** (2 sockets, 64c, **K2b AMX**) · **Decode `B=32` Agg. (TPOT)** | `696.2 tok/s`* (`46.0 ms`) | **`596.3 tok/s`** (`53.7 ms`) | **`86%`** | [441242](../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp2_amx_441242.json) |
+| **TP=1** (1 socket, 32c) · **Prefill `B=1` / `B=32`** | `1,789 / 1,789 tok/s` | **`1,142 / 1,745 tok/s`** | **`64% / 98%`** | [441211](../plugin/validate/nemotron_cascade3/results/cpu_bringup_441211.json), [441235](../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp1_rep2_441235.json) |
+| **TP=1** (1 socket, 32c) · **Decode `B=1` (TPOT)** | `54.5 tok/s` (`18.3 ms`) | **`21.6 tok/s`** (`46.2 ms`) | **`40%`** | [441211](../plugin/validate/nemotron_cascade3/results/cpu_bringup_441211.json), [441235](../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp1_rep2_441235.json) |
+| **TP=1** (1 socket, 32c) · **Decode `B=32` Agg. (TPOT)** | `215.6 tok/s`* (`148.4 ms`) | **`383.5 tok/s`** (`83.9 ms`) | **`>100%*`** | [441211](../plugin/validate/nemotron_cascade3/results/cpu_bringup_441211.json), [441235](../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp1_rep2_441235.json) |
+| **TP=2** (2 sockets, 64c, **K2b AMX**) · **Prefill `B=1` / `B=32`** | `3,579 / 3,579 tok/s` | **`2,045 / 3,013 tok/s`** | **`57% / 84%`** | [441242](../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp2_amx_441242.json), [441276](../plugin/validate/nemotron_cascade3/results/cpu_e2e_final_tp2_441276.json) |
+| **TP=2** (2 sockets, 64c, **K2b AMX**) · **Decode `B=1` (TPOT)** | `109.0 tok/s` (`9.2 ms`) | **`28.4 tok/s`** (`35.2 ms`) | **`26%`** | [441242](../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp2_amx_441242.json), [441276](../plugin/validate/nemotron_cascade3/results/cpu_e2e_final_tp2_441276.json) |
+| **TP=2** (2 sockets, 64c, **K2b AMX**) · **Decode `B=32` Agg. (TPOT)** | `431.2 tok/s`* (`74.2 ms`) | **`558.1 tok/s`** (`57.6 ms`) | **`>100%*`** | [441242](../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp2_amx_441242.json), [441276](../plugin/validate/nemotron_cascade3/results/cpu_e2e_final_tp2_441276.json) |
 
-*\*Idealized decode roofline assumes uniform random routing (`E_dist = 100.5/128`); real learned routing on English text activates fewer distinct experts, allowing TP=1 `B=32` to slightly exceed the uniform-routing estimate. Dispatch provenance ([dispatch_audit_441211.json](../plugin/validate/nemotron_cascade3/results/dispatch_audit_441211.json)): `eager == 0` across all 7 hot ops.*
+*\*Decode wire roofline uses 8-ch DDR5-5600 (`358.4 GB/s`/sock) and assumes uniform random routing (`E_dist = 100.5/128`); real learned routing on English text activates fewer distinct experts (`E_dist < 100.5`), allowing measured `B=32` decode to exceed the uniform-routing floor. Dispatch provenance ([dispatch_audit_441211.json](../plugin/validate/nemotron_cascade3/results/dispatch_audit_441211.json)): `eager == 0` across all 7 hot ops.*
 
 ---
 
@@ -40,5 +38,5 @@
 | Benchmark | 1× H200 GPU Oracle (`sglang:v0.5.20`) | EMR CPU Optimized (`eager == 0`) | Delta / Pairing | Status |
 |---|---|---|---|---|
 | 4-Prompt Greedy Parity + Axis-3 (`B1==B4`) | 4/4 reference | **4/4 exact char-for-char** (`B1==B4: True`) | `0` diffs (both TP=1 & TP=2) | **PASS** |
-| **Route B:** Matched 200-Q GSM8K (`B=32`) | **`177/200` (`88.50%`)**, `0` inv | **`177/200` (`88.50%`)**, `0` inv | **`0.00 pp`** (`both_ok=172`, `5` vs `5`) | **PASS** |
-| **Route A:** Matched 198-Q GPQA-Diamond (`B=32`) | **`96/198` (`48.49%`)**, `7` inv | **`95/198` (`47.98%`)**, `8` inv (`TP=2` + K2b AMX) | **`-0.51 pp`** (`both_ok=70`, `26` vs `25`; published `84.8%` uses `thinking=True`) | **PASS** |
+| **Route B:** Full **1,319-Q GSM8K** (`B=32`, 4 CPU shards) | **`1,174/1,319` (`89.01%`)**, `0` inv | **`1,167/1,319` (`88.48%`)**, `0` inv (`TP=2` + K2b AMX) | **`-0.53 pp`** (`both_ok=1,132`, `42` vs `35`, `90.3%` identical pred) | **PASS** |
+| **Route B:** Full **198-Q GPQA-Diamond** (`B=32`, `thinking=False`) | **`96/198` (`48.49%`)**, `7` inv | **`95/198` (`47.98%`)**, `8` inv (`TP=2` + K2b AMX) | **`-0.51 pp`** (`both_ok=70`, `26` vs `25`; published `84.8%` uses `thinking=True`) | **PASS** |

@@ -1,0 +1,16 @@
+{
+  "n_questions": 1319,
+  "gpu_correct": 1174,
+  "gpu_acc": 0.89007,
+  "gpu_invalid": 0,
+  "cpu_correct": 1167,
+  "cpu_acc": 0.88476,
+  "cpu_invalid": 0,
+  "delta_pp": -0.53,
+  "both_ok": 1132,
+  "both_wrong": 110,
+  "gpu_only": 42,
+  "cpu_only": 35,
+  "identical_pred": 1191,
+  "identical_pred_pct": 90.3
+}
