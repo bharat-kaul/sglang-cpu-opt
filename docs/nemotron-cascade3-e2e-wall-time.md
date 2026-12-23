@@ -41,4 +41,4 @@
 |---|---|---|---|---|
 | 4-Prompt Greedy Parity + Axis-3 (`B1==B4`) | 4/4 reference | **4/4 exact char-for-char** (`B1==B4: True`) | `0` diffs (both TP=1 & TP=2) | **PASS** |
 | **Route B:** Matched 200-Q GSM8K (`B=32`) | **`177/200` (`88.50%`)**, `0` inv | **`177/200` (`88.50%`)**, `0` inv | **`0.00 pp`** (`both_ok=172`, `5` vs `5`) | **PASS** |
-| **Route A:** Matched 198-Q GPQA-Diamond (`B=32`) | **`96/198` (`48.49%`)**, `7` inv | *Completing (`job 441243`, `160/198 = 45.6%`)* | Published `84.8%` uses `thinking=True` | In flight |
+| **Route A:** Matched 198-Q GPQA-Diamond (`B=32`) | **`96/198` (`48.49%`)**, `7` inv | **`95/198` (`47.98%`)**, `8` inv (`TP=2` + K2b AMX) | **`-0.51 pp`** (`both_ok=70`, `26` vs `25`; published `84.8%` uses `thinking=True`) | **PASS** |
