@@ -1,0 +1,78 @@
+{
+  "model": "/scratch/bkaul/models/Nemotron-Labs-Cascade-3-30B-A3B",
+  "node": "pcl-sprh01.sc.intel.com",
+  "slurm_job_id": "441234",
+  "load_time_s": 130.26,
+  "batched_4prompt_s": 42.22,
+  "exact_matches_vs_h200": "4/4",
+  "axis3_batch_invariance": true,
+  "parity": [
+    {
+      "name": "math_gsm",
+      "exact_text_match": true,
+      "gpu_text": "211",
+      "cpu_text": "211",
+      "meta_info": {
+        "prompt_tokens": 43,
+        "completion_tokens": 4,
+        "e2e_latency": 37.36502562602982
+      }
+    },
+    {
+      "name": "code_py",
+      "exact_text_match": true,
+      "gpu_text": "```python\ndef fib(n): return n if n < 2 else fib(n-1) + fib(n-2)\n```",
+      "cpu_text": "```python\ndef fib(n): return n if n < 2 else fib(n-1) + fib(n-2)\n```",
+      "meta_info": {
+        "prompt_tokens": 44,
+        "completion_tokens": 28,
+        "e2e_latency": 38.606046146247536
+      }
+    },
+    {
+      "name": "logic",
+      "exact_text_match": true,
+      "gpu_text": "Yes, because if all bloops belong to the category of razzies and all razzies belong to the category of lazzies, then bloops must also be lazzies.",
+      "cpu_text": "Yes, because if all bloops belong to the category of razzies and all razzies belong to the category of lazzies, then bloops must also be lazzies.",
+      "meta_info": {
+        "prompt_tokens": 60,
+        "completion_tokens": 40,
+        "e2e_latency": 42.21703670779243
+      }
+    },
+    {
+      "name": "factual",
+      "exact_text_match": true,
+      "gpu_text": "The three primary colors in additive RGB color mixing are **red**, **green**, and **blue**.",
+      "cpu_text": "The three primary colors in additive RGB color mixing are **red**, **green**, and **blue**.",
+      "meta_info": {
+        "prompt_tokens": 34,
+        "completion_tokens": 21,
+        "e2e_latency": 38.27696785796434
+      }
+    }
+  ],
+  "bench": {
+    "B1_S1024_G64": {
+      "prompt_tokens": 1025,
+      "completion_tokens": 64,
+      "prefill_s": 0.585,
+      "prefill_tok_s": 1753.06,
+      "total_wall_s": 2.784,
+      "decode_63tok_s": 2.199,
+      "decode_tok_s": 28.65,
+      "tpot_ms": 34.9
+    },
+    "B32_S1024_G64": {
+      "prompt_tokens_total": 32950,
+      "prefill_s": 11.677,
+      "prefill_tok_s": 2821.87,
+      "total_wall_s": 15.628,
+      "decode_63steps_s": 3.952,
+      "decode_agg_tok_s": 510.18,
+      "tpot_ms": 62.72
+    }
+  },
+  "dispatch_audit": {},
+  "eager_ops_in_hot_chain": {}
+}

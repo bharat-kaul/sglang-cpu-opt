@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="440" viewBox="0 0 1080 440" style="background:#ffffff;font-family:Inter,Arial,sans-serif">
+  <text x="540.0" y="28" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">Nemotron-Labs-Cascade-3-30B-A3B — E2E Measured vs. Calculated Roofline (EMR DDR5600)</text>
+  <text x="540.0" y="48" text-anchor="middle" font-size="11.5" fill="#475569">TP=1 (1 socket, 32c, jobs 441211/441235) &amp; TP=2 (2 sockets, 64c, K2b AMX, job 441242) · eager == 0 · 4/4 H200 parity</text>
+  <text x="292.5" y="76" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1e293b">Prefill Throughput (tok/s, S=1024)</text>
+  <line x1="65" y1="355" x2="520" y2="355" stroke="#334155" stroke-width="1.2"/>
+  <line x1="65" y1="90" x2="65" y2="355" stroke="#334155" stroke-width="1.2"/>
+  <line x1="65" y1="288.8" x2="520" y2="288.8" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="57" y="292.8" text-anchor="end" font-size="10.5" fill="#475569">1025</text>
+  <line x1="65" y1="222.5" x2="520" y2="222.5" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="57" y="226.5" text-anchor="end" font-size="10.5" fill="#475569">2050</text>
+  <line x1="65" y1="156.2" x2="520" y2="156.2" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="57" y="160.2" text-anchor="end" font-size="10.5" fill="#475569">3075</text>
+  <line x1="65" y1="90.0" x2="520" y2="90.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="57" y="94.0" text-anchor="end" font-size="10.5" fill="#475569">4100</text>
+  <rect x="123.6" y="239.4" width="38.7" height="115.6" rx="3" fill="#cbd5e1" stroke="#64748b" stroke-width="0.8"/>
+  <text x="142.9" y="234.4" text-anchor="middle" font-size="9.5" fill="#475569">1789</text>
+  <rect x="80.9" y="281.2" width="38.7" height="73.8" rx="3" fill="#2563eb" stroke="#1e293b" stroke-width="0.8"/>
+  <text x="100.3" y="276.2" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">1142</text>
+  <text x="119.6" y="371.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1e293b">TP=1 B=1</text>
+  <text x="119.6" y="386.0" text-anchor="middle" font-size="10" fill="#2563eb">(64% roof)</text>
+  <rect x="237.4" y="239.4" width="38.7" height="115.6" rx="3" fill="#cbd5e1" stroke="#64748b" stroke-width="0.8"/>
+  <text x="256.7" y="234.4" text-anchor="middle" font-size="9.5" fill="#475569">1789</text>
+  <rect x="194.7" y="242.2" width="38.7" height="112.8" rx="3" fill="#2563eb" stroke="#1e293b" stroke-width="0.8"/>
+  <text x="214.0" y="237.2" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">1745</text>
+  <text x="233.4" y="371.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1e293b">TP=1 B=32</text>
+  <text x="233.4" y="386.0" text-anchor="middle" font-size="10" fill="#2563eb">(98% roof)</text>
+  <rect x="351.1" y="123.7" width="38.7" height="231.3" rx="3" fill="#cbd5e1" stroke="#64748b" stroke-width="0.8"/>
+  <text x="370.4" y="118.7" text-anchor="middle" font-size="9.5" fill="#475569">3579</text>
+  <rect x="308.4" y="222.5" width="38.7" height="132.5" rx="3" fill="#2563eb" stroke="#1e293b" stroke-width="0.8"/>
+  <text x="327.8" y="217.5" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">2050</text>
+  <text x="347.1" y="371.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1e293b">TP=2 B=1</text>
+  <text x="347.1" y="386.0" text-anchor="middle" font-size="10" fill="#2563eb">(57% roof)</text>
+  <rect x="464.9" y="123.7" width="38.7" height="231.3" rx="3" fill="#cbd5e1" stroke="#64748b" stroke-width="0.8"/>
+  <text x="484.2" y="118.7" text-anchor="middle" font-size="9.5" fill="#475569">3579</text>
+  <rect x="422.2" y="161.4" width="38.7" height="193.6" rx="3" fill="#2563eb" stroke="#1e293b" stroke-width="0.8"/>
+  <text x="441.5" y="156.4" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">2995</text>
+  <text x="460.9" y="371.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1e293b">TP=2 B=32</text>
+  <text x="460.9" y="386.0" text-anchor="middle" font-size="10" fill="#2563eb">(84% roof)</text>
+  <text x="817.5" y="76" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1e293b">Decode Throughput (agg. tok/s, S=1024)</text>
+  <line x1="590" y1="355" x2="1045" y2="355" stroke="#334155" stroke-width="1.2"/>
+  <line x1="590" y1="90" x2="590" y2="355" stroke="#334155" stroke-width="1.2"/>
+  <line x1="590" y1="288.8" x2="1045" y2="288.8" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="582" y="292.8" text-anchor="end" font-size="10.5" fill="#475569">195</text>
+  <line x1="590" y1="222.5" x2="1045" y2="222.5" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="582" y="226.5" text-anchor="end" font-size="10.5" fill="#475569">390</text>
+  <line x1="590" y1="156.2" x2="1045" y2="156.2" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="582" y="160.2" text-anchor="end" font-size="10.5" fill="#475569">585</text>
+  <line x1="590" y1="90.0" x2="1045" y2="90.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="582" y="94.0" text-anchor="end" font-size="10.5" fill="#475569">780</text>
+  <rect x="648.6" y="325.1" width="38.7" height="29.9" rx="3" fill="#cbd5e1" stroke="#64748b" stroke-width="0.8"/>
+  <text x="667.9" y="320.1" text-anchor="middle" font-size="9.5" fill="#475569">88</text>
+  <rect x="605.9" y="347.7" width="38.7" height="7.3" rx="3" fill="#2563eb" stroke="#1e293b" stroke-width="0.8"/>
+  <text x="625.3" y="342.7" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">22</text>
+  <text x="644.6" y="371.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1e293b">TP=1 B=1</text>
+  <text x="644.6" y="386.0" text-anchor="middle" font-size="10" fill="#2563eb">(25% roof)</text>
+  <rect x="762.3" y="236.7" width="38.7" height="118.3" rx="3" fill="#cbd5e1" stroke="#64748b" stroke-width="0.8"/>
+  <text x="781.7" y="231.7" text-anchor="middle" font-size="9.5" fill="#475569">348</text>
+  <rect x="719.7" y="224.7" width="38.7" height="130.3" rx="3" fill="#2563eb" stroke="#1e293b" stroke-width="0.8"/>
+  <text x="739.0" y="219.7" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">383</text>
+  <text x="758.3" y="371.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1e293b">TP=1 B=32</text>
+  <text x="758.3" y="386.0" text-anchor="middle" font-size="10" fill="#2563eb">(110% roof)</text>
+  <rect x="876.1" y="295.2" width="38.7" height="59.8" rx="3" fill="#cbd5e1" stroke="#64748b" stroke-width="0.8"/>
+  <text x="895.4" y="290.2" text-anchor="middle" font-size="9.5" fill="#475569">176</text>
+  <rect x="833.4" y="345.3" width="38.7" height="9.7" rx="3" fill="#2563eb" stroke="#1e293b" stroke-width="0.8"/>
+  <text x="852.8" y="340.3" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">29</text>
+  <text x="872.1" y="371.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1e293b">TP=2 B=1</text>
+  <text x="872.1" y="386.0" text-anchor="middle" font-size="10" fill="#2563eb">(16% roof)</text>
+  <rect x="989.8" y="118.5" width="38.7" height="236.5" rx="3" fill="#cbd5e1" stroke="#64748b" stroke-width="0.8"/>
+  <text x="1009.2" y="113.5" text-anchor="middle" font-size="9.5" fill="#475569">696</text>
+  <rect x="947.2" y="152.4" width="38.7" height="202.6" rx="3" fill="#2563eb" stroke="#1e293b" stroke-width="0.8"/>
+  <text x="966.5" y="147.4" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">596</text>
+  <text x="985.8" y="371.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1e293b">TP=2 B=32</text>
+  <text x="985.8" y="386.0" text-anchor="middle" font-size="10" fill="#2563eb">(86% roof)</text>
+  <rect x="330.0" y="414" width="14" height="12" rx="2" fill="#2563eb"/>
+  <text x="350.0" y="424" font-size="11.5" fill="#1e293b">Measured E2E (Native C++ K1–K5)</text>
+  <rect x="580.0" y="414" width="14" height="12" rx="2" fill="#cbd5e1" stroke="#64748b" stroke-width="0.8"/>
+  <text x="600.0" y="424" font-size="11.5" fill="#1e293b">Calculated Idealized Roofline (uniform routing)</text>
+</svg>
