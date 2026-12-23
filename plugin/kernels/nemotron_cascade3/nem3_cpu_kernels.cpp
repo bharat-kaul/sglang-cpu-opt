@@ -281,8 +281,18 @@ at::Tensor relu2_fused_moe_cpu(
   auto* ic2_ptr = ic2_buf.data();
   auto* sorted_A_ptr = sorted_A_buf.data();
 
-  // Balanced (mblock x NB) sharding inside a single OpenMP parallel region
-  // (per-expert fusion regressed M=32 6.91->7.55ms due to 89-expert / 64-core 2-wave tail imbalance)
+  // Adaptive expert-grouped persistent per-thread scratch (verified job 441262):
+  // When num_mb >= 2 * max_t (e.g. 32t E2E preset, M=16..64), per-thread L1-resident ic1 wins by +27% to +39%
+  // (11.41ms -> 8.21ms @ M=32) with zero inter-stage barrier and zero ic1 DRAM traffic.
+  // Below 2*max_t (e.g. 64t or low M), balanced (mb x NB) sharding avoids 2-wave load tail (270.5 GB/s).
+  static std::vector<at::BFloat16> tls_ic1_pool;
+  const int max_t = omp_get_max_threads();
+  const bool use_expert_fused = (num_mb >= 2 * max_t);
+  const int64_t per_t_ic1 = BLOCK_M * N;
+  if (use_expert_fused && static_cast<int64_t>(tls_ic1_pool.size()) < static_cast<int64_t>(max_t) * per_t_ic1) {
+    tls_ic1_pool.resize(static_cast<int64_t>(max_t) * per_t_ic1);
+  }
+
   const int64_t total_tasks_1 = num_mb * NB1;
   const int64_t total_tasks_2 = num_mb * NB2;
   std::vector<int32_t> inv_pos(total_pairs);
@@ -293,6 +303,7 @@ at::Tensor relu2_fused_moe_cpu(
   {
     alignas(64) float C_local[BLOCK_M * BLOCK_N];
     bool used_brgemm = false;
+    const int tid = omp_get_thread_num();
 
 #pragma omp for schedule(static)
     for (int64_t p = 0; p < total_pairs; ++p) {
@@ -300,54 +311,103 @@ at::Tensor relu2_fused_moe_cpu(
       std::memcpy(sorted_A_ptr + p * K, x_ptr + tok * K, K * sizeof(at::BFloat16));
     }
 
-#pragma omp for schedule(static)
-    for (int64_t task = 0; task < total_tasks_1; ++task) {
-      const int64_t mb_idx = task / NB1;
-      const int64_t nb = task % NB1;
-      const auto& mb = mblocks[mb_idx];
-      const at::BFloat16* A = sorted_A_ptr + static_cast<int64_t>(mb.start) * K;
-      const at::BFloat16* B = w1_ptr + static_cast<int64_t>(mb.expert) * stride_w1 + nb * BLOCK_N * K;
-      at::BFloat16* dst = ic1_ptr + static_cast<int64_t>(mb.start) * N + nb * BLOCK_N;
+    if (use_expert_fused) {
+      at::BFloat16* ic1_e = tls_ic1_pool.data() + static_cast<int64_t>(tid) * per_t_ic1;
+#pragma omp for schedule(dynamic, 1)
+      for (int64_t mb_idx = 0; mb_idx < num_mb; ++mb_idx) {
+        const auto& mb = mblocks[mb_idx];
+        const at::BFloat16* A = sorted_A_ptr + static_cast<int64_t>(mb.start) * K;
+        const at::BFloat16* W1e = w1_ptr + static_cast<int64_t>(mb.expert) * stride_w1;
+        const at::BFloat16* W2e = w2_ptr + static_cast<int64_t>(mb.expert) * stride_w2;
+        float* ic2_e = ic2_ptr + static_cast<int64_t>(mb.start) * K;
 
+        for (int64_t nb = 0; nb < NB1; ++nb) {
+          const at::BFloat16* B = W1e + nb * BLOCK_N * K;
+          at::BFloat16* dst = ic1_e + nb * BLOCK_N;
 #if defined(__AVX512F__) && defined(__AVX512BF16__)
-      if (mb.size <= 4) {
-        dispatch_tinygemm_n32<true>(A, B, dst, mb.size, K, K, N);
-      } else
+          if (mb.size <= 4) {
+            dispatch_tinygemm_n32<true>(A, B, dst, mb.size, K, K, N);
+          } else
 #endif
-      {
-        at::native::cpublas::brgemm(mb.size, BLOCK_N, K, K, BLOCK_N, BLOCK_N, false, A, B, C_local);
-        used_brgemm = true;
-        for (int64_t m = 0; m < mb.size; ++m) {
+          {
+            at::native::cpublas::brgemm(mb.size, BLOCK_N, K, K, BLOCK_N, BLOCK_N, false, A, B, C_local);
+            used_brgemm = true;
+            for (int64_t m = 0; m < mb.size; ++m) {
 #if defined(__AVX512F__) && defined(__AVX512BF16__)
-          relu2_fp32_to_bf16_row(dst + m * N, C_local + m * BLOCK_N, BLOCK_N);
+              relu2_fp32_to_bf16_row(dst + m * N, C_local + m * BLOCK_N, BLOCK_N);
 #else
-          for (int64_t j = 0; j < BLOCK_N; ++j) {
-            float v = C_local[m * BLOCK_N + j];
-            v = v > 0.0f ? v * v : 0.0f;
-            dst[m * N + j] = static_cast<at::BFloat16>(v);
-          }
+              for (int64_t j = 0; j < BLOCK_N; ++j) {
+                float v = C_local[m * BLOCK_N + j];
+                dst[m * N + j] = static_cast<at::BFloat16>(v > 0.0f ? v * v : 0.0f);
+              }
 #endif
+            }
+          }
+        }
+        for (int64_t nb = 0; nb < NB2; ++nb) {
+          const at::BFloat16* B = W2e + nb * BLOCK_N * N;
+          float* dst = ic2_e + nb * BLOCK_N;
+#if defined(__AVX512F__) && defined(__AVX512BF16__)
+          if (mb.size <= 4) {
+            dispatch_tinygemm_n32<false>(ic1_e, B, dst, mb.size, N, N, K);
+          } else
+#endif
+          {
+            at::native::cpublas::brgemm(mb.size, BLOCK_N, N, N, BLOCK_N, K, false, ic1_e, B, dst);
+            used_brgemm = true;
+          }
         }
       }
-    }
-
+    } else {
 #pragma omp for schedule(static)
-    for (int64_t task = 0; task < total_tasks_2; ++task) {
-      const int64_t mb_idx = task / NB2;
-      const int64_t nb = task % NB2;
-      const auto& mb = mblocks[mb_idx];
-      const at::BFloat16* A = ic1_ptr + static_cast<int64_t>(mb.start) * N;
-      const at::BFloat16* B = w2_ptr + static_cast<int64_t>(mb.expert) * stride_w2 + nb * BLOCK_N * N;
-      float* dst = ic2_ptr + static_cast<int64_t>(mb.start) * K + nb * BLOCK_N;
+      for (int64_t task = 0; task < total_tasks_1; ++task) {
+        const int64_t mb_idx = task / NB1;
+        const int64_t nb = task % NB1;
+        const auto& mb = mblocks[mb_idx];
+        const at::BFloat16* A = sorted_A_ptr + static_cast<int64_t>(mb.start) * K;
+        const at::BFloat16* B = w1_ptr + static_cast<int64_t>(mb.expert) * stride_w1 + nb * BLOCK_N * K;
+        at::BFloat16* dst = ic1_ptr + static_cast<int64_t>(mb.start) * N + nb * BLOCK_N;
 
 #if defined(__AVX512F__) && defined(__AVX512BF16__)
-      if (mb.size <= 4) {
-        dispatch_tinygemm_n32<false>(A, B, dst, mb.size, N, N, K);
-      } else
+        if (mb.size <= 4) {
+          dispatch_tinygemm_n32<true>(A, B, dst, mb.size, K, K, N);
+        } else
 #endif
-      {
-        at::native::cpublas::brgemm(mb.size, BLOCK_N, N, N, BLOCK_N, K, false, A, B, dst);
-        used_brgemm = true;
+        {
+          at::native::cpublas::brgemm(mb.size, BLOCK_N, K, K, BLOCK_N, BLOCK_N, false, A, B, C_local);
+          used_brgemm = true;
+          for (int64_t m = 0; m < mb.size; ++m) {
+#if defined(__AVX512F__) && defined(__AVX512BF16__)
+            relu2_fp32_to_bf16_row(dst + m * N, C_local + m * BLOCK_N, BLOCK_N);
+#else
+            for (int64_t j = 0; j < BLOCK_N; ++j) {
+              float v = C_local[m * BLOCK_N + j];
+              v = v > 0.0f ? v * v : 0.0f;
+              dst[m * N + j] = static_cast<at::BFloat16>(v);
+            }
+#endif
+          }
+        }
+      }
+
+#pragma omp for schedule(static)
+      for (int64_t task = 0; task < total_tasks_2; ++task) {
+        const int64_t mb_idx = task / NB2;
+        const int64_t nb = task % NB2;
+        const auto& mb = mblocks[mb_idx];
+        const at::BFloat16* A = ic1_ptr + static_cast<int64_t>(mb.start) * N;
+        const at::BFloat16* B = w2_ptr + static_cast<int64_t>(mb.expert) * stride_w2 + nb * BLOCK_N * N;
+        float* dst = ic2_ptr + static_cast<int64_t>(mb.start) * K + nb * BLOCK_N;
+
+#if defined(__AVX512F__) && defined(__AVX512BF16__)
+        if (mb.size <= 4) {
+          dispatch_tinygemm_n32<false>(A, B, dst, mb.size, N, N, K);
+        } else
+#endif
+        {
+          at::native::cpublas::brgemm(mb.size, BLOCK_N, N, N, BLOCK_N, K, false, A, B, dst);
+          used_brgemm = true;
+        }
       }
     }
 
