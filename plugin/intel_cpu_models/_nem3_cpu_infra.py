@@ -213,7 +213,8 @@ def _cpu_mamba_chunk_scan_combined(
 
     if _flag("NEM3_CPU_SSD", "1"):
         _t0 = time.perf_counter()
-        y = _get_k().mamba2_chunk_scan_cpu(
+        fn = _get_k().mamba2_chunk_scan_bf16_amx_cpu if _flag("NEM3_CPU_SSD_AMX", "1") else _get_k().mamba2_chunk_scan_cpu
+        y = fn(
             x_2d, dt_2d, A, B_2d, C_2d, D_t, dtb_t, cu_seqlens,
             varlen_states, sidx, has_init, int(chunk_size), bool(dt_softplus),
             float(dt_limit[0]), float(dt_limit[1]),

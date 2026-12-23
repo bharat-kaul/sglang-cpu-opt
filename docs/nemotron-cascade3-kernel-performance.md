@@ -2,16 +2,16 @@
 
 > **Model:** `nvidia/Nemotron-Labs-Cascade-3-30B-A3B` (`NemotronHForCausalLM`, 31.6B / 3B active, BF16, 52 layers: 23 Mamba-2 + 23 ReLU² MoE + 6 NoPE GQA)  
 > **Target:** Intel Xeon Platinum 8592+ (`emr --constraint=ddr5600`, NUMA 0 / 64c `TP=1`; 1-socket ceilings: `578.5 GB/s` DRAM Triad, `322.5 GB/s` cold 2-stream copy, `49.5 TF/s` prepacked BF16 AMX, `3.86 TF/s` FP32 AVX-512)  
-> **Provenance:** [nem3_cpu_kernels.cpp](../plugin/kernels/nemotron_cascade3/nem3_cpu_kernels.cpp) (`1,403 %zmm`, `120 vdpbf16ps` via `objdump`), cold-cache LLC-flushed per call (`inner=1`, 5-rep median), FP64 cosine vs. `modeling_nemotron_h.py` (`cos ∈ [0.999986, 1.000000]`), raw JSON: [phase1_kernels_441227.json](../plugin/validate/nemotron_cascade3/results/phase1_kernels_441227.json)  
+> **Provenance:** [nem3_cpu_kernels.cpp](../plugin/kernels/nemotron_cascade3/nem3_cpu_kernels.cpp) (`1,132 %zmm`, `40 vdpbf16ps` + AMX `cpublas::brgemm` via `objdump`), cold-cache LLC-flushed per call (`inner=1`, 5-rep median), FP64 cosine vs. `modeling_nemotron_h.py` (`cos ∈ [0.999986, 1.000000]`), raw JSON: [phase1_kernels_441240.json](../plugin/validate/nemotron_cascade3/results/phase1_kernels_441240.json)  
 > **Companion Page:** [End-to-End Wall-Time & Accuracy Journey](nemotron-cascade3-e2e-wall-time.md)
 
 ---
 
 ## 1. Standalone Kernels vs. EMR Roofline
 
-![Nemotron-Labs-Cascade-3-30B-A3B standalone CPU kernels vs. 1-socket EMR DDR5600 roofline](plots/nem3_kernels_emr_v1.png)
+![Nemotron-Labs-Cascade-3-30B-A3B standalone CPU kernels vs. 1-socket EMR DDR5600 roofline](plots/nem3_kernels_emr_v2.png)
 
-*(GNR-AP secondary confirmation plot will be added alongside EMR once queued `job 441228` completes on `pcl-gnrap01`.)*
+*(GNR-AP secondary confirmation plot will be added alongside EMR once EMR BF16 standalone & E2E closure is signed off.)*
 
 ---
 
@@ -23,11 +23,11 @@
 - **Gap & Remediation:** The remaining gap to `weight_packed_linear` (`427–490 GB/s`) is non-contiguous streaming across `89` scattered 20 MB experts plus the Stage-1→Stage-2 OMP barrier. A dual-accumulator K-unroll in `tinygemm` tested neutral (`262 → 252 GB/s`), confirming DRAM-stream/partitioning limits rather than FMA latency; further gains require expert-grouped persistent scratch or reducing precision (INT8/FP4) if accuracy budget permits.
 - **Optimizations:** Prepacked `w1` and `w2` once at load into VNNI2 `[E, N/32, K/2, 32, 2]`, fused Stages 1–3 (`sorted_A` gather, `w1` + AVX-512 `relu2`, `w2`, and AVX-512 weighted reduce) into a single `#pragma omp parallel` region with static scheduling and persistent scratch buffers, and dispatched adaptively between an AVX-512-BF16 `_mm512_dpbf16_ps` `tinygemm` (`m_size ≤ 4`, avoiding AMX tile underfill) and `at::native::cpublas::brgemm` (`m_size > 4`).
 
-### K2 · `mamba2_chunk_scan_cpu` (Prefill Chunked SSD, `chunk_size=128`, FP32)
-- **Roofline (`B=4, S=1024, H=64, D=64, N=128, G=8`):** `FLOPs ≈ T·H·(2·C·N + 2·C·D + 4·N·D) = 21.47 GFLOP` (L2-resident `32 KB` state + `<256 KB` chunk scratch → `AI > 40 FLOP/B` ≫ FP32 ridge `6.68`) → **FP32 Compute-bound**, 1-socket floor `5.56 ms`.
-- **Result vs. Roofline:** **`18.84 ms`** (`B=1, S=1024`: `10.32 ms`) → **`1,139.7 GF/s`** (**`29.5%`** of 1-socket FP32 peak; Triton-only gap on CPU; `B=1` is slightly load-imbalanced across 64 heads at `520.4 GF/s`).
-- **Gap & Remediation:** Four small per-chunk SGEMMs (`128×128×128`, `128×64×128`, `64×128×128`) are interleaved with causal exponential decay masks and per-chunk gathers; FP32 has no AMX unit on Xeon, so small-shape SGEMM + transcendental overhead caps utilization near ~30% of peak.
-- **Optimizations:** Parallelized independently over `(seq, head)` with L2-resident running state, replaced naive triple loops with zero-allocation donor MKL/oneDNN SGEMM (`at::from_blob` + `at::mm_out`/`addmm_out`, `+31%`), and vectorized both the causal `exp(dA_cs[l] - dA_cs[j])` mask and output combination with inlined AVX-512 `avx512_exp_ps` (`+14%` at `B=1`, `cos = 1.0000000`).
+### K2b · `mamba2_chunk_scan_bf16_amx_cpu` (Prefill Chunked SSD, `chunk_size=128`, BF16 AMX + FP32 State)
+- **Roofline (`B=1..4, S=1024, H=64, D=64, N=128, G=8`):** `FLOPs ≈ T·H·(2·C·N + 2·C·D + 4·N·D) = 5.37 GFLOP` (`B=1`) / `21.47 GFLOP` (`B=4`), L2-resident `32 KB` state + `<256 KB` chunk scratch → **Compute-bound** (1-socket FP32 floor `1.39 / 5.56 ms`; BF16 AMX unlocks `>10×` compute headroom on the 4 inner contractions).
+- **Result vs. Roofline:** **`1.67 ms`** at `B=1, S=1024` (**`3,207.5 GF/s`**, **`5.53×`** over our FP32 SGEMM `9.25 ms`, **`83.0%`** of FP32 peak, `cos = 0.9999998`); `B=4, S=1024`: **`12.65 ms`** (**`1,698.2 GF/s`**, **`1.48×`** over FP32 SGEMM `18.66 ms`, `cos = 0.9999998`).
+- **Gap & Remediation:** Remaining time at `B=4` is per-chunk transposed VNNI2 packing (`B_buf^T`, `cur_state^T`) and scalar tail packing; further speedup requires SIMD-transposed VNNI2 packing or keeping `B`/`C` natively BF16 end-to-end.
+- **Optimizations:** Parallelized independently over `(seq, head)` with L2-resident FP32 running state, upgraded all 4 chunk contractions to BF16 AMX `at::native::cpublas::brgemm` with FP32 accumulation (matching Hopper's BF16 Tensor Core SSD, while keeping exact FP32 SGEMM fallback for non-multiple-of-16 tail chunks), and vectorized FP32→BF16 conversion and causal `exp(dA_cs)` decay with AVX-512 intrinsics (`avx512_exp_ps`).
 
 ### K3 · `mamba2_selective_state_update_cpu` (Decode SSM State Update, FP32)
 - **Roofline (`B=64` cold DRAM / `B=32`, `H=64, D=64, N=128`):** `Bytes = B × 64 × 64 × 128 × 4 B × 2 (R+W) = 268.4 MB` (`B=64`), `FLOPs = 5` per element → `AI = 0.625 FLOP/B` ≪ FP32 ridge `6.68` → **Memory-BW-bound**, 1-socket Triad floor `0.464 ms` (`B=64`).

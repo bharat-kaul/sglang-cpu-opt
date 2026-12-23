@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[3]
-DATA = json.loads((ROOT / "plugin/validate/nemotron_cascade3/results/phase1_kernels_441227.json").read_text())
+DATA = json.loads((ROOT / "plugin/validate/nemotron_cascade3/results/phase1_kernels_441240.json").read_text())
 
 TRIAD_BW = 578.5
 FP32_PEAK = 3863.6
@@ -16,8 +16,8 @@ d = DATA["donor_audit"]
 rows = [
     ("K1 relu2_fused_moe (M=32, BW)", b["K1_relu2_fused_moe"]["M=32"]["achieved_bw_gbs"] / TRIAD_BW * 100.0,
      f"{b['K1_relu2_fused_moe']['M=32']['achieved_bw_gbs']:.0f} GB/s ({b['K1_relu2_fused_moe']['M=32']['speedup']:.1f}x)", "#2563eb"),
-    ("K2 mamba2_chunk_scan (B=4 S=1024, FP32)", b["K2_mamba2_chunk_scan"]["B4_S1024"]["achieved_gflops"] / FP32_PEAK * 100.0,
-     f"{b['K2_mamba2_chunk_scan']['B4_S1024']['achieved_gflops']:.0f} GF/s", "#2563eb"),
+    ("K2b mamba2_chunk_scan AMX (B=1 S=1024)", b["K2_mamba2_chunk_scan"]["B1_S1024"]["achieved_bf16_amx_gflops"] / FP32_PEAK * 100.0,
+     f"{b['K2_mamba2_chunk_scan']['B1_S1024']['achieved_bf16_amx_gflops']:.0f} GF/s ({b['K2_mamba2_chunk_scan']['B1_S1024']['amx_speedup']:.1f}x vs FP32)", "#2563eb"),
     ("K3 selective_state_upd (B=64 cold, BW)", b["K3_selective_state_update"]["B=64"]["achieved_bw_gbs"] / TRIAD_BW * 100.0,
      f"{b['K3_selective_state_update']['B=64']['achieved_bw_gbs']:.0f} GB/s ({b['K3_selective_state_update']['B=64']['speedup']:.0f}x)", "#2563eb"),
     ("K4 gated_rmsnorm (T=1024, BW)", b["K4_gated_rmsnorm"]["T=1024"]["achieved_bw_gbs"] / TRIAD_BW * 100.0,
@@ -42,7 +42,7 @@ def x_of(pct):
 lines = [
     f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" style="background:#ffffff;font-family:Inter,Arial,sans-serif">',
     f'  <text x="{W/2}" y="30" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">Nemotron-Labs-Cascade-3-30B-A3B — Standalone CPU Kernels vs. EMR Roofline</text>',
-    f'  <text x="{W/2}" y="52" text-anchor="middle" font-size="12" fill="#475569">1-Socket EMR DDR5600 (Xeon 8592+, NUMA 0 / 64c, cold-cache LLC-flushed streaming, job 441227)</text>',
+    f'  <text x="{W/2}" y="52" text-anchor="middle" font-size="12" fill="#475569">1-Socket EMR DDR5600 (Xeon 8592+, NUMA 0 / 64c, cold-cache LLC-flushed streaming, job 441240)</text>',
 ]
 
 # Grid & ticks
@@ -73,8 +73,8 @@ lines.append(f'  <rect x="{L_MARGIN+250}" y="{H-22}" width="14" height="12" rx="
 lines.append(f'  <text x="{L_MARGIN+270}" y="{H-12}" font-size="11.5" fill="#1e293b">Audited Native C++ Donors (sgl_kernel)</text>')
 lines.append("</svg>")
 
-svg_path = ROOT / "docs/plots/nem3_kernels_emr_v1.svg"
-png_path = ROOT / "docs/plots/nem3_kernels_emr_v1.png"
+svg_path = ROOT / "docs/plots/nem3_kernels_emr_v2.svg"
+png_path = ROOT / "docs/plots/nem3_kernels_emr_v2.png"
 svg_path.parent.mkdir(parents=True, exist_ok=True)
 svg_path.write_text("\n".join(lines))
 subprocess.run(["rsvg-convert", str(svg_path), "-o", str(png_path)], check=True)

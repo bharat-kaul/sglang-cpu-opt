@@ -291,13 +291,24 @@ def main():
         B_in = torch.randn(T, Gm, Nm, dtype=torch.bfloat16) * 0.1
         C_in = torch.randn(T, Gm, Nm, dtype=torch.bfloat16) * 0.1
         opt = measure_streaming(lambda: mod.mamba2_chunk_scan_cpu(x, dt, A, B_in, C_in, D_skip, dt_bias, cu, st, sidx, None, 128, True, 0.0, float("inf")), flush_buf, reps=3, inner=3)
+        opt_amx = measure_streaming(lambda: mod.mamba2_chunk_scan_bf16_amx_cpu(x, dt, A, B_in, C_in, D_skip, dt_bias, cu, st, sidx, None, 128, True, 0.0, float("inf")), flush_buf, reps=3, inner=3)
+        # Parity check BF16 AMX vs exact FP32 SGEMM on this exact real-scale input!
+        st_fp32 = torch.zeros_like(st)
+        st_amx = torch.zeros_like(st)
+        y_fp32 = mod.mamba2_chunk_scan_cpu(x, dt, A, B_in, C_in, D_skip, dt_bias, cu, st_fp32, sidx, None, 128, True, 0.0, float("inf"))
+        y_amx = mod.mamba2_chunk_scan_bf16_amx_cpu(x, dt, A, B_in, C_in, D_skip, dt_bias, cu, st_amx, sidx, None, 128, True, 0.0, float("inf"))
+        amx_par = assert_valid(f"K2b_AMX_{label}", y_fp32, y_amx, min_cos=0.999)
         flops = T * Hm * (2 * 128 * Nm + 2 * 128 * Dm + 4 * Nm * Dm)
         k2_bench[label] = {
             "gflops": round(flops / 1e9, 2),
-            "cpp_ms": opt,
-            "achieved_gflops": round(flops / (opt["median_ms"] * 1e-3) / 1e9, 1),
+            "cpp_fp32_ms": opt,
+            "achieved_fp32_gflops": round(flops / (opt["median_ms"] * 1e-3) / 1e9, 1),
+            "cpp_bf16_amx_ms": opt_amx,
+            "achieved_bf16_amx_gflops": round(flops / (opt_amx["median_ms"] * 1e-3) / 1e9, 1),
+            "amx_speedup": round(opt["median_ms"] / opt_amx["median_ms"], 2),
+            "amx_parity_vs_fp32": amx_par,
         }
-        print(f"  [BENCH K2 {label}] cpp={opt['median_ms']:.2f}ms ({k2_bench[label]['achieved_gflops']} GF/s)", flush=True)
+        print(f"  [BENCH K2 {label}] fp32={opt['median_ms']:.2f}ms ({k2_bench[label]['achieved_fp32_gflops']} GF/s) | bf16_amx={opt_amx['median_ms']:.2f}ms ({k2_bench[label]['achieved_bf16_amx_gflops']} GF/s, {k2_bench[label]['amx_speedup']}x, cos={amx_par['cos']})", flush=True)
     report["benchmarks"]["K2_mamba2_chunk_scan"] = k2_bench
 
     # --- 4. K4: mamba2_gated_rmsnorm_cpu (D=4096, group_size=512, norm_before_gate=False) ---
@@ -395,6 +406,19 @@ def main():
         bytes_cf = 1024 * 6144 * 2 * 2  # read x + write y
         cv_res["fwd_T=1024"] = {"ms": r_cf, "bw_gbs": round(bytes_cf / (r_cf["median_ms"] * 1e-3) / 1e9, 1)}
         print(f"  [DONOR causal_conv1d_fwd C=6144 T=1024] {r_cf['median_ms']:.4f}ms ({cv_res['fwd_T=1024']['bw_gbs']} GB/s)", flush=True)
+        # Custom AVX-512 sliding-window causal_conv1d_fwd A/B vs sgl_kernel donor
+        x_tc = x_cf.transpose(0, 1).contiguous()
+        y_donor = torch.ops.sgl_kernel.causal_conv1d_fwd_cpu(x_cf, w_cv_p, b_cv, st_cf.clone(), qsl_cf, ci_cf, his_cf, True, -1, True).transpose(0, 1)
+        y_ours = mod.causal_conv1d_fwd_avx512_cpu(x_tc, w_cv, b_cv, qsl_cf)
+        cv_par = assert_valid("K5b_conv1d_fwd", y_donor, y_ours, min_cos=0.9999)
+        r_ours = measure_streaming(lambda: mod.causal_conv1d_fwd_avx512_cpu(x_tc, w_cv, b_cv, qsl_cf), flush_buf, reps=5, inner=1)
+        cv_res["ours_avx512_fwd_T=1024"] = {
+            "ms": r_ours,
+            "bw_gbs": round(bytes_cf / (r_ours["median_ms"] * 1e-3) / 1e9, 1),
+            "speedup_vs_donor": round(r_cf["median_ms"] / r_ours["median_ms"], 2),
+            "parity": cv_par,
+        }
+        print(f"  [OURS  causal_conv1d_fwd C=6144 T=1024] {r_ours['median_ms']:.4f}ms ({cv_res['ours_avx512_fwd_T=1024']['bw_gbs']} GB/s, {cv_res['ours_avx512_fwd_T=1024']['speedup_vs_donor']}x vs donor, cos={cv_par['cos']})", flush=True)
         donor_audit["causal_conv1d_C6144"] = cv_res
     except Exception as exc:
         donor_audit["error"] = str(exc)
