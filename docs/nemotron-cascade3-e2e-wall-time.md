@@ -19,22 +19,23 @@ Derived from the exact 13-shard safetensors census (`63.16 GB` BF16) and live `u
 
 > *Note:* Above values are **idealized single-resource predictions** (not calibrated achievable targets). Matched achievable time-budget targets will be published alongside measured E2E numbers in Phase 2.
 
-## 2. Progressive Integration Wall-Time Ledger (Populated in Phase 2)
+## 2. Measured End-to-End Wall-Time (`job 441211`, EMR `ddr5600`, 1 Socket / 32c `TP=1`, `eager == 0`)
 
-| Step | Toggle / Change | Proxy Prefill (tok/s) | Proxy Decode B=32 (tok/s) | Proxy Decode B=1 (tok/s) | Full-Depth Prefill (tok/s) | Full-Depth Decode B=32 (tok/s) | Full-Depth Decode B=1 (tok/s) | Dispatch Provenance (`eager==0`?) |
-|---|---|---:|---:|---:|---:|---:|---:|---|
-| 0. Kosher baseline | Reference CPU bring-up | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | Baseline |
-| 1. +K1 `relu2_fused_moe` | `NEM3_CPU_MOE=1` | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* |
-| 2. +K3 `selective_state_update` | `NEM3_CPU_SSU=1` | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* |
-| 3. +K2 `mamba2_chunk_scan` | `NEM3_CPU_SSD=1` | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* |
-| 4. +K4 `gated_rmsnorm` + K5 `conv1d` | `NEM3_CPU_NORM_CONV=1` | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* |
-| 5. Runtime/NUMA config tuning | Final optimal preset | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* |
+- **Launch preset:** `SGLANG_CPU_OMP_THREADS_BIND=0-31`, `OMP_NUM_THREADS=32`, `OMP_WAIT_POLICY=active`, `GOMP_SPINCOUNT=1000000`, `numactl --physcpubind=0-33 --membind=0`, `chunked_prefill_size=4096`.
+- **Dispatch provenance ([dispatch_audit_441211.json](../plugin/validate/nemotron_cascade3/results/dispatch_audit_441211.json)):** `eager == 0` across all 7 hot ops (`100% c_kernel`: `relu2_fused_moe`, `mamba2_chunk_scan`, `mamba2_selective_state_update`, `mamba2_gated_rmsnorm`, `shared_relu2`, `causal_conv1d_fwd`, `causal_conv1d_update`).
+- **Kosher eager baseline (`job 441215`, `NEM3_CPU_*=0`):** tripped SGLang's 300s watchdog on its first batch due to eager Mamba-2 + MoE overhead.
 
-## 3. Accuracy Sign-Off Ledger (Populated in Phase 0 & Phase 3)
+| Step / Config | Prefill `B=1, S=1025` | Decode `B=1` (TPOT) | Prefill `B=32, S=1024` | Decode `B=32` Agg. (TPOT) | Dispatch (`eager==0`?) |
+|---|---:|---:|---:|---:|---|
+| 1-thread misconfig (`job 440207`, `torch_num_threads=1`) | `87.4 tok/s` (`11.73 s`) | `2.11 tok/s` (`473.6 ms`) | *(timed out)* | *(timed out)* | Yes (`eager=0`) |
+| **All native C++ K1–K5 + 32c preset (`job 441211`)** | **`1,129.8 tok/s`** (`0.907 s`, **12.9×**) | **`21.40 tok/s`** (`46.74 ms`, **10.1×**) | **`1,798.4 tok/s`** (`18.32 s`) | **`356.91 tok/s`** (`89.66 ms`)* | **Yes (`eager=0`)** |
 
-| Benchmark / Gate | GPU Oracle (`1× H200`, SGLang `0.5.20`) | CPU Optimized (`emr` `ddr5600`) | Published Card | Status |
+*\*Self-audit note: `356.91 tok/s` slightly exceeds the `348.1 tok/s` uniform-routing analytical estimate because real learned routing on English text activates fewer distinct experts than uniform random routing (`E_dist < 100.5/128`).*
+
+## 3. Accuracy Sign-Off Ledger (Identical Checkpoint, `TP=1`, `enable_thinking=False`)
+
+| Benchmark / Gate | GPU Oracle (`1× H200`, `sglang:v0.5.20-cu130`) | CPU Optimized (`emr ddr5600`, 32c NUMA 0) | Delta / Notes | Status |
 |---|---|---|---|---|
-| Frozen 4-prompt greedy parity (instruct) | *In flight* | *TBD* | — | Phase 0 |
-| Per-layer parity (all 52 layers) | *TBD* | *TBD* | — | Phase 0/2 |
-| **Route B:** GSM8K (matched CPU↔GPU) | *TBD* | *TBD* | — | Phase 3 |
-| **Route A:** GPQA-Diamond (`enable_thinking=True`) | *TBD* | *TBD* | `84.8%` | Phase 3 |
+| Frozen 4-prompt greedy parity (`jobs 438050 / 441211`) | 4/4 reference | **4/4 exact char-for-char match** | Axis-3 batch invariance (`B1==B4`): `True` | **PASS** |
+| **Route B:** Matched 200-Q GSM8K (`jobs 441216 / 441217`) | **`177/200` (`88.50%`)**, `0` invalid | **`177/200` (`88.50%`)**, `0` invalid | **`0.00 pp` delta** (`both_ok=172`, `gpu_only=5`, `cpu_only=5`, `91.0%` identical pred) | **PASS** |
+| **Route A:** GPQA-Diamond (`enable_thinking=True`) | *Pending* | *Pending* | Published card: `84.8%` | Pending |
