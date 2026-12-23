@@ -11,6 +11,8 @@
 
 ![Nemotron-Labs-Cascade-3-30B-A3B (BF16) standalone CPU kernels vs. 1-socket EMR DDR5600 roofline](plots/nem3_kernels_emr_v5.png)
 
+> Direct chart link (Pages): https://bharat-kaul.github.io/sglang-cpu-opt/images/49943ec60045a774146a07ce1d0ba9f52147e5ab0f925160fb8063df6429fc8b/docs/plots/nem3_kernels_emr_v5.png
+
 *(Ops with working set `≤ 320 MB` per-socket L3 are L3-assisted and capped at `100%` of DRAM roof on the plot; K1 `2.04 GB` streams truly from DRAM and reaches **`92.2%`** of measured 1 GB DRAM read BW and **`95.2%`** of upstream `sgl_kernel.fused_experts_cpu`.)*
 
 ---

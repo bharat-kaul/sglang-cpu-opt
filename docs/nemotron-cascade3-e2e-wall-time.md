@@ -11,6 +11,8 @@
 
 ![Nemotron-Labs-Cascade-3-30B-A3B (BF16) E2E measured vs. calculated roofline on EMR DDR5600](plots/nem3_e2e_emr_v3.png)
 
+> Direct chart link (Pages): https://bharat-kaul.github.io/sglang-cpu-opt/images/99d1288084061c3a3d38fbee4036c202db50cf838327766d806fc461edab2ea1/docs/plots/nem3_e2e_emr_v3.png
+
 | Config (`S ≈ 1024, G = 64`, `eager == 0`, 2-node mean) | Calculated Wire Roofline (`358.4 GB/s`/sock) | Measured E2E | % of Roofline | Raw Artifact |
 |---|---:|---:|---:|---|
 | **TP=1** (1 socket, 32c) · **Prefill `B=1` / `B=32`** | `1,789 / 1,789 tok/s` | **`1,142 / 1,745 tok/s`** | **`64% / 98%`** | [441211](../plugin/validate/nemotron_cascade3/results/cpu_bringup_441211.json), [441235](../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp1_rep2_441235.json) |
