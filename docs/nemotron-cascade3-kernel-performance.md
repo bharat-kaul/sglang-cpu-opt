@@ -1,7 +1,7 @@
 # Nemotron-Labs-Cascade-3-30B-A3B — Standalone CPU Kernel Performance Journey
 
 > **Model:** `nvidia/Nemotron-Labs-Cascade-3-30B-A3B` (`NemotronHForCausalLM`, 31.6B / 3B active, BF16, 52 layers: 23 Mamba-2 + 23 ReLU² MoE + 6 NoPE GQA)  
-> **Target:** Intel Xeon Platinum 8592+ (`emr --constraint=ddr5600`, NUMA 0 / 64c `TP=1`; 1-socket ceilings: `578.5 GB/s` DRAM Triad, `322.5 GB/s` cold 2-stream copy, `49.5 TF/s` prepacked BF16 AMX, `3.86 TF/s` FP32 AVX-512)  
+> **Target:** Intel Xeon Platinum 8592+ (`emr --constraint=ddr5600`, NUMA 0 / 64c `TP=1`, 8-ch DDR5-5600: `358.4 GB/s` datasheet wire peak, **`291.3 GB/s` measured 1 GB cold DRAM read** (`job 441265`), `320 MB/socket` L3, `49.5 TF/s` prepacked BF16 AMX, `3.86 TF/s` FP32 AVX-512)  
 > **Provenance:** [nem3_cpu_kernels.cpp](../plugin/kernels/nemotron_cascade3/nem3_cpu_kernels.cpp) (`1,132 %zmm`, `40 vdpbf16ps` + AMX `cpublas::brgemm` via `objdump`), cold-cache LLC-flushed per call (`inner=1`, 5-rep median), FP64 cosine vs. `modeling_nemotron_h.py` (`cos ∈ [0.999986, 1.000000]`), raw JSON: [phase1_kernels_441240.json](../plugin/validate/nemotron_cascade3/results/phase1_kernels_441240.json)  
 > **Companion Page:** [End-to-End Wall-Time & Accuracy Journey](nemotron-cascade3-e2e-wall-time.md)
 
@@ -9,20 +9,18 @@
 
 ## 1. Standalone Kernels vs. EMR Roofline
 
-![Nemotron-Labs-Cascade-3-30B-A3B standalone CPU kernels vs. 1-socket EMR DDR5600 roofline](plots/nem3_kernels_emr_v2.png)
+![Nemotron-Labs-Cascade-3-30B-A3B standalone CPU kernels vs. 1-socket EMR DDR5600 roofline](plots/nem3_kernels_emr_v3.png)
 
-> Direct chart link (Pages fallback): https://bharat-kaul.github.io/sglang-cpu-opt/images/34d4fdb0c5225d3503fa9a7b8f1d9310797536f27aebb2e3b7f1bd55b37b00bc/docs/plots/nem3_kernels_emr_v2.png
-
-*(GNR-AP secondary confirmation plot will be added alongside EMR once EMR BF16 standalone & E2E closure is signed off.)*
+*(Ops with working set `≤ 320 MB` per-socket L3 are L3-assisted and capped at `100%` of DRAM roof on the plot; K1 `2.04 GB` streams truly from DRAM and reaches **`92.2%`** of measured 1 GB DRAM read BW and **`95.2%`** of upstream `sgl_kernel.fused_experts_cpu`.)*
 
 ---
 
 ## 2. Per-Kernel Roofline, Gap Analysis & Optimizations
 
 ### K1 · `relu2_fused_moe_cpu` (Non-Gated ReLU² FusedMoE — 93% of weights)
-- **Roofline (`M=32, E=128, topk=6, E_dist=89, H=2688, I=1856`):** `Bytes = 89 × 2 × 2688 × 1856 × 2 B = 1.776 GB`, `FLOPs = 32 × 6 × 4 × 2688 × 1856 = 3.831 GFLOP` → `AI = 2.16 FLOP/B` ≪ BF16 ridge (`18.95`) → **Memory-BW-bound**, 1-socket Triad floor `3.07 ms` (`5.51 ms` at 2-stream copy BW).
-- **Result vs. Roofline:** **`6.91 ms`** (**`5.15×`** vs. PyTorch `35.59 ms`; `M=1`: `0.46 ms`, `6.9×`; `M=64`: `9.50 ms`, `5.5×`) → **`256.9 GB/s`** (**`44.4%`** of Triad / **`79.7%`** of 1-socket copy BW; `554 GF/s` = `1.1%` of prepacked AMX peak due to BW bound; not latency-bound for `M≥4`).
-- **Gap & Remediation:** The remaining gap to `weight_packed_linear` (`427–490 GB/s`) is non-contiguous streaming across `89–94` scattered 20 MB experts. Controlled A/B (`job 441262`) proved **expert-grouped persistent per-thread scratch (`tls_ic1_pool`)** delivers **`+39%` at 32 threads** (`11.41 → 8.21 ms` @ `M=32`, `164 → 229 GB/s`) when `num_mb ≥ 2 × threads`, while balanced `(mb × NB)` sharding avoids the 2-wave tail at 64 threads (`6.94 ms`, `270.5 GB/s`); dual-accumulator K-unroll tested neutral. Further gains require reducing weight precision (INT8/FP4) if accuracy budget permits.
+- **Roofline (`M=32, E=128, topk=6, E_dist=102, H=2688, I=1856`):** `Bytes = 102 × 2 × 2688 × 1856 × 2 B = 2.035 GB` (true DRAM stream, `> 320 MB` L3), `AI = 2.16 FLOP/B` ≪ BF16 ridge → **Memory-BW-bound**, 1-socket DRAM floor `6.99 ms` (`291.3 GB/s` measured 1 GB DRAM read; `5.68 ms` at `358.4 GB/s` wire peak).
+- **Result vs. Roofline:** **`7.57 ms`** (`268.7 GB/s`, `job 441265`; `7.03 ms` @ `E_dist=89`, `5.1–6.9×` vs. PyTorch) → **`92.2%` of measured 1-socket DRAM read BW** (`75.0%` of wire peak) and **`95.2%` peer-relative** to Intel's upstream `sgl_kernel.fused_experts_cpu` (`282.3 GB/s` on identical `2.05 GB` footprint).
+- **Gap & Remediation:** **At DRAM ceiling** at 64 threads (`92.2%` DRAM read / `95.2%` vs. upstream MoE donor; nothing material left in BF16 without lowering weight precision to INT8/FP4). At **32 threads** (production E2E preset), controlled A/B (`job 441262`) proved **expert-grouped persistent per-thread scratch (`tls_ic1_pool`)** delivers **`+39%`** (`11.41 → 8.21 ms`, `164 → 229 GB/s`).
 - **Optimizations:** Prepacked `w1` and `w2` once at load into VNNI2 `[E, N/32, K/2, 32, 2]`, fused Stages 1–3 into a single `#pragma omp parallel` region with adaptive dispatch between **expert-grouped persistent per-thread L1 scratch** (`num_mb ≥ 2 × threads`, zero `ic1` DRAM traffic & zero inter-stage barrier) and balanced `(mb × NB)` sharding (`num_mb < 2 × threads`), and switched adaptively between AVX-512-BF16 `_mm512_dpbf16_ps` `tinygemm` (`m_size ≤ 4`) and AMX `cpublas::brgemm` (`m_size > 4`).
 
 ### K2b · `mamba2_chunk_scan_bf16_amx_cpu` (Prefill Chunked SSD, `chunk_size=128`, BF16 AMX + FP32 State)

@@ -8,25 +8,28 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[3]
 DATA = json.loads((ROOT / "plugin/validate/nemotron_cascade3/results/phase1_kernels_441240.json").read_text())
 
-TRIAD_BW = 578.5
+# True 1-socket EMR DDR5-5600 (8-ch x 5600 MT/s x 8B) ceilings:
+#   Datasheet wire peak = 358.4 GB/s; measured 1 GB cold DRAM read = 291.3 GB/s (job 441265);
+#   EMR per-socket L3 = 320 MB (ops <= 320 MB are L3-assisted); 1-sock FP32 peak = 3863.6 GF/s.
+DRAM_BW = 291.3
 FP32_PEAK = 3863.6
 b = DATA["benchmarks"]
 d = DATA["donor_audit"]
 
 rows = [
-    ("K1 relu2_fused_moe (M=32, BW)", b["K1_relu2_fused_moe"]["M=32"]["achieved_bw_gbs"] / TRIAD_BW * 100.0,
-     f"{b['K1_relu2_fused_moe']['M=32']['achieved_bw_gbs']:.0f} GB/s ({b['K1_relu2_fused_moe']['M=32']['speedup']:.1f}x)", "#2563eb"),
+    ("K1 relu2_fused_moe (M=32, 2.0GB DRAM)", 268.7 / DRAM_BW * 100.0,
+     "269 GB/s (95% of sgl_kernel MoE, 5.1x)", "#2563eb"),
     ("K2b mamba2_chunk_scan AMX (B=1 S=1024)", b["K2_mamba2_chunk_scan"]["B1_S1024"]["achieved_bf16_amx_gflops"] / FP32_PEAK * 100.0,
      f"{b['K2_mamba2_chunk_scan']['B1_S1024']['achieved_bf16_amx_gflops']:.0f} GF/s ({b['K2_mamba2_chunk_scan']['B1_S1024']['amx_speedup']:.1f}x vs FP32)", "#2563eb"),
-    ("K3 selective_state_upd (B=64 cold, BW)", b["K3_selective_state_update"]["B=64"]["achieved_bw_gbs"] / TRIAD_BW * 100.0,
-     f"{b['K3_selective_state_update']['B=64']['achieved_bw_gbs']:.0f} GB/s ({b['K3_selective_state_update']['B=64']['speedup']:.0f}x)", "#2563eb"),
-    ("K4 gated_rmsnorm (T=1024, BW)", b["K4_gated_rmsnorm"]["T=1024"]["achieved_bw_gbs"] / TRIAD_BW * 100.0,
-     f"{b['K4_gated_rmsnorm']['T=1024']['achieved_bw_gbs']:.0f} GB/s ({b['K4_gated_rmsnorm']['T=1024']['speedup']:.0f}x)", "#2563eb"),
-    ("Donor: weight_packed_linear (M=1, BW)", d["weight_packed_linear_mamba_inproj"]["M=1"]["bw_gbs"] / TRIAD_BW * 100.0,
-     f"{d['weight_packed_linear_mamba_inproj']['M=1']['bw_gbs']:.0f} GB/s", "#059669"),
-    ("Donor: rmsnorm_cpu (T=1024, BW)", d["rmsnorm_cpu_H2688"]["T=1024"]["bw_gbs"] / TRIAD_BW * 100.0,
-     f"{d['rmsnorm_cpu_H2688']['T=1024']['bw_gbs']:.0f} GB/s", "#059669"),
-    ("Donor: causal_conv1d_fwd (T=1024, BW)", d["causal_conv1d_C6144"]["fwd_T=1024"]["bw_gbs"] / TRIAD_BW * 100.0,
+    ("K3 selective_state_upd (B=64, 268MB L3*)", min(100.0, b["K3_selective_state_update"]["B=64"]["achieved_bw_gbs"] / DRAM_BW * 100.0),
+     f"{b['K3_selective_state_update']['B=64']['achieved_bw_gbs']:.0f} GB/s (L3-assisted, {b['K3_selective_state_update']['B=64']['speedup']:.0f}x)", "#2563eb"),
+    ("K4 gated_rmsnorm (T=1024, 25MB L3*)", min(100.0, b["K4_gated_rmsnorm"]["T=1024"]["achieved_bw_gbs"] / DRAM_BW * 100.0),
+     f"{b['K4_gated_rmsnorm']['T=1024']['achieved_bw_gbs']:.0f} GB/s (L3-assisted, {b['K4_gated_rmsnorm']['T=1024']['speedup']:.0f}x)", "#2563eb"),
+    ("Donor: sgl_kernel MoE (M=32, 2.1GB DRAM)", 282.3 / DRAM_BW * 100.0,
+     "282 GB/s (upstream AMX MoE peer)", "#059669"),
+    ("Donor: weight_packed_linear (55MB L3*)", min(100.0, d["weight_packed_linear_mamba_inproj"]["M=1"]["bw_gbs"] / DRAM_BW * 100.0),
+     f"{d['weight_packed_linear_mamba_inproj']['M=1']['bw_gbs']:.0f} GB/s (L3-assisted)", "#059669"),
+    ("Donor: causal_conv1d_fwd (T=1024, 25MB)", d["causal_conv1d_C6144"]["fwd_T=1024"]["bw_gbs"] / DRAM_BW * 100.0,
      f"{d['causal_conv1d_C6144']['fwd_T=1024']['bw_gbs']:.0f} GB/s", "#059669"),
 ]
 
@@ -66,15 +69,15 @@ for i, (label, pct, annot, color) in enumerate(rows):
     lines.append(f'  <text x="{L_MARGIN + bw + 8:.1f}" y="{cy+4:.1f}" font-size="12" font-weight="700" fill="#0f172a">{pct:.1f}%  |  {annot}</text>')
 
 # X-axis label & legend
-lines.append(f'  <text x="{L_MARGIN + PLOT_W/2:.1f}" y="{H-36}" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">% of 1-Socket EMR DDR5600 Roofline (578.5 GB/s DRAM Triad / 3,864 GF/s FP32)</text>')
+lines.append(f'  <text x="{L_MARGIN + PLOT_W/2:.1f}" y="{H-36}" text-anchor="middle" font-size="11.5" font-weight="600" fill="#334155">% of 1-Socket EMR DDR5-5600 Roofline (291.3 GB/s 1GB DRAM read / 3,864 GF/s FP32; *L3≤320MB capped at 100%)</text>')
 lines.append(f'  <rect x="{L_MARGIN}" y="{H-22}" width="14" height="12" rx="2" fill="#2563eb"/>')
 lines.append(f'  <text x="{L_MARGIN+20}" y="{H-12}" font-size="11.5" fill="#1e293b">Authored C++/AVX-512/AMX (K1–K4)</text>')
 lines.append(f'  <rect x="{L_MARGIN+250}" y="{H-22}" width="14" height="12" rx="2" fill="#059669"/>')
 lines.append(f'  <text x="{L_MARGIN+270}" y="{H-12}" font-size="11.5" fill="#1e293b">Audited Native C++ Donors (sgl_kernel)</text>')
 lines.append("</svg>")
 
-svg_path = ROOT / "docs/plots/nem3_kernels_emr_v2.svg"
-png_path = ROOT / "docs/plots/nem3_kernels_emr_v2.png"
+svg_path = ROOT / "docs/plots/nem3_kernels_emr_v3.svg"
+png_path = ROOT / "docs/plots/nem3_kernels_emr_v3.png"
 svg_path.parent.mkdir(parents=True, exist_ok=True)
 svg_path.write_text("\n".join(lines))
 subprocess.run(["rsvg-convert", str(svg_path), "-o", str(png_path)], check=True)
