@@ -9,7 +9,7 @@
 
 ## 1. Standalone Kernels vs. EMR Roofline
 
-![Nemotron-Labs-Cascade-3-30B-A3B standalone CPU kernels vs. 1-socket EMR DDR5600 roofline](https://bharat-kaul.github.io/sglang-cpu-opt/images/34d4fdb0c5225d3503fa9a7b8f1d9310797536f27aebb2e3b7f1bd55b37b00bc/docs/plots/nem3_kernels_emr_v2.png)
+![Nemotron-Labs-Cascade-3-30B-A3B standalone CPU kernels vs. 1-socket EMR DDR5600 roofline](plots/nem3_kernels_emr_v2.png)
 
 > Direct chart link (Pages fallback): https://bharat-kaul.github.io/sglang-cpu-opt/images/34d4fdb0c5225d3503fa9a7b8f1d9310797536f27aebb2e3b7f1bd55b37b00bc/docs/plots/nem3_kernels_emr_v2.png
 
