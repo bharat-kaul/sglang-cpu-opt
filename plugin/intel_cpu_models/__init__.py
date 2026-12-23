@@ -75,3 +75,8 @@ try:
     import dsv4_layer_capture  # noqa: F401  (import side-effect installs the gated patch)
 except Exception as _e:  # noqa: BLE001
     logger.warning("intel_cpu_models: layer-capture not installed: %s", _e)
+
+try:
+    import nem3_layer_capture  # noqa: F401  (inert unless NEM3_LAYER_CAPTURE is set)
+except Exception as _e:  # noqa: BLE001
+    logger.warning("intel_cpu_models: nem3 layer-capture not installed: %s", _e)

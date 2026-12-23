@@ -1,0 +1,24 @@
+{
+  "torch_num_threads": 32,
+  "omp_num_threads_env": "32",
+  "omp_wait_policy_env": "active",
+  "counts": {
+    "causal_conv1d_fwd:c_kernel": 552,
+    "causal_conv1d_update:c_kernel": 4048,
+    "mamba2_chunk_scan:c_kernel": 552,
+    "mamba2_gated_rmsnorm:c_kernel": 4600,
+    "mamba2_selective_state_update:c_kernel": 4048,
+    "relu2_fused_moe:c_kernel": 4600,
+    "shared_relu2:c_kernel": 4600
+  },
+  "total_ms": {
+    "mamba2_chunk_scan:c_kernel": 6803.31,
+    "mamba2_selective_state_update:c_kernel": 725.83,
+    "relu2_fused_moe:c_kernel": 23931.17
+  },
+  "avg_ms": {
+    "mamba2_chunk_scan:c_kernel": 12.3248,
+    "mamba2_selective_state_update:c_kernel": 0.1793,
+    "relu2_fused_moe:c_kernel": 5.2024
+  }
+}
