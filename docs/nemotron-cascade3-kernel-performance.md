@@ -9,13 +9,13 @@
 
 ## 1. Kernel Roofline Efficiency Across `M = 1..64` (Line Graph, EMR)
 
-![Nemotron-Labs-Cascade-3-30B-A3B (BF16) kernel roofline efficiency across M=1..64](plots/nem3_kernels_eff_msweep_v1.png)
+![Nemotron-Labs-Cascade-3-30B-A3B (BF16) kernel roofline efficiency across M=1..64](https://bharat-kaul.github.io/sglang-cpu-opt/images/3c0e8f9705b977ed466ad10fe5518b5b43b1b8e275684c9c18f431f4228e466d/docs/plots/nem3_kernels_eff_msweep_v1.png)
 
 > Direct chart link (Pages): https://bharat-kaul.github.io/sglang-cpu-opt/images/3c0e8f9705b977ed466ad10fe5518b5b43b1b8e275684c9c18f431f4228e466d/docs/plots/nem3_kernels_eff_msweep_v1.png
 
 ## 2. Best Operating Point Across All Kernels: EMR vs. GNR-AP (Bar Chart)
 
-![Nemotron-Labs-Cascade-3-30B-A3B (BF16) best operating point per kernel: EMR vs GNR-AP](plots/nem3_kernels_best_emr_gnr_v1.png)
+![Nemotron-Labs-Cascade-3-30B-A3B (BF16) best operating point per kernel: EMR vs GNR-AP](https://bharat-kaul.github.io/sglang-cpu-opt/images/d635efa99b24be9900bd7bab2aee4969e24069cbb31ffb61cb44b58ec32b5002/docs/plots/nem3_kernels_best_emr_gnr_v1.png)
 
 > Direct chart link (Pages): https://bharat-kaul.github.io/sglang-cpu-opt/images/d635efa99b24be9900bd7bab2aee4969e24069cbb31ffb61cb44b58ec32b5002/docs/plots/nem3_kernels_best_emr_gnr_v1.png
 
