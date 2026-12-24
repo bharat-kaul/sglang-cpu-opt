@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nemotron-Labs-Cascade-3-30B-A3B — CPU Enablement Charts (EMR &amp; GNR-AP)</title>
+<style>
+  body { font-family: Inter, -apple-system, Arial, sans-serif; max-width: 1120px; margin: 24px auto; padding: 0 20px; color: #0f172a; background: #f8fafc; }
+  h1 { font-size: 1.65rem; margin-bottom: 4px; }
+  h2 { font-size: 1.25rem; margin-top: 28px; border-bottom: 2px solid #e2e8f0; padding-bottom: 6px; }
+  .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; margin: 16px 0; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  img { max-width: 100%; height: auto; display: block; margin: 8px auto; }
+  .meta { color: #475569; font-size: 0.92rem; }
+  a { color: #2563eb; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<h1>Nemotron-Labs-Cascade-3-30B-A3B — CPU Enablement Charts (BF16 &amp; INT8 W8A16)</h1>
+<p class="meta">
+  Direct GitHub Pages viewer (bypasses GitHub raw/Camo proxies) ·
+  <a href="https://github.com/bharat-kaul/sglang-cpu-opt/blob/nemotron-cascade3-pilot/docs/nemotron-cascade3-kernel-performance.md">Kernel Performance Report</a> ·
+  <a href="https://github.com/bharat-kaul/sglang-cpu-opt/blob/nemotron-cascade3-pilot/docs/nemotron-cascade3-e2e-wall-time.md">End-to-End &amp; Accuracy Report</a> ·
+  <a href="https://github.com/bharat-kaul/sglang-cpu-opt/blob/nemotron-cascade3-pilot/README.md">README</a>
+</p>
+
+<h2>1. Standalone Kernels — Section 1: Native BF16 (M = 1..64 Efficiency &amp; Unified M = 64 EMR vs. GNR-AP)</h2>
+<div class="card">
+  <img src="images/aa958a8f18ede5dd89313ffa9f9a2cf029450e3c328d25f5e1b9749813ca87a2/docs/plots/nem3_bf16_eff_msweep_v2.png" alt="BF16 M=1..64 Kernel Efficiency Line Graph">
+</div>
+<div class="card">
+  <img src="images/e24e677d44ab2d4ad2ab9cddc3903a20fe153765ec15e11e6cb72e4ba42fa61b/docs/plots/nem3_bf16_best_emr_gnr_v2.png" alt="BF16 Unified M=64 EMR vs GNR-AP Bar Chart">
+</div>
+
+<h2>2. Standalone Kernels — Section 2: Opt-In INT8 W8A16 Routed MoE (50% DRAM)</h2>
+<div class="card">
+  <img src="images/8dd0ae2dbdc725073d6eafdc1a5de375629a2db6a8ebba48a7ba305e46aaaebe/docs/plots/nem3_int8_w8a16_emr_gnr_v1.png" alt="INT8 W8A16 vs BF16 Latency and Speedup across M=1..64">
+</div>
+
+<h2>3. End-to-End Wall-Time: EMR vs. GNR-AP (6x SNC-3 DP = 10,290 tok/s Prefill / 2,122 tok/s Decode)</h2>
+<div class="card">
+  <img src="images/97b4b60f1abcc09e6176a59bc316c1557cc1edf026de9bdfb00954e23181f0f2/docs/plots/nem3_e2e_emr_vs_gnr_v4.png" alt="End-to-End Throughput EMR vs GNR-AP">
+</div>
+</body>
+</html>
