@@ -1,0 +1,205 @@
+{
+  "mode": "dp_ep",
+  "ep_size": 6,
+  "omp_threads_per_rank": 24,
+  "hostname": "pcl-gnrap01.sc.intel.com",
+  "slurm_job_id": "442778",
+  "load_s": 222.1,
+  "provenance": {},
+  "workloads": {
+    "Btot6_Bloc1_S128_G16": {
+      "B_local": 1,
+      "B_total": 6,
+      "S": 128,
+      "G": 16,
+      "prefill_tok_s_median": 581.3,
+      "decode_tok_s_median": 31.04,
+      "decode_tok_s_per_socket": 15.52,
+      "decode_step_ms_median": 193.3,
+      "prefill_samples": [
+        578.82,
+        581.3,
+        582.27
+      ],
+      "decode_samples": [
+        31.05,
+        30.96,
+        31.04
+      ],
+      "sample_output_sha256": "44340cb2bb64f919",
+      "sample_output_ids": [
+        648,
+        201,
+        10,
+        223,
+        1900,
+        223,
+        301,
+        223,
+        378,
+        223,
+        558,
+        223,
+        985,
+        223,
+        389,
+        223
+      ]
+    },
+    "Btot36_Bloc6_S128_G8": {
+      "B_local": 6,
+      "B_total": 36,
+      "S": 128,
+      "G": 8,
+      "prefill_tok_s_median": 798.06,
+      "decode_tok_s_median": 93.54,
+      "decode_tok_s_per_socket": 46.77,
+      "decode_step_ms_median": 384.86,
+      "prefill_samples": [
+        806.95,
+        795.22,
+        798.06
+      ],
+      "decode_samples": [
+        89.63,
+        94.82,
+        93.54
+      ],
+      "sample_output_sha256": "9422164e4e2be5ff",
+      "sample_output_ids": [
+        648,
+        201,
+        10,
+        223,
+        1900,
+        223,
+        301,
+        201
+      ]
+    },
+    "Btot60_Bloc10_S128_G8": {
+      "B_local": 10,
+      "B_total": 60,
+      "S": 128,
+      "G": 8,
+      "prefill_tok_s_median": 810.49,
+      "decode_tok_s_median": 145.64,
+      "decode_tok_s_per_socket": 72.82,
+      "decode_step_ms_median": 411.98,
+      "prefill_samples": [
+        813.56,
+        809.41,
+        810.49
+      ],
+      "decode_samples": [
+        145.64,
+        142.59,
+        145.86
+      ],
+      "sample_output_sha256": "11021825666ac2bc",
+      "sample_output_ids": [
+        648,
+        201,
+        10,
+        223,
+        1900,
+        223,
+        301,
+        223
+      ]
+    },
+    "Btot96_Bloc16_S128_G8": {
+      "B_local": 16,
+      "B_total": 96,
+      "S": 128,
+      "G": 8,
+      "prefill_tok_s_median": 848.4,
+      "decode_tok_s_median": 193.47,
+      "decode_tok_s_per_socket": 96.73,
+      "decode_step_ms_median": 496.2,
+      "prefill_samples": [
+        852.88,
+        848.4,
+        844.25
+      ],
+      "decode_samples": [
+        193.47,
+        193.13,
+        196.5
+      ],
+      "sample_output_sha256": "11021825666ac2bc",
+      "sample_output_ids": [
+        648,
+        201,
+        10,
+        223,
+        1900,
+        223,
+        301,
+        223
+      ]
+    },
+    "Btot192_Bloc32_S128_G8": {
+      "B_local": 32,
+      "B_total": 192,
+      "S": 128,
+      "G": 8,
+      "prefill_tok_s_median": 851.56,
+      "decode_tok_s_median": 295.07,
+      "decode_tok_s_per_socket": 147.54,
+      "decode_step_ms_median": 650.69,
+      "prefill_samples": [
+        846.15,
+        852.23,
+        851.56
+      ],
+      "decode_samples": [
+        306.89,
+        293.23,
+        295.07
+      ],
+      "sample_output_sha256": "11021825666ac2bc",
+      "sample_output_ids": [
+        648,
+        201,
+        10,
+        223,
+        1900,
+        223,
+        301,
+        223
+      ]
+    },
+    "Btot6_Bloc1_S1024_G8": {
+      "B_local": 1,
+      "B_total": 6,
+      "S": 1024,
+      "G": 8,
+      "prefill_tok_s_median": 761.39,
+      "decode_tok_s_median": 28.98,
+      "decode_tok_s_per_socket": 14.49,
+      "decode_step_ms_median": 207.04,
+      "prefill_samples": [
+        763.08,
+        760.85,
+        761.39
+      ],
+      "decode_samples": [
+        28.67,
+        28.98,
+        29.31
+      ],
+      "sample_output_sha256": "df54245ba8011bde",
+      "sample_output_ids": [
+        223,
+        301,
+        223,
+        301,
+        223,
+        301,
+        223,
+        301
+      ]
+    }
+  }
+}

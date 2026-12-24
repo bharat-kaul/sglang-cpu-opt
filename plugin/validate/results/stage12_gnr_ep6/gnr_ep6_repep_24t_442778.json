@@ -1,0 +1,81 @@
+{
+  "mode": "rep_ep",
+  "ep_size": 6,
+  "omp_threads_per_rank": 24,
+  "hostname": "pcl-gnrap01.sc.intel.com",
+  "slurm_job_id": "442778",
+  "load_s": 175.6,
+  "provenance": {},
+  "workloads": {
+    "Btot1_Bloc1_S128_G16": {
+      "B_local": 1,
+      "B_total": 1,
+      "S": 128,
+      "G": 16,
+      "prefill_tok_s_median": 128.05,
+      "decode_tok_s_median": 5.92,
+      "decode_tok_s_per_socket": 2.96,
+      "decode_step_ms_median": 168.88,
+      "prefill_samples": [
+        127.38,
+        128.9,
+        128.05
+      ],
+      "decode_samples": [
+        5.95,
+        5.92,
+        5.92
+      ],
+      "sample_output_sha256": "44340cb2bb64f919",
+      "sample_output_ids": [
+        648,
+        201,
+        10,
+        223,
+        1900,
+        223,
+        301,
+        223,
+        378,
+        223,
+        558,
+        223,
+        985,
+        223,
+        389,
+        223
+      ]
+    },
+    "Btot1_Bloc1_S1024_G8": {
+      "B_local": 1,
+      "B_total": 1,
+      "S": 1024,
+      "G": 8,
+      "prefill_tok_s_median": 169.59,
+      "decode_tok_s_median": 5.32,
+      "decode_tok_s_per_socket": 2.66,
+      "decode_step_ms_median": 188.06,
+      "prefill_samples": [
+        169.94,
+        169.35,
+        169.59
+      ],
+      "decode_samples": [
+        5.34,
+        5.32,
+        5.23
+      ],
+      "sample_output_sha256": "df54245ba8011bde",
+      "sample_output_ids": [
+        223,
+        301,
+        223,
+        301,
+        223,
+        301,
+        223,
+        301
+      ]
+    }
+  }
+}

@@ -1,0 +1,135 @@
+{
+  "mode": "dp_ep",
+  "ep_size": 6,
+  "omp_threads_per_rank": 32,
+  "hostname": "pcl-gnrap01.sc.intel.com",
+  "slurm_job_id": "442778",
+  "load_s": 196.5,
+  "provenance": {},
+  "workloads": {
+    "Btot36_Bloc6_S128_G8": {
+      "B_local": 6,
+      "B_total": 36,
+      "S": 128,
+      "G": 8,
+      "prefill_tok_s_median": 793.57,
+      "decode_tok_s_median": 84.34,
+      "decode_tok_s_per_socket": 42.17,
+      "decode_step_ms_median": 426.85,
+      "prefill_samples": [
+        790.92,
+        795.59,
+        793.57
+      ],
+      "decode_samples": [
+        86.54,
+        84.34,
+        82.67
+      ],
+      "sample_output_sha256": "11021825666ac2bc",
+      "sample_output_ids": [
+        648,
+        201,
+        10,
+        223,
+        1900,
+        223,
+        301,
+        223
+      ]
+    },
+    "Btot60_Bloc10_S128_G8": {
+      "B_local": 10,
+      "B_total": 60,
+      "S": 128,
+      "G": 8,
+      "prefill_tok_s_median": 831.98,
+      "decode_tok_s_median": 123.34,
+      "decode_tok_s_per_socket": 61.67,
+      "decode_step_ms_median": 486.47,
+      "prefill_samples": [
+        834.81,
+        831.98,
+        830.64
+      ],
+      "decode_samples": [
+        123.34,
+        123.6,
+        122.58
+      ],
+      "sample_output_sha256": "60782970f1ba151b",
+      "sample_output_ids": [
+        648,
+        201,
+        9854,
+        1,
+        0,
+        5,
+        223,
+        939
+      ]
+    },
+    "Btot96_Bloc16_S128_G8": {
+      "B_local": 16,
+      "B_total": 96,
+      "S": 128,
+      "G": 8,
+      "prefill_tok_s_median": 859.75,
+      "decode_tok_s_median": 174.23,
+      "decode_tok_s_per_socket": 87.11,
+      "decode_step_ms_median": 551.0,
+      "prefill_samples": [
+        866.27,
+        859.49,
+        859.75
+      ],
+      "decode_samples": [
+        169.17,
+        174.23,
+        174.71
+      ],
+      "sample_output_sha256": "60782970f1ba151b",
+      "sample_output_ids": [
+        648,
+        201,
+        9854,
+        1,
+        0,
+        5,
+        223,
+        939
+      ]
+    },
+    "Btot192_Bloc32_S128_G8": {
+      "B_local": 32,
+      "B_total": 192,
+      "S": 128,
+      "G": 8,
+      "prefill_tok_s_median": 863.69,
+      "decode_tok_s_median": 275.97,
+      "decode_tok_s_per_socket": 137.99,
+      "decode_step_ms_median": 695.72,
+      "prefill_samples": [
+        864.36,
+        863.37,
+        863.69
+      ],
+      "decode_samples": [
+        275.97,
+        271.21,
+        277.63
+      ],
+      "sample_output_sha256": "11021825666ac2bc",
+      "sample_output_ids": [
+        648,
+        201,
+        10,
+        223,
+        1900,
+        223,
+        301,
+        223
+      ]
+    }
+  }
+}
