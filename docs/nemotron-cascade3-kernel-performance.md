@@ -12,13 +12,13 @@
 
 ### 1A. Kernel Roofline Efficiency Across `M = 1..64` (Line Graph, EMR)
 
-![Section 1 (BF16) — Kernel Roofline Efficiency Across M = 1..64 (EMR)](https://bharat-kaul.github.io/sglang-cpu-opt/images/aa958a8f18ede5dd89313ffa9f9a2cf029450e3c328d25f5e1b9749813ca87a2/docs/plots/nem3_bf16_eff_msweep_v2.png)
+![Section 1 (BF16) — Kernel Roofline Efficiency Across M = 1..64 (EMR)](plots/nem3_bf16_eff_msweep_v2.png)
 
 > [Open chart directly on Pages](https://bharat-kaul.github.io/sglang-cpu-opt/images/aa958a8f18ede5dd89313ffa9f9a2cf029450e3c328d25f5e1b9749813ca87a2/docs/plots/nem3_bf16_eff_msweep_v2.png)
 
 ### 1B. Kernel Efficiency vs. Roofline: EMR vs. GNR-AP (Decode `M = 64` | Prefill `M = 1024`)
 
-![Section 1 (BF16) — Kernel Efficiency vs. Roofline: EMR vs. GNR-AP](https://bharat-kaul.github.io/sglang-cpu-opt/images/061f80b8cc3c6319bf4392509ca2f6c08d81307e30b10b582deab655b9ba17bb/docs/plots/nem3_bf16_best_emr_gnr_v3.png)
+![Section 1 (BF16) — Kernel Efficiency vs. Roofline: EMR vs. GNR-AP](plots/nem3_bf16_best_emr_gnr_v3.png)
 
 > [Open chart directly on Pages](https://bharat-kaul.github.io/sglang-cpu-opt/images/061f80b8cc3c6319bf4392509ca2f6c08d81307e30b10b582deab655b9ba17bb/docs/plots/nem3_bf16_best_emr_gnr_v3.png)
 
@@ -66,7 +66,7 @@
 
 Quantizes only the 23 routed `relu2` MoE layers (`93%` of weights: `58.75 → 29.38 GB`) via calibration-free per-channel symmetric INT8 while keeping Mamba-2 (FP32 state), GQA attention, norms, and router in native BF16/FP32. (`W8A16` passed 200-Q GSM8K on H200 at `87.50%`, `-1.00 pp`, `0` invalid; `W8A8` was rejected at `78.0%` due to `relu2` activation outliers.)
 
-![Section 2 (INT8 W8A16 MoE) — K1 Latency & Speedup vs. BF16 (M = 1..64)](https://bharat-kaul.github.io/sglang-cpu-opt/images/8dd0ae2dbdc725073d6eafdc1a5de375629a2db6a8ebba48a7ba305e46aaaebe/docs/plots/nem3_int8_w8a16_emr_gnr_v1.png)
+![Section 2 (INT8 W8A16 MoE) — K1 Latency & Speedup vs. BF16 (M = 1..64)](plots/nem3_int8_w8a16_emr_gnr_v1.png)
 
 > [Open chart directly on Pages](https://bharat-kaul.github.io/sglang-cpu-opt/images/8dd0ae2dbdc725073d6eafdc1a5de375629a2db6a8ebba48a7ba305e46aaaebe/docs/plots/nem3_int8_w8a16_emr_gnr_v1.png)
 

@@ -8,7 +8,7 @@
 
 ## 1. End-to-End Measured vs. Roofline: EMR vs. GNR-AP (`S ≈ 1024, G = 64`)
 
-![Nemotron-Labs-Cascade-3-30B-A3B — End-to-End Throughput: EMR vs. GNR-AP](https://bharat-kaul.github.io/sglang-cpu-opt/images/97b4b60f1abcc09e6176a59bc316c1557cc1edf026de9bdfb00954e23181f0f2/docs/plots/nem3_e2e_emr_vs_gnr_v4.png)
+![Nemotron-Labs-Cascade-3-30B-A3B — End-to-End Throughput: EMR vs. GNR-AP](plots/nem3_e2e_emr_vs_gnr_v4.png)
 
 > [Open chart directly on Pages](https://bharat-kaul.github.io/sglang-cpu-opt/images/97b4b60f1abcc09e6176a59bc316c1557cc1edf026de9bdfb00954e23181f0f2/docs/plots/nem3_e2e_emr_vs_gnr_v4.png)
 

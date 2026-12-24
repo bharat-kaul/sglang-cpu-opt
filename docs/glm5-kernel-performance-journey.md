@@ -12,13 +12,13 @@
 
 ### 1A. Kernel Roofline Efficiency Across `M = 1..64` (Line Graph, EMR)
 
-![Section 1 (FP8/BF16) — GLM-5.3 Kernel Roofline Efficiency Across M = 1..64 (EMR)](https://bharat-kaul.github.io/sglang-cpu-opt/images/ea8e7531f0fe6fc52ae3c4203a8e0d2d69193cd90e53146835152f3ac1bacbc0/docs/plots/glm5/glm5_fp8_eff_msweep_v1.png)
+![Section 1 (FP8/BF16) — GLM-5.3 Kernel Roofline Efficiency Across M = 1..64 (EMR)](plots/glm5/glm5_fp8_eff_msweep_v1.png)
 
 > [Open chart directly on Pages](https://bharat-kaul.github.io/sglang-cpu-opt/images/ea8e7531f0fe6fc52ae3c4203a8e0d2d69193cd90e53146835152f3ac1bacbc0/docs/plots/glm5/glm5_fp8_eff_msweep_v1.png)
 
 ### 1B. Kernel Efficiency vs. Roofline at `[M=64]` (Decode | Prefill, EMR)
 
-![Section 1 (FP8/BF16) — GLM-5.3 Kernel Efficiency at M = 64 (EMR)](https://bharat-kaul.github.io/sglang-cpu-opt/images/f055d50447999caa9b32921bfc9fd928ed8809dd6d264a075fd7075d8d0d8406/docs/plots/glm5/glm5_fp8_best_emr_v1.png)
+![Section 1 (FP8/BF16) — GLM-5.3 Kernel Efficiency at M = 64 (EMR)](plots/glm5/glm5_fp8_best_emr_v1.png)
 
 > [Open chart directly on Pages](https://bharat-kaul.github.io/sglang-cpu-opt/images/f055d50447999caa9b32921bfc9fd928ed8809dd6d264a075fd7075d8d0d8406/docs/plots/glm5/glm5_fp8_best_emr_v1.png)
 

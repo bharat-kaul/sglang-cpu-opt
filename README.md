@@ -8,7 +8,7 @@
 
 > **Playbooks & Summary:** 📘 [Methodology Playbook (Spine)](docs/methodology-playbook.md) · 📗 [Kernel-Optimization Playbook (Leaf)](docs/standalone-kernel-optimization-playbook.md) · 📄 [One-Page Thesis Summary](THESIS_SUMMARY.md) · 📊 [Direct Pages Chart Gallery](https://bharat-kaul.github.io/sglang-cpu-opt/)
 
-![Staged agentic workflow for Day-0 CPU model enablement: 32 skills mapped from HW characterization through roofline, kernel reuse and authoring, validation and certification](https://bharat-kaul.github.io/sglang-cpu-opt/images/49d6a36061ab34f1bc6865f0c0f40b8d47b8f330061b982454c77e52300328ff/docs/agentic-workflow-slide.png)
+![Staged agentic workflow for Day-0 CPU model enablement: 32 skills mapped from HW characterization through roofline, kernel reuse and authoring, validation and certification](docs/agentic-workflow-slide.png)
 
 ---
 

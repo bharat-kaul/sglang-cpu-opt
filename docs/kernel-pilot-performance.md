@@ -12,13 +12,13 @@
 
 ### 1A. Kernel Roofline Efficiency Across `M = 1..64` (Line Graph, EMR)
 
-![Section 1 — DSv4-Flash Kernel Roofline Efficiency Across M = 1..64 (EMR)](https://bharat-kaul.github.io/sglang-cpu-opt/images/436bf9d2bd70c999caf64e8ba6db2611580a9234a48a898a8117b98c8fce4763/docs/plots/dsv4_bf16_eff_msweep_v1.png)
+![Section 1 — DSv4-Flash Kernel Roofline Efficiency Across M = 1..64 (EMR)](plots/dsv4_bf16_eff_msweep_v1.png)
 
 > [Open chart directly on Pages](https://bharat-kaul.github.io/sglang-cpu-opt/images/436bf9d2bd70c999caf64e8ba6db2611580a9234a48a898a8117b98c8fce4763/docs/plots/dsv4_bf16_eff_msweep_v1.png)
 
 ### 1B. Kernel Efficiency vs. Roofline at `[M=64]` (EMR Cold-Cache Streaming)
 
-![Section 1 — DSv4-Flash Kernel Efficiency at M = 64 (EMR)](https://bharat-kaul.github.io/sglang-cpu-opt/images/1ba07a1e2292596b9007310af1ee3761587cd02a48dbaaaf633aa51b655c53ae/docs/plots/dsv4_bf16_best_emr_v1.png)
+![Section 1 — DSv4-Flash Kernel Efficiency at M = 64 (EMR)](plots/dsv4_bf16_best_emr_v1.png)
 
 > [Open chart directly on Pages](https://bharat-kaul.github.io/sglang-cpu-opt/images/1ba07a1e2292596b9007310af1ee3761587cd02a48dbaaaf633aa51b655c53ae/docs/plots/dsv4_bf16_best_emr_v1.png)
 

@@ -8,7 +8,7 @@
 
 ## 1. End-to-End Measured vs. Roofline: EMR vs. GNR-AP (`B = 1..64` Real 45L Weights)
 
-![GLM-5.3-Flash — End-to-End Decode Throughput: EMR vs. GNR-AP](https://bharat-kaul.github.io/sglang-cpu-opt/images/20b77afa4cb9bae99a0342056619416862ba86a584fdee80bd9e42f25670c538/docs/plots/glm5/glm5_e2e_emr_vs_gnr_v1.png)
+![GLM-5.3-Flash — End-to-End Decode Throughput: EMR vs. GNR-AP](plots/glm5/glm5_e2e_emr_vs_gnr_v1.png)
 
 > [Open chart directly on Pages](https://bharat-kaul.github.io/sglang-cpu-opt/images/20b77afa4cb9bae99a0342056619416862ba86a584fdee80bd9e42f25670c538/docs/plots/glm5/glm5_e2e_emr_vs_gnr_v1.png)
 

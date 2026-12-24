@@ -8,7 +8,7 @@
 
 ## 1. End-to-End Measured vs. Roofline: EMR vs. GNR-AP (Real 43L Weights)
 
-![DeepSeek-V4-Flash — End-to-End Throughput: EMR vs. GNR-AP](https://bharat-kaul.github.io/sglang-cpu-opt/images/972548f495acba5b1f8a347f6748d80962a9865a2de6ceaf13fe7302453183de/docs/plots/dsv4_e2e_emr_vs_gnr_v1.png)
+![DeepSeek-V4-Flash — End-to-End Throughput: EMR vs. GNR-AP](plots/dsv4_e2e_emr_vs_gnr_v1.png)
 
 > [Open chart directly on Pages](https://bharat-kaul.github.io/sglang-cpu-opt/images/972548f495acba5b1f8a347f6748d80962a9865a2de6ceaf13fe7302453183de/docs/plots/dsv4_e2e_emr_vs_gnr_v1.png)
 
