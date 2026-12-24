@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="480" viewBox="0 0 1080 480" style="background:#ffffff;font-family:Inter,Arial,sans-serif">
+  <text x="540.0" y="28" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">Nemotron-Labs-Cascade-3-30B-A3B (BF16) — Kernel Roofline Efficiency (M = 1..64)</text>
+  <text x="540.0" y="49" text-anchor="middle" font-size="11.5" fill="#475569">Best achievable per M across threads (1..64t) · 1-Socket EMR DDR5-5600 (291.3 GB/s cold DRAM; *L3≤320MB capped at 100%)</text>
+  <line x1="75" y1="414.0" x2="790" y2="414.0" stroke="#e2e8f0" stroke-width="1" />
+  <text x="65" y="418.0" text-anchor="end" font-size="11" fill="#475569">0%</text>
+  <line x1="75" y1="340.1" x2="790" y2="340.1" stroke="#e2e8f0" stroke-width="1" />
+  <text x="65" y="344.1" text-anchor="end" font-size="11" fill="#475569">25%</text>
+  <line x1="75" y1="266.2" x2="790" y2="266.2" stroke="#e2e8f0" stroke-width="1" />
+  <text x="65" y="270.2" text-anchor="end" font-size="11" fill="#475569">50%</text>
+  <line x1="75" y1="192.3" x2="790" y2="192.3" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="65" y="196.3" text-anchor="end" font-size="11" fill="#475569">75%</text>
+  <line x1="75" y1="118.3" x2="790" y2="118.3" stroke="#dc2626" stroke-width="2" stroke-dasharray="7,4"/>
+  <text x="65" y="122.3" text-anchor="end" font-size="11" fill="#475569">100%</text>
+  <text x="786" y="112.3" text-anchor="end" font-size="10.5" font-weight="700" fill="#dc2626">100% 1-Socket Cold DRAM Roofline</text>
+  <line x1="75.0" y1="74" x2="75.0" y2="414" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="75.0" y="436" text-anchor="middle" font-size="12" font-weight="700" fill="#1e293b">M=1</text>
+  <line x1="253.8" y1="74" x2="253.8" y2="414" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="253.8" y="436" text-anchor="middle" font-size="12" font-weight="700" fill="#1e293b">M=4</text>
+  <line x1="432.5" y1="74" x2="432.5" y2="414" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="432.5" y="436" text-anchor="middle" font-size="12" font-weight="700" fill="#1e293b">M=16</text>
+  <line x1="611.2" y1="74" x2="611.2" y2="414" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="611.2" y="436" text-anchor="middle" font-size="12" font-weight="700" fill="#1e293b">M=32</text>
+  <line x1="790.0" y1="74" x2="790.0" y2="414" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="790.0" y="436" text-anchor="middle" font-size="12" font-weight="700" fill="#1e293b">M=64</text>
+  <line x1="75" y1="414" x2="790" y2="414" stroke="#334155" stroke-width="1.4"/>
+  <line x1="75" y1="74" x2="75" y2="414" stroke="#334155" stroke-width="1.4"/>
+  <text x="20" y="244.0" transform="rotate(-90 20 244.0)" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Efficiency (% of DRAM Roofline)</text>
+  <text x="432.5" y="466" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Batch / Token Count (M) — Optimal Thread Count per M</text>
+  <polyline fill="none" stroke="#2563eb" stroke-width="2.6" points="75.0,162.4 253.8,148.3 432.5,146.4 611.2,142.0 790.0,144.2"/>
+  <circle cx="75.0" cy="162.4" r="4.5" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>
+  <text x="75.0" y="153.4" text-anchor="middle" font-size="9.5" font-weight="700" fill="#2563eb">85%</text>
+  <circle cx="253.8" cy="148.3" r="4.5" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="432.5" cy="146.4" r="4.5" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="611.2" cy="142.0" r="4.5" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="790.0" cy="144.2" r="4.5" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>
+  <text x="790.0" y="135.2" text-anchor="middle" font-size="9.5" font-weight="700" fill="#2563eb">91%</text>
+  <polyline fill="none" stroke="#059669" stroke-width="2.6" points="75.0,243.7 253.8,118.3 432.5,118.3 611.2,118.3 790.0,118.3"/>
+  <circle cx="75.0" cy="243.7" r="4.5" fill="#059669" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="253.8" cy="118.3" r="4.5" fill="#059669" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="432.5" cy="118.3" r="4.5" fill="#059669" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="611.2" cy="118.3" r="4.5" fill="#059669" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="790.0" cy="118.3" r="4.5" fill="#059669" stroke="#ffffff" stroke-width="1.2"/>
+  <text x="790.0" y="109.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#059669">100%</text>
+  <polyline fill="none" stroke="#7c3aed" stroke-width="2.6" points="75.0,118.3 253.8,118.3 432.5,118.3 611.2,118.3 790.0,118.3"/>
+  <circle cx="75.0" cy="118.3" r="4.5" fill="#7c3aed" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="253.8" cy="118.3" r="4.5" fill="#7c3aed" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="432.5" cy="118.3" r="4.5" fill="#7c3aed" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="611.2" cy="118.3" r="4.5" fill="#7c3aed" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="790.0" cy="118.3" r="4.5" fill="#7c3aed" stroke="#ffffff" stroke-width="1.2"/>
+  <text x="790.0" y="132.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#7c3aed">100%</text>
+  <polyline fill="none" stroke="#d97706" stroke-width="2.6" points="75.0,407.2 253.8,393.2 432.5,352.1 611.2,289.3 790.0,218.1"/>
+  <circle cx="75.0" cy="407.2" r="4.5" fill="#d97706" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="253.8" cy="393.2" r="4.5" fill="#d97706" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="432.5" cy="352.1" r="4.5" fill="#d97706" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="611.2" cy="289.3" r="4.5" fill="#d97706" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="790.0" cy="218.1" r="4.5" fill="#d97706" stroke="#ffffff" stroke-width="1.2"/>
+  <text x="790.0" y="209.1" text-anchor="middle" font-size="9.5" font-weight="700" fill="#d97706">66%</text>
+  <polyline fill="none" stroke="#dc2626" stroke-width="2.6" points="75.0,411.2 253.8,405.1 432.5,385.1 611.2,362.1 790.0,320.6"/>
+  <circle cx="75.0" cy="411.2" r="4.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="253.8" cy="405.1" r="4.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="432.5" cy="385.1" r="4.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="611.2" cy="362.1" r="4.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="790.0" cy="320.6" r="4.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+  <text x="790.0" y="311.6" text-anchor="middle" font-size="9.5" font-weight="700" fill="#dc2626">32%</text>
+  <polyline fill="none" stroke="#64748b" stroke-width="2.6" points="75.0,412.5 253.8,409.5 432.5,399.7 611.2,381.3 790.0,357.7"/>
+  <circle cx="75.0" cy="412.5" r="4.5" fill="#64748b" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="253.8" cy="409.5" r="4.5" fill="#64748b" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="432.5" cy="399.7" r="4.5" fill="#64748b" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="611.2" cy="381.3" r="4.5" fill="#64748b" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="790.0" cy="357.7" r="4.5" fill="#64748b" stroke="#ffffff" stroke-width="1.2"/>
+  <text x="790.0" y="371.7" text-anchor="middle" font-size="9.5" font-weight="700" fill="#64748b">19%</text>
+  <text x="802" y="92" font-size="11.5" font-weight="700" fill="#0f172a">Kernels (Best per M, BF16)</text>
+  <line x1="802" y1="112" x2="820" y2="112" stroke="#2563eb" stroke-width="3"/>
+  <circle cx="811" cy="112" r="3.5" fill="#2563eb"/>
+  <text x="826" y="116" font-size="10.5" fill="#1e293b">K1 relu2_fused_moe (BF16 DRAM)</text>
+  <line x1="802" y1="138" x2="820" y2="138" stroke="#059669" stroke-width="3"/>
+  <circle cx="811" cy="138" r="3.5" fill="#059669"/>
+  <text x="826" y="142" font-size="10.5" fill="#1e293b">K3 selective_state_update (FP32 state*)</text>
+  <line x1="802" y1="164" x2="820" y2="164" stroke="#7c3aed" stroke-width="3"/>
+  <circle cx="811" cy="164" r="3.5" fill="#7c3aed"/>
+  <text x="826" y="168" font-size="10.5" fill="#1e293b">Donor: weight_packed_linear (55MB L3*)</text>
+  <line x1="802" y1="190" x2="820" y2="190" stroke="#d97706" stroke-width="3"/>
+  <circle cx="811" cy="190" r="3.5" fill="#d97706"/>
+  <text x="826" y="194" font-size="10.5" fill="#1e293b">Donor: causal_conv1d_update (≤6MB)</text>
+  <line x1="802" y1="216" x2="820" y2="216" stroke="#dc2626" stroke-width="3"/>
+  <circle cx="811" cy="216" r="3.5" fill="#dc2626"/>
+  <text x="826" y="220" font-size="10.5" fill="#1e293b">K4 gated_rmsnorm (≤1.5MB)</text>
+  <line x1="802" y1="242" x2="820" y2="242" stroke="#64748b" stroke-width="3"/>
+  <circle cx="811" cy="242" r="3.5" fill="#64748b"/>
+  <text x="826" y="246" font-size="10.5" fill="#1e293b">Donor: rmsnorm_cpu (≤0.7MB)</text>
+  <text x="802" y="392" font-size="9.5" fill="#475569">*Ops with working set ≤320MB</text>
+  <text x="802" y="405" font-size="9.5" fill="#475569">are L3-assisted (capped at 100%).</text>
+</svg>

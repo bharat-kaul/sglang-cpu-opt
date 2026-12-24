@@ -7,11 +7,19 @@
 
 ---
 
-## 1. Best Achievable Kernel Bandwidth Across `M = 1..64` vs. EMR Machine Peak BW
+## 1. Kernel Roofline Efficiency Across `M = 1..64` (Line Graph, EMR)
 
-![Nemotron-Labs-Cascade-3-30B-A3B (BF16) best kernel BW across M=1..64 vs EMR machine peak BW](plots/nem3_kernels_msweep_emr_v1.png)
+![Nemotron-Labs-Cascade-3-30B-A3B (BF16) kernel roofline efficiency across M=1..64](plots/nem3_kernels_eff_msweep_v1.png)
 
-*(Every point is the best measured latency/BW across threads `1..64t` for that `M`. Curves above `358.4 GB/s` fit inside EMR's `320 MB/socket` L3 cache; GNR-AP bars will be added once `job 441275` clears the `gnrap` queue.)*
+> Direct chart link (Pages): https://bharat-kaul.github.io/sglang-cpu-opt/images/3c0e8f9705b977ed466ad10fe5518b5b43b1b8e275684c9c18f431f4228e466d/docs/plots/nem3_kernels_eff_msweep_v1.png
+
+## 2. Best Operating Point Across All Kernels: EMR vs. GNR-AP (Bar Chart)
+
+![Nemotron-Labs-Cascade-3-30B-A3B (BF16) best operating point per kernel: EMR vs GNR-AP](plots/nem3_kernels_best_emr_gnr_v1.png)
+
+> Direct chart link (Pages): https://bharat-kaul.github.io/sglang-cpu-opt/images/d635efa99b24be9900bd7bab2aee4969e24069cbb31ffb61cb44b58ec32b5002/docs/plots/nem3_kernels_best_emr_gnr_v1.png
+
+*(Every `M=1..64` point is the best measured latency/BW across threads `1..64t` for that `M`. GNR-AP `job 441275` measured on `pcl-gnrap01`, 1 socket = 128c, `630.7 GB/s` STREAM Triad: [phase1_kernels_gnr_441275.json](../plugin/validate/nemotron_cascade3/results/phase1_kernels_gnr_441275.json).)*
 
 ### Best-Per-`M` Summary Table (1 Socket EMR DDR5-5600, Cold Streaming)
 

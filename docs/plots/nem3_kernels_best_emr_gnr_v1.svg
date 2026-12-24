@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="520" viewBox="0 0 1080 520" style="background:#ffffff;font-family:Inter,Arial,sans-serif">
+  <text x="540.0" y="28" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">Nemotron-Labs-Cascade-3-30B-A3B (BF16) — Best Operating Point: EMR vs. GNR-AP</text>
+  <text x="540.0" y="49" text-anchor="middle" font-size="11.5" fill="#475569">1-Socket Roofline % · EMR DDR5-5600 (64c, 291.3 GB/s DRAM) vs. GNR-AP MRDIMM-8800 (128c, 630.7 GB/s STREAM, job 441275)</text>
+  <line x1="275.0" y1="76" x2="275.0" y2="448" stroke="#e2e8f0" stroke-width="1" />
+  <text x="275.0" y="466" text-anchor="middle" font-size="11" fill="#334155">0%</text>
+  <line x1="406.8" y1="76" x2="406.8" y2="448" stroke="#e2e8f0" stroke-width="1" />
+  <text x="406.8" y="466" text-anchor="middle" font-size="11" fill="#334155">25%</text>
+  <line x1="538.6" y1="76" x2="538.6" y2="448" stroke="#e2e8f0" stroke-width="1" />
+  <text x="538.6" y="466" text-anchor="middle" font-size="11" fill="#334155">50%</text>
+  <line x1="670.5" y1="76" x2="670.5" y2="448" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="670.5" y="466" text-anchor="middle" font-size="11" fill="#334155">75%</text>
+  <line x1="802.3" y1="76" x2="802.3" y2="448" stroke="#dc2626" stroke-width="2" stroke-dasharray="6,4"/>
+  <text x="802.3" y="466" text-anchor="middle" font-size="11" fill="#334155">100%</text>
+  <text x="802.3" y="70" text-anchor="middle" font-size="10.5" font-weight="700" fill="#dc2626">100% Roofline</text>
+  <text x="263" y="111.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b">K1 relu2_fused_moe (M=64, DRAM)</text>
+  <rect x="275" y="84.4" width="485.1" height="21.1" rx="3" fill="#2563eb" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="767.1" y="98.5" font-size="10.5" font-weight="700" fill="#1d4ed8">EMR 92% | 268 GB/s (M=32)</text>
+  <rect x="275" y="108.5" width="488.4" height="21.1" rx="3" fill="#0d9488" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="770.4" y="122.5" font-size="10.5" font-weight="700" fill="#0f766e">GNR 93% | 584 GB/s (220x)</text>
+  <text x="263" y="173.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b">K2b mamba2_chunk_scan AMX (Prefill)</text>
+  <rect x="275" y="146.4" width="437.7" height="21.1" rx="3" fill="#2563eb" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="719.7" y="160.5" font-size="10.5" font-weight="700" fill="#1d4ed8">EMR 83% | 3208 GF/s</text>
+  <rect x="275" y="170.5" width="124.7" height="21.1" rx="3" fill="#0d9488" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="406.7" y="184.5" font-size="10.5" font-weight="700" fill="#0f766e">GNR 24% | 1827 GF/s</text>
+  <text x="263" y="235.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b">K3 selective_state_update (B=64)</text>
+  <rect x="275" y="208.4" width="527.3" height="21.1" rx="3" fill="#2563eb" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="809.3" y="222.5" font-size="10.5" font-weight="700" fill="#1d4ed8">EMR 100% | 525 GB/s (L3*)</text>
+  <rect x="275" y="232.5" width="351.5" height="21.1" rx="3" fill="#0d9488" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="633.5" y="246.5" font-size="10.5" font-weight="700" fill="#0f766e">GNR 67% | 420 GB/s (59x)</text>
+  <text x="263" y="297.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b">K4 gated_rmsnorm (T=1024)</text>
+  <rect x="275" y="270.4" width="527.3" height="21.1" rx="3" fill="#2563eb" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="809.3" y="284.5" font-size="10.5" font-weight="700" fill="#1d4ed8">EMR 100% | 346 GB/s (31x)</text>
+  <rect x="275" y="294.5" width="309.8" height="21.1" rx="3" fill="#0d9488" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="591.8" y="308.5" font-size="10.5" font-weight="700" fill="#0f766e">GNR 59% | 371 GB/s (34x)</text>
+  <text x="263" y="359.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b">Donor: weight_packed_linear (M=1)</text>
+  <rect x="275" y="332.4" width="527.3" height="21.1" rx="3" fill="#2563eb" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="809.3" y="346.5" font-size="10.5" font-weight="700" fill="#1d4ed8">EMR 100% | 489 GB/s (L3*)</text>
+  <rect x="275" y="356.5" width="494.5" height="21.1" rx="3" fill="#0d9488" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="776.5" y="370.5" font-size="10.5" font-weight="700" fill="#0f766e">GNR 94% | 592 GB/s</text>
+  <text x="263" y="421.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b">causal_conv1d_fwd (T=1024)</text>
+  <rect x="275" y="394.4" width="448.9" height="21.1" rx="3" fill="#2563eb" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="730.9" y="408.5" font-size="10.5" font-weight="700" fill="#1d4ed8">EMR 85% | 248 GB/s (donor)</text>
+  <rect x="275" y="418.5" width="201.0" height="21.1" rx="3" fill="#0d9488" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="483.0" y="432.5" font-size="10.5" font-weight="700" fill="#0f766e">GNR 38% | 240 GB/s (ours 1.5x)</text>
+  <text x="565.0" y="484" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">% of Platform 1-Socket Roofline (*L3-assisted capped at 100%)</text>
+  <rect x="275" y="498" width="14" height="12" rx="2" fill="#2563eb"/>
+  <text x="295" y="508" font-size="11.5" fill="#1e293b">EMR DDR5-5600 (64c/sock, 291.3 GB/s)</text>
+  <rect x="565" y="498" width="14" height="12" rx="2" fill="#0d9488"/>
+  <text x="585" y="508" font-size="11.5" fill="#1e293b">GNR-AP MRDIMM-8800 (128c/sock, 630.7 GB/s)</text>
+</svg>
