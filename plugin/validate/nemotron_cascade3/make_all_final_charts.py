@@ -89,40 +89,43 @@ lines.append("</svg>")
 render("\n".join(lines), "nem3_bf16_eff_msweep_v2")
 
 # ----------------------------------------------------------------------------
-# 2. BF16 Chart 2: Unified M=64 Decode & Prefill T=1024 Bar Chart (EMR vs GNR-AP)
+# 2. BF16 Chart 2: Unified M-only Bar Chart (Decode M=64 | Prefill M=1024): EMR vs GNR-AP
 # ----------------------------------------------------------------------------
 eb, ed = EMR_P1["benchmarks"], EMR_P1["donor_audit"]
 gb, gd = GNR_P1["benchmarks"], GNR_P1["donor_audit"]
+# Strictly M-only notation (M = tokens processed by kernel); visually grouped into Decode (M=64) and Prefill (M=1024)
 bar_rows = [
-    ("K1 relu2_fused_moe (M=64, DRAM)",
+    ("K1 relu2_fused_moe [M=64]",
      EMR_MS["K1_relu2_moe"]["64"]["bw_gbs"] / EMR_DRAM * 100.0, f"{EMR_MS['K1_relu2_moe']['64']['bw_gbs']:.0f} GB/s (8.9ms)",
      GNR_INTLV["M_sweep"]["64"]["K1_BF16"]["bw_gbs"] / GNR_DRAM * 100.0, f"{GNR_INTLV['M_sweep']['64']['K1_BF16']['bw_gbs']:.0f} GB/s (4.1ms, 2.2x)"),
-    ("K3 selective_state_update (M=64)",
+    ("K3 selective_state_update [M=64]",
      min(100.0, EMR_MS["K3_ssm_update"]["64"]["bw_gbs"] / EMR_DRAM * 100.0), f"{EMR_MS['K3_ssm_update']['64']['bw_gbs']:.0f} GB/s (L3*)",
      gb["K3_selective_state_update"]["B=64"]["achieved_bw_gbs"] / GNR_DRAM * 100.0, f"{gb['K3_selective_state_update']['B=64']['achieved_bw_gbs']:.0f} GB/s (0.64ms)"),
-    ("Donor: packed_linear (M=64)",
+    ("Donor: packed_linear [M=64]",
      min(100.0, EMR_MS["Donor_packed_linear"]["64"]["bw_gbs"] / EMR_DRAM * 100.0), f"{EMR_MS['Donor_packed_linear']['64']['bw_gbs']:.0f} GB/s (L3*)",
      GNR_INTLV["M_sweep"]["64"]["Donor_linear"]["bw_gbs"] / GNR_DRAM * 100.0, f"{GNR_INTLV['M_sweep']['64']['Donor_linear']['bw_gbs']:.0f} GB/s"),
-    ("K4 gated_rmsnorm (Prefill T=1024)",
+    # --- Prefill group (all at M=1024 tokens) ---
+    ("K4 gated_rmsnorm [M=1024]",
      min(100.0, eb["K4_gated_rmsnorm"]["T=1024"]["achieved_bw_gbs"] / EMR_DRAM * 100.0), f"{eb['K4_gated_rmsnorm']['T=1024']['achieved_bw_gbs']:.0f} GB/s (73us)",
      gb["K4_gated_rmsnorm"]["T=1024"]["achieved_bw_gbs"] / GNR_DRAM * 100.0, f"{gb['K4_gated_rmsnorm']['T=1024']['achieved_bw_gbs']:.0f} GB/s (68us)"),
-    ("causal_conv1d_fwd (Prefill T=1024)",
+    ("causal_conv1d_fwd [M=1024]",
      248.0 / EMR_DRAM * 100.0, "248 GB/s (102us)",
      gd["causal_conv1d_C6144"]["ours_avx512_fwd_T=1024"]["bw_gbs"] / GNR_DRAM * 100.0, f"{gd['causal_conv1d_C6144']['ours_avx512_fwd_T=1024']['bw_gbs']:.0f} GB/s (105us)"),
-    ("K2b chunk_scan AMX (Prefill T=1024)",
+    ("K2b chunk_scan AMX [M=1024]",
      eb["K2_mamba2_chunk_scan"]["B1_S1024"]["achieved_bf16_amx_gflops"] / EMR_FP32 * 100.0, f"{eb['K2_mamba2_chunk_scan']['B1_S1024']['achieved_bf16_amx_gflops']:.0f} GF/s (1.7ms)",
      gb["K2_mamba2_chunk_scan"]["B4_S1024"]["achieved_bf16_amx_gflops"] / GNR_FP32 * 100.0, f"{gb['K2_mamba2_chunk_scan']['B4_S1024']['achieved_bf16_amx_gflops']:.0f} GF/s (11.8ms)"),
 ]
-W2, H2 = 1080, 510
-L2, R2, T2, B2 = 275, 240, 74, 70
+W2, H2 = 1080, 540
+L2, R2, T2, B2 = 275, 240, 82, 70
 PW2, MAX_X = W2 - L2 - R2, 110.0
-RH2 = (H2 - T2 - B2) / len(bar_rows)
+RH2 = (H2 - T2 - B2 - 22) / len(bar_rows)
 x2 = lambda pct: L2 + (min(pct, MAX_X) / MAX_X) * PW2
 
 lines2 = [
     f'<svg xmlns="http://www.w3.org/2000/svg" width="{W2}" height="{H2}" viewBox="0 0 {W2} {H2}" style="background:#ffffff;font-family:Inter,Arial,sans-serif">',
-    f'  <text x="{W2/2}" y="28" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">Section 1 (BF16) — Unified Peak Point (M=64 Decode / T=1024 Prefill): EMR vs. GNR-AP</text>',
-    f'  <text x="{W2/2}" y="49" text-anchor="middle" font-size="11.5" fill="#475569">1-Socket Roofline % · EMR (64c, 291.3 GB/s DRAM) vs. GNR-AP Interleaved (128c, 630.7 GB/s STREAM = 2.16x EMR)</text>',
+    f'  <text x="{W2/2}" y="28" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">Section 1 (BF16) — Kernel Efficiency vs. Roofline: EMR vs. GNR-AP</text>',
+    f'  <text x="{W2/2}" y="49" text-anchor="middle" font-size="11.5" fill="#475569">Operating point M (tokens) stamped on every bar: Top 3 = Decode [M=64] · Bottom 3 = Prefill [M=1024]</text>',
+    f'  <text x="{L2}" y="70" font-size="11" font-weight="700" fill="#334155">DECODE KERNELS (all measured at M = 64 tokens)</text>',
 ]
 for tick in (0, 25, 50, 75, 100):
     xt = x2(tick)
@@ -131,7 +134,12 @@ for tick in (0, 25, 50, 75, 100):
     lines2.append(f'  <line x1="{xt:.1f}" y1="{T2}" x2="{xt:.1f}" y2="{H2-B2}" stroke="{col}" stroke-width="{"2" if tick==100 else "1"}" {dash}/>')
     lines2.append(f'  <text x="{xt:.1f}" y="{H2-B2+18}" text-anchor="middle" font-size="11" fill="#334155">{tick}%</text>')
 for i, (lbl, epct, etxt, gpct, gtxt) in enumerate(bar_rows):
-    cy = T2 + i * RH2 + RH2 / 2
+    extra_y = 22 if i >= 3 else 0
+    if i == 3:
+        div_y = T2 + 3 * RH2 + 5
+        lines2.append(f'  <line x1="20" y1="{div_y:.1f}" x2="{W2-20}" y2="{div_y:.1f}" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4,3"/>')
+        lines2.append(f'  <text x="{L2}" y="{div_y+15:.1f}" font-size="11" font-weight="700" fill="#334155">PREFILL KERNELS (all measured at M = 1024 tokens)</text>')
+    cy = T2 + i * RH2 + RH2 / 2 + extra_y
     bh = RH2 * 0.34
     lines2.append(f'  <text x="{L2-12}" y="{cy+4:.1f}" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b">{lbl}</text>')
     ew = max(2.0, x2(epct) - L2)
@@ -144,7 +152,7 @@ lines2.append(f'  <text x="{L2+PW2/2:.1f}" y="{H2-34}" text-anchor="middle" font
 lines2.append(f'  <rect x="{L2}" y="{H2-20}" width="14" height="12" rx="2" fill="#2563eb"/><text x="{L2+20}" y="{H2-10}" font-size="11" fill="#1e293b">EMR DDR5-5600 (64c, 291 GB/s)</text>')
 lines2.append(f'  <rect x="{L2+265}" y="{H2-20}" width="14" height="12" rx="2" fill="#0d9488"/><text x="{L2+285}" y="{H2-10}" font-size="11" fill="#1e293b">GNR-AP MRDIMM-8800 (128c, 631 GB/s)</text>')
 lines2.append("</svg>")
-render("\n".join(lines2), "nem3_bf16_best_emr_gnr_v2")
+render("\n".join(lines2), "nem3_bf16_best_emr_gnr_v3")
 
 # ----------------------------------------------------------------------------
 # 3. INT8 W8A16 Chart 3: K1-W8A16 vs K1-BF16 across M=1..64 (EMR & GNR-AP)
