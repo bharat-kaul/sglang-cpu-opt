@@ -50,10 +50,23 @@ def load():
     directory = Path(os.environ.get("TORCH_EXTENSIONS_DIR", Path.home() / ".cache/torch_extensions"))
     directory = directory / f"dsv4_moe_clamp_{key}"
     directory.mkdir(parents=True, exist_ok=True)
+    so_path = directory / f"dsv4_moe_clamp_{key}.so"
+    if so_path.exists():
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(f"dsv4_moe_clamp_{key}", str(so_path))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
     baton = FileBaton(str(directory / "prepare.lock"))
     while not baton.try_acquire():
         baton.wait()
     try:
+        if so_path.exists():
+            import importlib.util
+            spec = importlib.util.spec_from_file_location(f"dsv4_moe_clamp_{key}", str(so_path))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
         return _build(donor, library, kernel, files, identity, key, directory)
     finally:
         baton.release()
@@ -93,6 +106,35 @@ def _build(donor, library, kernel, files, identity, key, directory):
     main = directory / "moe.cpp"
     text = _replace_once(main.read_text(), "at::Tensor fused_experts_cpu(",
                          "at::Tensor dsv4_fused_experts_cpu(")
+    # EP support: skip out-of-range (<0 or >=num_experts) topk_ids in moe_align_block_size
+    # so each EP rank runs ONLY its local experts [0, local_E) with zero wasted FLOPs.
+    text = _replace_once(
+        text,
+        "      local_cnts[topk_ids[i]]++;",
+        "      int32_t _eid = topk_ids[i];\n"
+        "      if ((uint32_t)_eid < (uint32_t)num_experts) local_cnts[_eid]++;",
+    )
+    text = _replace_once(
+        text,
+        "      int32_t expert_id = topk_ids[i];\n"
+        "      int32_t b_offset = cumsums[expert_id];",
+        "      int32_t expert_id = topk_ids[i];\n"
+        "      if ((uint32_t)expert_id >= (uint32_t)num_experts) continue;\n"
+        "      int32_t b_offset = cumsums[expert_id];",
+    )
+    text = _replace_once(
+        text,
+        "  TORCH_CHECK(offsets[num_token_blocks] == numel);",
+        "  TORCH_CHECK(offsets[num_token_blocks] <= numel);",
+    )
+    text = _replace_once(
+        text,
+        "  int64_t num_tokens_post_pad = moe_align_block_size<BLOCK_M>(\n"
+        "      sorted_ids, expert_ids, topk_ids_.data_ptr<int32_t>(), total_cnts, cumsums, offsets, E, numel, num_threads);",
+        "  int64_t num_tokens_post_pad = moe_align_block_size<BLOCK_M>(\n"
+        "      sorted_ids, expert_ids, topk_ids_.data_ptr<int32_t>(), total_cnts, cumsums, offsets, E, numel, num_threads);\n"
+        "  if (num_tokens_post_pad == 0) { return at::zeros_like(hidden_states); }",
+    )
     dispatch = "  const CPUActMethod act_func = act_method_from_string(activation, alpha.has_value() && limit.has_value());"
     text = _replace_once(text, dispatch, """
   TORCH_CHECK(moe_comp_method == CPUQuantMethod::MXFP4 && is_vnni &&

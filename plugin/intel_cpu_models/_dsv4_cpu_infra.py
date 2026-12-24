@@ -3150,6 +3150,16 @@ def _install_fp4_expert_cpu_dequant() -> None:
             _w2 = layer.w2_weight
             _w13 = _w13.view(_t.uint8) if _w13.dtype != _t.uint8 else _w13
             _w2 = _w2.view(_t.uint8) if _w2.dtype != _t.uint8 else _w2
+            from . import _dsv4_shm_ep as _ep
+            if _ep.enabled():
+                _e0, _e1 = _ep.expert_range(int(_w13.shape[0]))
+                _w13 = _w13[_e0:_e1]
+                _w2 = _w2[_e0:_e1]
+                w13s = w13s[_e0:_e1]
+                w2s = w2s[_e0:_e1]
+                layer._ep_lo = _e0
+                layer._ep_hi = _e1
+                _ep.load()
             layer.w13_weight = _t.nn.Parameter(
                 _t.ops.sgl_kernel.convert_weight_packed(_w13.contiguous()), requires_grad=False
             )
@@ -3249,8 +3259,27 @@ def _install_fp4_expert_cpu_dequant() -> None:
             except Exception:  # noqa: BLE001
                 pass
         from . import _dsv4_moe_clamp
+        from . import _dsv4_shm_ep as _ep
 
-        if _dsv4_moe_clamp.enabled(layer.layer_id):
+        _ep_lo = getattr(layer, "_ep_lo", None)
+        _ep_hi = getattr(layer, "_ep_hi", None)
+        if _ep_lo is not None and _ep.enabled():
+            _ep_mod = _ep.load()
+            if _ep.ep_mode() == "rep_ep":
+                _ids_i32 = topk_ids if topk_ids.dtype == _tt.int32 else topk_ids.to(_tt.int32)
+                _mask = (_ids_i32 >= _ep_lo) & (_ids_i32 < _ep_hi)
+                _local_ids = _tt.where(_mask, _ids_i32 - _ep_lo, -1)
+                _part = _dsv4_moe_clamp.fused_experts(x, layer, topk_weights, _local_ids)
+                out = _ep_mod.shm_allreduce_bf16(_part)
+            else:
+                _x_all, _ids_all, _w_all, _my_off, _my_m = _ep_mod.shm_allgather_moe(
+                    x, topk_ids, topk_weights
+                )
+                _mask = (_ids_all >= _ep_lo) & (_ids_all < _ep_hi)
+                _local_ids = _tt.where(_mask, _ids_all - _ep_lo, -1)
+                _part = _dsv4_moe_clamp.fused_experts(_x_all, layer, _w_all, _local_ids)
+                out = _ep_mod.shm_reduce_scatter_bf16(_part, _my_off, _my_m)
+        elif _dsv4_moe_clamp.enabled(layer.layer_id):
             out = _dsv4_moe_clamp.fused_experts(x, layer, topk_weights, topk_ids)
         else:
             out = _tt.ops.sgl_kernel.fused_experts_cpu(

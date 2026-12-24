@@ -205,9 +205,11 @@ void dsv4_fused_experts_fp_single_region_impl(
     }
 
     // ---- Stage 1.5: ic1 = activation(ic0) (inside SAME OpenMP team!) ----
+    const int64_t total_active = (MB > 0) ? offsets[MB] : 0;
+    const bool ep_sparse = (total_active < M * topk);
     {
       int64_t b15 = 0, e15 = 0;
-      balance211(M * topk, (int64_t)nth, (int64_t)tid, b15, e15);
+      balance211(total_active, (int64_t)nth, (int64_t)tid, b15, e15);
       for (int64_t m = b15; m < e15; ++m) {
         if (act_func == CPUActMethod::silu_and_mul) {
           if constexpr (is_mxfp4) {
@@ -220,6 +222,13 @@ void dsv4_fused_experts_fp_single_region_impl(
         } else if (act_func == CPUActMethod::swiglu) {
           clamp_sigmoid_and_mul_stub(ic1 + m * N, ic0 + m * 2 * N, N / 2, alpha, limit);
           clamp_sigmoid_and_mul_stub(ic1 + m * N + N / 2, ic0 + m * 2 * N + N, N / 2, alpha, limit);
+        }
+      }
+      if (ep_sparse) {
+        int64_t bz = 0, ez = 0;
+        balance211(M * topk, (int64_t)nth, (int64_t)tid, bz, ez);
+        if (ez > bz) {
+          std::memset(ic2 + bz * K, 0, (ez - bz) * K * sizeof(scalar_t));
         }
       }
     }
