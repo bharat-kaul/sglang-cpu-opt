@@ -1,0 +1,68 @@
+{
+  "model": "/scratch/bkaul/models/Nemotron-Labs-Cascade-3-30B-A3B",
+  "node": "pcl-gnrap01.sc.intel.com",
+  "slurm_job_id": "442220",
+  "load_time_s": 112.12,
+  "batched_4prompt_s": 42.49,
+  "exact_matches_vs_h200": "4/4",
+  "axis3_batch_invariance": true,
+  "parity": [
+    {
+      "name": "math_gsm",
+      "exact_text_match": true,
+      "gpu_text": "211",
+      "cpu_text": "211",
+      "meta_info": {
+        "prompt_tokens": 43,
+        "completion_tokens": 4,
+        "e2e_latency": 37.113036531955004
+      }
+    },
+    {
+      "name": "code_py",
+      "exact_text_match": true,
+      "gpu_text": "```python\ndef fib(n): return n if n < 2 else fib(n-1) + fib(n-2)\n```",
+      "cpu_text": "```python\ndef fib(n): return n if n < 2 else fib(n-1) + fib(n-2)\n```",
+      "meta_info": {
+        "prompt_tokens": 44,
+        "completion_tokens": 28,
+        "e2e_latency": 38.89441794529557
+      }
+    },
+    {
+      "name": "logic",
+      "exact_text_match": true,
+      "gpu_text": "Yes, because if all bloops belong to the category of razzies and all razzies belong to the category of lazzies, then bloops must also be lazzies.",
+      "cpu_text": "Yes, because if all bloops belong to the category of razzies and all razzies belong to the category of lazzies, then bloops must also be lazzies.",
+      "meta_info": {
+        "prompt_tokens": 60,
+        "completion_tokens": 40,
+        "e2e_latency": 42.48794768936932
+      }
+    },
+    {
+      "name": "factual",
+      "exact_text_match": true,
+      "gpu_text": "The three primary colors in additive RGB color mixing are **red**, **green**, and **blue**.",
+      "cpu_text": "The three primary colors in additive RGB color mixing are **red**, **green**, and **blue**.",
+      "meta_info": {
+        "prompt_tokens": 34,
+        "completion_tokens": 21,
+        "e2e_latency": 38.440192153677344
+      }
+    }
+  ],
+  "bench": {
+    "B32_S1024_G64": {
+      "prompt_tokens_total": 32950,
+      "prefill_s": 19.203,
+      "prefill_tok_s": 1715.91,
+      "total_wall_s": 24.827,
+      "decode_63steps_s": 5.624,
+      "decode_agg_tok_s": 358.46,
+      "tpot_ms": 89.27
+    }
+  },
+  "dispatch_audit": {},
+  "eager_ops_in_hot_chain": {}
+}

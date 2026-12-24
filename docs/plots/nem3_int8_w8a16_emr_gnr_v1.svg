@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="440" viewBox="0 0 1080 440" style="background:#ffffff;font-family:Inter,Arial,sans-serif">
+  <text x="540.0" y="28" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">Section 2 (INT8 W8A16 MoE) — K1 Latency &amp; Speedup vs. BF16 (M = 1..64)</text>
+  <text x="540.0" y="48" text-anchor="middle" font-size="11.5" fill="#475569">93% of weights quantized to per-channel INT8 (58.75 → 29.38 GB) · H200 200-Q GSM8K PASS (-1.0 pp) · jobs 442217 &amp; 442218</text>
+  <text x="293.0" y="76" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1e293b">EMR DDR5-5600 (1 Socket, 64c)</text>
+  <line x1="68" y1="355" x2="518" y2="355" stroke="#334155" stroke-width="1.2"/>
+  <line x1="68" y1="90" x2="68" y2="355" stroke="#334155" stroke-width="1.2"/>
+  <line x1="68" y1="288.8" x2="518" y2="288.8" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="60" y="292.8" text-anchor="end" font-size="10.5" fill="#475569">2.6ms</text>
+  <line x1="68" y1="222.5" x2="518" y2="222.5" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="60" y="226.5" text-anchor="end" font-size="10.5" fill="#475569">5.2ms</text>
+  <line x1="68" y1="156.2" x2="518" y2="156.2" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="60" y="160.2" text-anchor="end" font-size="10.5" fill="#475569">7.9ms</text>
+  <line x1="68" y1="90.0" x2="518" y2="90.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="60" y="94.0" text-anchor="end" font-size="10.5" fill="#475569">10.5ms</text>
+  <rect x="80.6" y="349.2" width="30.6" height="5.8" rx="3" fill="#94a3b8" stroke="#334155" stroke-width="0.6"/>
+  <text x="95.9" y="345.2" text-anchor="middle" font-size="9" fill="#475569">0.23</text>
+  <rect x="114.2" y="349.5" width="30.6" height="5.5" rx="3" fill="#7c3aed" stroke="#1e293b" stroke-width="0.6"/>
+  <text x="129.5" y="345.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#5b21b6">0.22</text>
+  <text x="111.2" y="371.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1e293b">M=1</text>
+  <text x="111.2" y="386.0" text-anchor="middle" font-size="10" font-weight="700" fill="#7c3aed">1.05x</text>
+  <rect x="170.6" y="311.8" width="30.6" height="43.2" rx="3" fill="#94a3b8" stroke="#334155" stroke-width="0.6"/>
+  <text x="185.9" y="307.8" text-anchor="middle" font-size="9" fill="#475569">1.71</text>
+  <rect x="204.2" y="331.7" width="30.6" height="23.3" rx="3" fill="#7c3aed" stroke="#1e293b" stroke-width="0.6"/>
+  <text x="219.5" y="327.7" text-anchor="middle" font-size="9.5" font-weight="700" fill="#5b21b6">0.92</text>
+  <text x="201.2" y="371.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1e293b">M=4</text>
+  <text x="201.2" y="386.0" text-anchor="middle" font-size="10" font-weight="700" fill="#7c3aed">1.85x</text>
+  <rect x="260.6" y="238.5" width="30.6" height="116.5" rx="3" fill="#94a3b8" stroke="#334155" stroke-width="0.6"/>
+  <text x="275.9" y="234.5" text-anchor="middle" font-size="9" fill="#475569">4.62</text>
+  <rect x="294.2" y="286.9" width="30.6" height="68.1" rx="3" fill="#7c3aed" stroke="#1e293b" stroke-width="0.6"/>
+  <text x="309.5" y="282.9" text-anchor="middle" font-size="9.5" font-weight="700" fill="#5b21b6">2.70</text>
+  <text x="291.2" y="371.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1e293b">M=16</text>
+  <text x="291.2" y="386.0" text-anchor="middle" font-size="10" font-weight="700" fill="#7c3aed">1.71x</text>
+  <rect x="350.6" y="161.3" width="30.6" height="193.7" rx="3" fill="#94a3b8" stroke="#334155" stroke-width="0.6"/>
+  <text x="365.9" y="157.3" text-anchor="middle" font-size="9" fill="#475569">7.67</text>
+  <rect x="384.2" y="243.5" width="30.6" height="111.5" rx="3" fill="#7c3aed" stroke="#1e293b" stroke-width="0.6"/>
+  <text x="399.5" y="239.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#5b21b6">4.42</text>
+  <text x="381.2" y="371.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1e293b">M=32</text>
+  <text x="381.2" y="386.0" text-anchor="middle" font-size="10" font-weight="700" fill="#7c3aed">1.74x</text>
+  <rect x="440.6" y="125.3" width="30.6" height="229.7" rx="3" fill="#94a3b8" stroke="#334155" stroke-width="0.6"/>
+  <text x="455.9" y="121.3" text-anchor="middle" font-size="9" fill="#475569">9.10</text>
+  <rect x="474.2" y="213.2" width="30.6" height="141.8" rx="3" fill="#7c3aed" stroke="#1e293b" stroke-width="0.6"/>
+  <text x="489.5" y="209.2" text-anchor="middle" font-size="9.5" font-weight="700" fill="#5b21b6">5.62</text>
+  <text x="471.2" y="371.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1e293b">M=64</text>
+  <text x="471.2" y="386.0" text-anchor="middle" font-size="10" font-weight="700" fill="#7c3aed">1.62x</text>
+  <text x="818.0" y="76" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1e293b">GNR-AP MRDIMM-8800 (1 Socket Interleaved, 128c)</text>
+  <line x1="593" y1="355" x2="1043" y2="355" stroke="#334155" stroke-width="1.2"/>
+  <line x1="593" y1="90" x2="593" y2="355" stroke="#334155" stroke-width="1.2"/>
+  <line x1="593" y1="288.8" x2="1043" y2="288.8" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="585" y="292.8" text-anchor="end" font-size="10.5" fill="#475569">1.2ms</text>
+  <line x1="593" y1="222.5" x2="1043" y2="222.5" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="585" y="226.5" text-anchor="end" font-size="10.5" fill="#475569">2.5ms</text>
+  <line x1="593" y1="156.2" x2="1043" y2="156.2" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="585" y="160.2" text-anchor="end" font-size="10.5" fill="#475569">3.8ms</text>
+  <line x1="593" y1="90.0" x2="1043" y2="90.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="585" y="94.0" text-anchor="end" font-size="10.5" fill="#475569">5.0ms</text>
+  <rect x="605.6" y="339.9" width="30.6" height="15.1" rx="3" fill="#94a3b8" stroke="#334155" stroke-width="0.6"/>
+  <text x="620.9" y="335.9" text-anchor="middle" font-size="9" fill="#475569">0.29</text>
+  <rect x="639.2" y="346.5" width="30.6" height="8.5" rx="3" fill="#7c3aed" stroke="#1e293b" stroke-width="0.6"/>
+  <text x="654.5" y="342.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#5b21b6">0.16</text>
+  <text x="636.2" y="371.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1e293b">M=1</text>
+  <text x="636.2" y="386.0" text-anchor="middle" font-size="10" font-weight="700" fill="#7c3aed">1.77x</text>
+  <rect x="695.6" y="290.7" width="30.6" height="64.3" rx="3" fill="#94a3b8" stroke="#334155" stroke-width="0.6"/>
+  <text x="710.9" y="286.7" text-anchor="middle" font-size="9" fill="#475569">1.21</text>
+  <rect x="729.2" y="328.6" width="30.6" height="26.4" rx="3" fill="#7c3aed" stroke="#1e293b" stroke-width="0.6"/>
+  <text x="744.5" y="324.6" text-anchor="middle" font-size="9.5" font-weight="700" fill="#5b21b6">0.50</text>
+  <text x="726.2" y="371.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1e293b">M=4</text>
+  <text x="726.2" y="386.0" text-anchor="middle" font-size="10" font-weight="700" fill="#7c3aed">2.44x</text>
+  <rect x="785.6" y="245.7" width="30.6" height="109.3" rx="3" fill="#94a3b8" stroke="#334155" stroke-width="0.6"/>
+  <text x="800.9" y="241.7" text-anchor="middle" font-size="9" fill="#475569">2.06</text>
+  <rect x="819.2" y="270.8" width="30.6" height="84.2" rx="3" fill="#7c3aed" stroke="#1e293b" stroke-width="0.6"/>
+  <text x="834.5" y="266.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#5b21b6">1.59</text>
+  <text x="816.2" y="371.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1e293b">M=16</text>
+  <text x="816.2" y="386.0" text-anchor="middle" font-size="10" font-weight="700" fill="#7c3aed">1.30x</text>
+  <rect x="875.6" y="177.8" width="30.6" height="177.2" rx="3" fill="#94a3b8" stroke="#334155" stroke-width="0.6"/>
+  <text x="890.9" y="173.8" text-anchor="middle" font-size="9" fill="#475569">3.34</text>
+  <rect x="909.2" y="201.1" width="30.6" height="153.9" rx="3" fill="#7c3aed" stroke="#1e293b" stroke-width="0.6"/>
+  <text x="924.5" y="197.1" text-anchor="middle" font-size="9.5" font-weight="700" fill="#5b21b6">2.90</text>
+  <text x="906.2" y="371.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1e293b">M=32</text>
+  <text x="906.2" y="386.0" text-anchor="middle" font-size="10" font-weight="700" fill="#7c3aed">1.15x</text>
+  <rect x="965.6" y="138.4" width="30.6" height="216.6" rx="3" fill="#94a3b8" stroke="#334155" stroke-width="0.6"/>
+  <text x="980.9" y="134.4" text-anchor="middle" font-size="9" fill="#475569">4.09</text>
+  <rect x="999.2" y="160.2" width="30.6" height="194.8" rx="3" fill="#7c3aed" stroke="#1e293b" stroke-width="0.6"/>
+  <text x="1014.5" y="156.2" text-anchor="middle" font-size="9.5" font-weight="700" fill="#5b21b6">3.68</text>
+  <text x="996.2" y="371.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1e293b">M=64</text>
+  <text x="996.2" y="386.0" text-anchor="middle" font-size="10" font-weight="700" fill="#7c3aed">1.11x</text>
+  <rect x="350.0" y="416" width="14" height="12" rx="2" fill="#94a3b8"/><text x="370.0" y="426" font-size="11.5" fill="#1e293b">K1 Native BF16 (ms)</text>
+  <rect x="560.0" y="416" width="14" height="12" rx="2" fill="#7c3aed"/><text x="580.0" y="426" font-size="11.5" fill="#1e293b">K1 Opt-In INT8 W8A16 (ms, 50% DRAM)</text>
+</svg>

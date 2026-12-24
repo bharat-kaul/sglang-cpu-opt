@@ -12,6 +12,7 @@ A reusable **spine-and-leaf playbook** (a phase-gated methodology **spine** + pe
 - **Thesis 1 — reuse known kernels:** OLMo-2-7B (BF16 + auto-INT8) and OLMoE enabled; **accuracy parity 1.0**; peer-relative within donor-kernel efficiency (eff_rel 0.94–1.26). → [details](#thesis-1--throughput-all-known-kernels--proven)
 - **Thesis 2 — author new kernels:** **DeepSeek-V4-Flash** — novel DSA + MHC kernels authored & validated; **full matched GSM8K evaluation: CPU 1246/1311 (95.04%), GPU 1245/1311 (94.97%)**, with zero invalid answers. No aggregate CPU deficit in this run; not a claim of numerical equivalence or statistically significant superiority. **Baseline→optimized 2.19× prefill / 1.59× decode** remains a separate performance measurement. → [accuracy result and reproduction](docs/dev/DSv4-accuracy-closure.md)
 - **Second architecture — GLM-5.3-Flash:** native/fused kernels + socket-local TP2 deliver **9.81× B1 / 17.89× B8 decode speedups** on EMR (D0 → D10 consolidated `eager==0` plugin package, three-node replicated final timings; B8 baseline: one process). Full-set GSM8K on the **exact final D10 build** scored **1254/1319 (95.07%) vs. GPU 1254/1319 (95.07%)** (0.00 pp delta, `3.018 tok/s` mean, `10.03` EMR node-h, **10.58× lower cost**). → [executive summary and deep dives](#2--glm-53-flash--kernel-gains-translated-into-full-model-speedups)
+- **Third architecture — Nemotron-Labs-Cascade-3-30B-A3B (Hybrid Mamba-2 + ReLU² MoE + NoPE GQA):** consolidated no-fork C++/AVX-512/AMX plugin (`eager==0`); **EMR `TP=2` delivers `3,013 / 558 tok/s` (BF16) and `931 tok/s` decode (opt-in `W8A16`)**; **GNR-AP `6× SNC-3 DP` delivers `10,290 tok/s` prefill / `2,122 tok/s` decode (BF16, `3.8×` EMR `TP=2`)**. Full 1,319-Q GSM8K **88.48% vs. H200 89.01%** (`p=0.49`) and 198-Q 32K thinking GPQA-Diamond **73.23% vs. H200 74.75%** (`p=0.74`). → [summary & deep dives](#3--nemotron-labs-cascade-3-30b-a3b--hybrid-mamba-2--relu²-moe-bf16--w8a16)
 - **Dig deeper:** 📘 [methodology playbook](docs/methodology-playbook.md) · 📗 [kernel-optimization playbook](docs/standalone-kernel-optimization-playbook.md) · 🧩 [kernel performance journey](docs/kernel-pilot-performance.md) · ⏱️ [end-to-end wall time](docs/e2e-wall-time.md)
 
 > **Start here:** [THESIS_SUMMARY.md](THESIS_SUMMARY.md) — the one-page summary.
@@ -322,6 +323,20 @@ streaming bound; it is not a matched achievable mixed-op ceiling. Per-kernel
 models remain provisional, and **no whole-family achievable ceiling is certified**.
 Parallel-expert MoE and TP2 are now implemented milestones, not pending work.
 Published evidence: [docs revision `bd4932d`](https://github.com/bharat-kaul/sglang-cpu-opt/blob/bd4932da6b842a496f78f168f85ef4f41221300a/docs/glm5-end-to-end-performance.md).
+
+#### 3 · Nemotron-Labs-Cascade-3-30B-A3B — Hybrid Mamba-2 + ReLU² MoE (BF16 & W8A16)
+
+**Delivered:** End-to-end no-fork CPU enablement of NVIDIA's **31.6B / 3B-active hybrid architecture** (`NemotronHForCausalLM`, 52 layers: 23 Mamba-2 + 23 non-gated ReLU² MoE + 6 NoPE GQA, 63.16 GB BF16) via a consolidated C++/AVX-512/AMX plugin (`plugin/kernels/nemotron_cascade3/`, preset `plugin/intel_cpu_models/nem3_cpu_preset.sh`, strict `eager == 0`).
+
+> **Deep dives for this model:** 🧩 **[Standalone kernel performance (BF16 & INT8)](docs/nemotron-cascade3-kernel-performance.md)** (`M=1..64` efficiency + EMR vs. GNR-AP bar charts) · ⏱️ **[End-to-end wall time & accuracy](docs/nemotron-cascade3-e2e-wall-time.md)** (EMR + GNR-AP `6× SNC-3 DP` + GSM8K/GPQA) · 📊 **[Direct Pages chart viewer](https://bharat-kaul.github.io/sglang-cpu-opt/nemotron-cascade3.html)** (no raw/Camo proxy).
+
+- **Authored native C++ kernels (K1–K5):** Non-gated ReLU² FusedMoE (`91–94%` of 1-socket DRAM on both EMR `268 GB/s` and GNR-AP `591 GB/s`, `2.2×` EMR; opt-in `W8A16` INT8 adds `1.62–1.85×` on EMR), BF16 AMX Mamba-2 chunked SSD (`5.5×` over FP32 SGEMM, `cos=0.9999998`), single-pass AVX-512 selective state update (`28–59×`), and fused gated group-RMSNorm (`31–34×`).
+- **End-to-end throughput (`S ≈ 1024, B = 32/replica, G = 64`):** **EMR BF16 `TP=2`** reaches **`3,013 tok/s` prefill / `558.1 tok/s` decode** (`28.4 tok/s` @ `B=1`); **EMR opt-in `W8A16` `TP=2`** lifts decode to **`931.3 tok/s` (`1.67×`)**; **GNR-AP BF16 `6× SNC-3 DP`** (1 replica per SNC-3 chiplet, 240c / 24 MRDIMM channels) reaches **`10,290 tok/s` prefill / `2,121.6 tok/s` decode** (**`3.80×`** EMR `TP=2`).
+- **Accuracy sign-off vs. `1× H200` (`sglang:v0.5.20`):** 4/4 exact greedy parity + Axis-3 batch invariance; full **1,319-Q GSM8K** **88.48% vs. 89.01%** (`-0.53 pp`, McNemar `p=0.49`, `0` invalid); full **198-Q GPQA-Diamond** `47.98% vs. 48.49%` (`thinking=False`, `p=1.00`) and **`73.23% vs. 74.75%`** (`thinking=True, 32K, T=1.0, p=0.95`, `p=0.74`, `0` invalid).
+
+![Nemotron-Labs-Cascade-3-30B-A3B — End-to-End Throughput: EMR vs. GNR-AP](https://bharat-kaul.github.io/sglang-cpu-opt/images/97b4b60f1abcc09e6176a59bc316c1557cc1edf026de9bdfb00954e23181f0f2/docs/plots/nem3_e2e_emr_vs_gnr_v4.png)
+
+[Open Nemotron-Cascade-3 E2E chart directly](https://bharat-kaul.github.io/sglang-cpu-opt/images/97b4b60f1abcc09e6176a59bc316c1557cc1edf026de9bdfb00954e23181f0f2/docs/plots/nem3_e2e_emr_vs_gnr_v4.png) if the embed is blank.
 
 ## Roofline target vs measured (published with every result)
 Publication requires the **roofline achievable target** alongside the **measured**

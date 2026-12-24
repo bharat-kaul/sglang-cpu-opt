@@ -1,0 +1,123 @@
+{
+  "tag": "EMR_64c",
+  "node": "pcl-sprh07.sc.intel.com",
+  "omp_num_threads": "64",
+  "dram_1gb_read_gbs": 290.6,
+  "M_sweep": {
+    "1": {
+      "e_dist": 6,
+      "K1_BF16": {
+        "ms": 0.2308,
+        "bw_gbs": 518.8
+      },
+      "K1_W8A16": {
+        "ms": 0.2191,
+        "bw_gbs": 273.2,
+        "speedup_vs_bf16": 1.05,
+        "cos": 0.999899
+      },
+      "K3_SSM": {
+        "ms": 0.044,
+        "bw_gbs": 95.3
+      },
+      "Donor_linear": {
+        "ms": 0.1197,
+        "bw_gbs": 463.0
+      }
+    },
+    "4": {
+      "e_dist": 24,
+      "K1_BF16": {
+        "ms": 1.71,
+        "bw_gbs": 280.1
+      },
+      "K1_W8A16": {
+        "ms": 0.9234,
+        "bw_gbs": 259.3,
+        "speedup_vs_bf16": 1.85,
+        "cos": 0.999913
+      },
+      "K3_SSM": {
+        "ms": 0.0699,
+        "bw_gbs": 240.0
+      },
+      "Donor_linear": {
+        "ms": 0.1284,
+        "bw_gbs": 432.2
+      }
+    },
+    "16": {
+      "e_dist": 61,
+      "K1_BF16": {
+        "ms": 4.6152,
+        "bw_gbs": 263.8
+      },
+      "K1_W8A16": {
+        "ms": 2.699,
+        "bw_gbs": 225.5,
+        "speedup_vs_bf16": 1.71,
+        "cos": 0.999914
+      },
+      "K3_SSM": {
+        "ms": 0.1629,
+        "bw_gbs": 412.0
+      },
+      "Donor_linear": {
+        "ms": 0.1286,
+        "bw_gbs": 434.0
+      }
+    },
+    "32": {
+      "e_dist": 99,
+      "K1_BF16": {
+        "ms": 7.6749,
+        "bw_gbs": 257.4
+      },
+      "K1_W8A16": {
+        "ms": 4.4165,
+        "bw_gbs": 223.7,
+        "speedup_vs_bf16": 1.74,
+        "cos": 0.999913
+      },
+      "K3_SSM": {
+        "ms": 0.2389,
+        "bw_gbs": 561.8
+      },
+      "Donor_linear": {
+        "ms": 0.1497,
+        "bw_gbs": 375.6
+      }
+    },
+    "64": {
+      "e_dist": 121,
+      "K1_BF16": {
+        "ms": 9.1026,
+        "bw_gbs": 265.3
+      },
+      "K1_W8A16": {
+        "ms": 5.6197,
+        "bw_gbs": 214.8,
+        "speedup_vs_bf16": 1.62,
+        "cos": 0.999914
+      },
+      "K3_SSM": {
+        "ms": 0.4017,
+        "bw_gbs": 668.2
+      },
+      "Donor_linear": {
+        "ms": 0.1823,
+        "bw_gbs": 313.0
+      }
+    }
+  },
+  "prefill_T1024": {
+    "K4_gated_rmsnorm": {
+      "ms": 0.0843,
+      "bw_gbs": 298.5
+    },
+    "K5b_conv1d_fwd": {
+      "ms": 0.1798,
+      "bw_gbs": 140.0
+    }
+  }
+}

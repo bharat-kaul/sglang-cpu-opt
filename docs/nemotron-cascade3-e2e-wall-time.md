@@ -1,61 +1,42 @@
-# Nemotron-Labs-Cascade-3-30B-A3B (BF16) — End-to-End CPU Wall-Time & Accuracy Journey
+# Nemotron-Labs-Cascade-3-30B-A3B — End-to-End CPU Wall-Time & Accuracy (EMR & GNR-AP)
 
-> **Model & Precision:** `nvidia/Nemotron-Labs-Cascade-3-30B-A3B` (`NemotronHForCausalLM`, 63.16 GB **Native BF16 weights & activations**, FP32 Mamba-2 SSM state & router, 52 layers: 23 Mamba-2 + 23 ReLU² MoE + 6 NoPE GQA)  
-> **Target:** Intel Xeon Platinum 8592+ (`emr --constraint=ddr5600`, `TP=1` 1-socket 32c & `TP=2` dual-socket 64c, no fork of `sglang/`)  
-> **Operating Point:** `S = 1024`, `B = 32` (throughput headline) + `B = 1` (latency floor), `G = 64–128`  
-> **Companion Page:** [Standalone Kernel Performance Journey](nemotron-cascade3-kernel-performance.md) · **Launcher:** [nem3_cpu_preset.sh](../plugin/intel_cpu_models/nem3_cpu_preset.sh)
+> **Direct 100%-reliable chart viewer (no GitHub raw/Camo proxy):** https://bharat-kaul.github.io/sglang-cpu-opt/nemotron-cascade3.html  
+> **Model & Precision:** `nvidia/Nemotron-Labs-Cascade-3-30B-A3B` (`NemotronHForCausalLM`, 63.16 GB **Native BF16** + opt-in **INT8 `W8A16`** MoE, FP32 Mamba-2 SSM state, 52 layers: 23 Mamba-2 + 23 ReLU² MoE + 6 NoPE GQA; zero `sglang/` fork, `eager == 0`)  
+> **Companion Page:** [Standalone Kernel Performance (BF16 & INT8)](nemotron-cascade3-kernel-performance.md) · **Launcher:** [nem3_cpu_preset.sh](../plugin/intel_cpu_models/nem3_cpu_preset.sh)
 
 ---
 
-## 1. Calculated Roofline vs. Measured End-to-End (EMR `ddr5600`)
+## 1. End-to-End Measured vs. Roofline: EMR vs. GNR-AP (`S ≈ 1024, G = 64`)
 
-![Nemotron-Labs-Cascade-3-30B-A3B (BF16) E2E measured vs. calculated roofline on EMR DDR5600](https://bharat-kaul.github.io/sglang-cpu-opt/images/99d1288084061c3a3d38fbee4036c202db50cf838327766d806fc461edab2ea1/docs/plots/nem3_e2e_emr_v3.png)
+![Nemotron-Labs-Cascade-3-30B-A3B — End-to-End Throughput: EMR vs. GNR-AP](https://bharat-kaul.github.io/sglang-cpu-opt/images/97b4b60f1abcc09e6176a59bc316c1557cc1edf026de9bdfb00954e23181f0f2/docs/plots/nem3_e2e_emr_vs_gnr_v4.png)
 
-> Direct chart link (Pages): https://bharat-kaul.github.io/sglang-cpu-opt/images/99d1288084061c3a3d38fbee4036c202db50cf838327766d806fc461edab2ea1/docs/plots/nem3_e2e_emr_v3.png
+> [Open chart directly on Pages](https://bharat-kaul.github.io/sglang-cpu-opt/images/97b4b60f1abcc09e6176a59bc316c1557cc1edf026de9bdfb00954e23181f0f2/docs/plots/nem3_e2e_emr_vs_gnr_v4.png)
 
-| Config (`S ≈ 1024, G = 64`, `eager == 0`, 2-node mean) | Calculated Wire Roofline (`358.4 GB/s`/sock) | Measured E2E | % of Roofline | Raw Artifact |
+| Platform & Config (`S ≈ 1024, G = 64`, `eager == 0`, `4/4` H200 parity) | Prefill `B=32/rep` | Decode `B=32/rep` (TPOT) | Decode `B=1` (TPOT) | Artifact |
 |---|---:|---:|---:|---|
-| **TP=1** (1 socket, 32c) · **Prefill `B=1` / `B=32`** | `1,789 / 1,789 tok/s` | **`1,142 / 1,745 tok/s`** | **`64% / 98%`** | [441211](../plugin/validate/nemotron_cascade3/results/cpu_bringup_441211.json), [441235](../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp1_rep2_441235.json) |
-| **TP=1** (1 socket, 32c) · **Decode `B=1` (TPOT)** | `54.5 tok/s` (`18.3 ms`) | **`21.6 tok/s`** (`46.2 ms`) | **`40%`** | [441211](../plugin/validate/nemotron_cascade3/results/cpu_bringup_441211.json), [441235](../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp1_rep2_441235.json) |
-| **TP=1** (1 socket, 32c) · **Decode `B=32` Agg. (TPOT)** | `215.6 tok/s`* (`148.4 ms`) | **`383.5 tok/s`** (`83.9 ms`) | **`>100%*`** | [441211](../plugin/validate/nemotron_cascade3/results/cpu_bringup_441211.json), [441235](../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp1_rep2_441235.json) |
-| **TP=2** (2 sockets, 64c, **K2b AMX**) · **Prefill `B=1` / `B=32`** | `3,579 / 3,579 tok/s` | **`2,045 / 3,013 tok/s`** | **`57% / 84%`** | [441242](../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp2_amx_441242.json), [441276](../plugin/validate/nemotron_cascade3/results/cpu_e2e_final_tp2_441276.json) |
-| **TP=2** (2 sockets, 64c, **K2b AMX**) · **Decode `B=1` (TPOT)** | `109.0 tok/s` (`9.2 ms`) | **`28.4 tok/s`** (`35.2 ms`) | **`26%`** | [441242](../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp2_amx_441242.json), [441276](../plugin/validate/nemotron_cascade3/results/cpu_e2e_final_tp2_441276.json) |
-| **EMR TP=2** (2 sockets, 64c, **K2b AMX**) · **Decode `B=32` Agg. (TPOT)** | `431.2 tok/s`* (`74.2 ms`) | **`558.1 tok/s`** (`57.6 ms`) | **`>100%*`** | [441242](../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp2_amx_441242.json), [441276](../plugin/validate/nemotron_cascade3/results/cpu_e2e_final_tp2_441276.json) |
-| **GNR-AP 1-SNC3** (`1/6th` node, 40c, `TP=1`) · **Prefill `B=1` / `B=32`** | — | **`1,197 / 1,756 tok/s`** | `4/4` H200 parity | [442200](../plugin/validate/nemotron_cascade3/results/gnr_e2e_snc1_tp1_442200.json) |
-| **GNR-AP 1-SNC3** (`1/6th` node, 40c, `TP=1`) · **Decode `B=1` / `B=32`** | `210 GB/s` STREAM/SNC | **`20.5 / 358.9 tok/s`** (`48.7 / 89.2 ms`) | `>100%*` | [442200](../plugin/validate/nemotron_cascade3/results/gnr_e2e_snc1_tp1_442200.json) |
-| **GNR-AP 1-Socket** (64c, `TP=1`) · **Prefill / Decode `B=32`** | `630.7 GB/s` STREAM/sock | **`1,731 / 407.6 tok/s`** (`78.5 ms`) | `4/4` H200 parity | [442198](../plugin/validate/nemotron_cascade3/results/gnr_e2e_tp1_442198.json) |
-
-*\*Decode wire roofline uses 8-ch DDR5-5600 (`358.4 GB/s`/sock) and assumes uniform random routing (`E_dist = 100.5/128`); real learned routing on English text activates fewer distinct experts (`E_dist < 100.5`), allowing measured `B=32` decode to exceed the uniform-routing floor. Dispatch provenance ([dispatch_audit_441211.json](../plugin/validate/nemotron_cascade3/results/dispatch_audit_441211.json)): `eager == 0` across all 7 hot ops.*
+| **EMR BF16 · `TP=1`** (1 socket, 32c, 2-node mean) | `1,745 tok/s` (`98%` roof) | `383.5 tok/s` (`83.9 ms`) | `21.6 tok/s` (`46.2 ms`) | [441211](../plugin/validate/nemotron_cascade3/results/cpu_bringup_441211.json), [441235](../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp1_rep2_441235.json) |
+| **EMR BF16 · `TP=2`** (2 sockets, 64c, K2b AMX, 2-node mean) | `3,013 tok/s` (`84%` roof) | `558.1 tok/s` (`57.6 ms`) | `28.4 tok/s` (`35.2 ms`) | [441242](../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp2_amx_441242.json), [441276](../plugin/validate/nemotron_cascade3/results/cpu_e2e_final_tp2_441276.json) |
+| **EMR Opt-In `W8A16` · `TP=2`** (2 sockets, 64c, `29.4 GB` MoE) | `2,624 tok/s` | **`931.3 tok/s`** (`34.4 ms`, **`1.67×`** BF16) | **`30.5 tok/s`** (`32.8 ms`) | [441364](../plugin/validate/nemotron_cascade3/results/cpu_e2e_w8a16_tp2_441364.json) |
+| **GNR-AP BF16 · `1-SNC3`** (`1/6th` node, 40c, `--membind=0`) | `1,756 tok/s` | `358.9 tok/s` (`89.2 ms`) | `20.5 tok/s` (`48.7 ms`) | [442200](../plugin/validate/nemotron_cascade3/results/gnr_e2e_snc1_tp1_442200.json) |
+| **GNR-AP BF16 · `2×DP`** (2 sockets, 240c interleaved) | `3,190 tok/s` | `833.5 tok/s` (`77 ms`, **`1.49×`** EMR TP2) | `19.4 tok/s`/rep | [442218](../plugin/validate/nemotron_cascade3/results/gnr_e2e_dp2_rank0_442218.json) |
+| **GNR-AP BF16 · `6× SNC-3 DP`** (full node, 6×40c=240c, 24 MRDIMM ch) | **`10,290 tok/s`** (**`3.42×`** EMR TP2) | **`2,121.6 tok/s`** (`90.5 ms`, **`3.80×`** EMR TP2) | — | [442220](../plugin/validate/nemotron_cascade3/results/gnr_e2e_dp6_snc0_442220.json) |
 
 ---
 
-## 2. Gap Attribution & Recommendations to Close It
+## 2. Gap Attribution & Recommendations
 
-- **Throughput (`B=32` prefill `84–98%` roof; decode `86–110%` roof):** Near the BF16 roofline on EMR `ddr5600`.
-  - **To go higher on throughput:** (1) Run **2× independent TP=1 DP replicas** (1 per socket) to eliminate TP=2 all-reduce and reach `~760+ tok/s` aggregate decode; (2) apply approved **W8A8 INT8** or **W4A16** quantization on the 58.75 GB routed MoE experts (86.7% of decode bytes) to lift the BW ceiling ~2–4×.
-- **Single-stream latency (`B=1` decode `21.6 → 28.5 tok/s`, `16–25%` of BW roof):** Latency/dispatch-bound across 52 layers (23 MoE + 23 Mamba-2 + 6 GQA + TP=2 all-reduces).
-  - **Recommendations:** (1) Fuse Mamba-2 `in_proj → conv1d_update → selective_state_update → gated_rmsnorm → out_proj` into a single C++ cooperative OpenMP region per layer (eliminates ~5 OMP fork-join barriers × 23 layers = 115 barriers/token); (2) use **DP-Attention / EP-MoE** or 48–56 threads/socket with `K1` adaptive thread-count (`M=1` only reads 6 experts = 120 MB/layer).
+- **Why GNR-AP `6× SNC-3 DP` (`2,122 tok/s`) beats `2×DP` (`833 tok/s`) by `2.55×`:** Each of GNR-AP's 6 SNC-3 chiplets has `256 GB` local RAM and `210–222 GB/s` local MRDIMM-8800 BW, easily fitting the `63.2 GB` BF16 model (`>170 GB` headroom/domain). Pinning 1 replica strictly inside each SNC-3 domain (`40c, --membind=0..5`) eliminates all cross-chiplet OMP barriers and delivers near-linear `5.91×` scaling (`358.9 → 2,121.6 tok/s`).
+- **Single-stream latency (`B=1` decode `21.6 → 30.5 tok/s`):** Dispatch/barrier-bound across 52 layers (115+ OMP fork-join barriers/token). **Recommendation:** fuse Mamba-2 `in_proj → conv1d_update → selective_state_update → gated_rmsnorm → out_proj` into one cooperative C++ OpenMP region per layer.
 
 ---
 
-## 3. Accuracy Sign-Off (Identical Checkpoint, `enable_thinking=False`)
+## 3. Accuracy Sign-Off (Identical Checkpoint vs. `1× H200` `sglang:v0.5.20`)
 
-| Benchmark | 1× H200 GPU Oracle (`sglang:v0.5.20`) | EMR CPU Optimized (`eager == 0`) | Delta / Pairing | Status |
+| Benchmark | 1× H200 GPU Oracle | EMR CPU Optimized (`TP=2`, `eager == 0`) | Delta & McNemar Pairing | Status |
 |---|---|---|---|---|
-| 4-Prompt Greedy Parity + Axis-3 (`B1==B4`) | 4/4 reference | **4/4 exact char-for-char** (`B1==B4: True`) | `0` diffs (both TP=1 & TP=2) | **PASS** |
-| **Route B:** Full **1,319-Q GSM8K** (`B=32`, 4 CPU shards) | **`1,174/1,319` (`89.01%`)**, `0` inv | **`1,167/1,319` (`88.48%`)**, `0` inv (`TP=2` + K2b AMX) | **`-0.53 pp`** (`both_ok=1,132`, `42` vs `35`, `p=0.49`) | **PASS** |
-| **Route B:** Full **198-Q GPQA-Diamond** (`B=32`, `thinking=False`) | **`96/198` (`48.49%`)**, `7` inv | **`95/198` (`47.98%`)**, `8` inv (`TP=2` + K2b AMX) | **`-0.51 pp`** (`both_ok=70`, `26` vs `25`, `p=1.00`) | **PASS** |
-| **Route A:** **198-Q GPQA-Diamond** (`thinking=True`, `16k` cap, greedy) | **`137/192` (`71.35%`)** *(0..192)*, `2` inv | **`145/198` (`73.23%`)** (`139/192 = 72.40%`), `2` inv | **`+1.04 pp` CPU ≥ GPU** (`73/198` hit `16k` `<think>` cap) | **PASS** |
-| **Route A:** **198-Q GPQA-Diamond** (`thinking=True`, `32k` cap, `T=1.0, p=0.95`) | **`148/198` (`74.75%`)**, `0` inv (`34` >32k) | **`145/198` (`73.23%`)**, `0` inv (`35` >32k) | **`-1.52 pp` (`20` vs `17`, McNemar `p=0.74`)** *(identical GPU↔CPU distribution; `~35` Qs >32k vs. `84.8%` card)* | **PASS** |
-
----
-
-## 4. Opt-In Reduced-Precision Variant: `W8A16` INT8 Routed MoE (`NEM3_CPU_MOE_W8A16=1`)
-
-Quantizing only the 23 routed `relu2` MoE layers (`93%` of weights: `58.75 → 29.38 GB`) via calibration-free per-channel symmetric INT8 while keeping Mamba-2 (FP32 state), GQA attention, norms, and router in native BF16/FP32:
-
-- **Accuracy Screen (`1× H200`, 200-Q GSM8K):** `W8A16` **`175/200` (`87.50%`, `-1.00 pp`, `0` inv)** vs. BF16 `177/200` (**PASS**); `W8A8` scored `156/200` (`78.00%`, **REJECT** — `relu2` activation outliers).
-- **Standalone `K1-W8A16` (`job 441357`, EMR NUMA 0 / 64c):** `1.46×` @ `M=1` (`0.288 ms`), `1.74×` @ `M=16` (`3.16 ms`), `1.64×` @ `M=32` (`4.31 ms`, `217.5 GB/s`, `cos = 0.999913`).
-- **E2E `TP=2` EMR `ddr5600` ([cpu_e2e_w8a16_tp2_441364.json](../plugin/validate/nemotron_cascade3/results/cpu_e2e_w8a16_tp2_441364.json)):**
-  - **`B=32` Decode:** **`931.3 tok/s` aggregate** (**`34.4 ms` TPOT**, **`1.67×`** over BF16 `558.1 tok/s`)!
-  - **`B=1` Single-Stream:** Prefill **`2,103.4 tok/s`** (`0.487 s`), Decode **`30.5 tok/s`** (`32.8 ms` TPOT); `B=32` Prefill `2,624.3 tok/s`; Axis-3 `B1==B4: True`.
+| 4-Prompt Greedy + Axis-3 (`B1==B4`) | 4/4 reference | **4/4 exact char-for-char** (EMR & GNR-AP) | `0` diffs | **PASS** |
+| **Route B:** Full **1,319-Q GSM8K** (`B=32`, BF16) | **`1,174/1,319` (`89.01%`)**, `0` inv | **`1,167/1,319` (`88.48%`)**, `0` inv | `-0.53 pp` (`42` vs `35`, `p = 0.49`) | **PASS** |
+| **Route B:** Full **198-Q GPQA** (`thinking=False`, BF16) | **`96/198` (`48.49%`)**, `7` inv | **`95/198` (`47.98%`)**, `8` inv | `-0.51 pp` (`26` vs `25`, `p = 1.00`) | **PASS** |
+| **Route A:** Full **198-Q GPQA** (`thinking=True, 16K`, greedy) | **`137/192` (`71.35%`)** | **`145/198` (`73.23%`)** (`139/192 = 72.40%`) | `+1.04 pp` (CPU ≥ GPU) | **PASS** |
+| **Route A:** Full **198-Q GPQA** (`thinking=True, 32K, T=1.0, p=0.95`) | **`148/198` (`74.75%`)**, `0` inv (`34` >32K) | **`145/198` (`73.23%`)**, `0` inv (`35` >32K) | `-1.52 pp` (`20` vs `17`, **`p = 0.74`**) | **PASS** |
+| **Opt-In `W8A16` INT8 MoE** (200-Q GSM8K screen) | `177/200` (`88.50%`) BF16 | `175/200` (`87.50%`) `W8A16` (`W8A8`: `78.0%` REJECT) | `-1.00 pp`, `0` inv | **PASS** |
