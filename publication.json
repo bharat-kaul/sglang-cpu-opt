@@ -1,7 +1,7 @@
 {
   "documents": {
     "HEAD:README.md": {
-      "commit": "d23f3b79eb4eab1b8324a68084b0397d52d0b4b8",
+      "commit": "f359323d49dd665ae4d4c69310e1583027441dbd",
       "images": [
         "images/0b37c4fb1b5527a406318280dfd8a9ab8ba41c348f19c11cd492ee66f556dea6/docs/plots/dsv4_accuracy_full_20261109.png",
         "images/0d6970c11b0e884507e14fade27de091f8618f252e2417ebaa01b0cd18ff633e/docs/plots/glm5/journeys_m32_v4.png",
@@ -18,14 +18,14 @@
       "page": "README.md"
     },
     "HEAD:docs/dev/DSv4-accuracy-closure.md": {
-      "commit": "d23f3b79eb4eab1b8324a68084b0397d52d0b4b8",
+      "commit": "f359323d49dd665ae4d4c69310e1583027441dbd",
       "images": [
         "images/0b37c4fb1b5527a406318280dfd8a9ab8ba41c348f19c11cd492ee66f556dea6/docs/plots/dsv4_accuracy_full_20261109.png"
       ],
       "page": "docs/dev/DSv4-accuracy-closure.md"
     },
     "HEAD:docs/e2e-wall-time.md": {
-      "commit": "d23f3b79eb4eab1b8324a68084b0397d52d0b4b8",
+      "commit": "f359323d49dd665ae4d4c69310e1583027441dbd",
       "images": [
         "images/20cd6a97765e77ee2003716c702ed22b1ba60804d39821ac830a74bd059c743a/docs/plots/e2e_decode_progression_v7.png",
         "images/47313d452ade1a85d9cf7e03aa17ce7476ec60529c92b88aa4bec5547c712b93/docs/plots/e2e_walltime_v3.png",
@@ -37,7 +37,7 @@
       "page": "docs/e2e-wall-time.md"
     },
     "HEAD:docs/kernel-pilot-performance.md": {
-      "commit": "d23f3b79eb4eab1b8324a68084b0397d52d0b4b8",
+      "commit": "f359323d49dd665ae4d4c69310e1583027441dbd",
       "images": [
         "images/0ecdfcbeaefd1c41f729f7fffbaca150a6590b86fa66e4f41eab788c517b93e0/docs/plots/kernel_journeys_msweep_v2.png",
         "images/24972d2708bb526d70c24def18df0381f356315fa640e8b22a46c67e1d0cc117/docs/plots/roofline_msweep_v6.png",
@@ -47,23 +47,24 @@
       "page": "docs/kernel-pilot-performance.md"
     },
     "HEAD:docs/methodology-playbook.md": {
-      "commit": "d23f3b79eb4eab1b8324a68084b0397d52d0b4b8",
+      "commit": "f359323d49dd665ae4d4c69310e1583027441dbd",
       "images": [
         "images/c6175672e5611ca4aede7d69ac1cb9c8e20d281444e1c734b68339cc68e3b483/docs/spine-leaf-slide_v2.png"
       ],
       "page": "docs/methodology-playbook.md"
     },
     "HEAD:docs/nemotron-cascade3-e2e-wall-time.md": {
-      "commit": "d23f3b79eb4eab1b8324a68084b0397d52d0b4b8",
+      "commit": "f359323d49dd665ae4d4c69310e1583027441dbd",
       "images": [
         "images/99d1288084061c3a3d38fbee4036c202db50cf838327766d806fc461edab2ea1/docs/plots/nem3_e2e_emr_v3.png"
       ],
       "page": "docs/nemotron-cascade3-e2e-wall-time.md"
     },
     "HEAD:docs/nemotron-cascade3-kernel-performance.md": {
-      "commit": "d23f3b79eb4eab1b8324a68084b0397d52d0b4b8",
+      "commit": "f359323d49dd665ae4d4c69310e1583027441dbd",
       "images": [
-        "images/49943ec60045a774146a07ce1d0ba9f52147e5ab0f925160fb8063df6429fc8b/docs/plots/nem3_kernels_emr_v5.png"
+        "images/3c0e8f9705b977ed466ad10fe5518b5b43b1b8e275684c9c18f431f4228e466d/docs/plots/nem3_kernels_eff_msweep_v1.png",
+        "images/d635efa99b24be9900bd7bab2aee4969e24069cbb31ffb61cb44b58ec32b5002/docs/plots/nem3_kernels_best_emr_gnr_v1.png"
       ],
       "page": "docs/nemotron-cascade3-kernel-performance.md"
     },
@@ -122,7 +123,7 @@
     }
   },
   "sources": {
-    "HEAD": "d23f3b79eb4eab1b8324a68084b0397d52d0b4b8",
+    "HEAD": "f359323d49dd665ae4d4c69310e1583027441dbd",
     "origin/main": "03e891a5b1f7293af65908951796d75d5e66fd55"
   }
 }
