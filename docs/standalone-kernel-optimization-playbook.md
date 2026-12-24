@@ -372,10 +372,17 @@ work, and why" record** (the attempted lever, its measured number, the root caus
 deliverable — the roofline+pivot report pair + this page are); **every kernel has a gap-ledger row with an
 owning phase** (no un-triaged gap).
 
-**Succinct page format (avoid reviewer cognitive overload):**
-1. **Top-of-page plot** showing each standalone kernel's optimized performance vs. roofline on EMR (and GNR when measured), linking out to raw JSON artifacts rather than pasting verbose logs.
-2. **Per-kernel section:** compact roofline calculation, speedup vs. baseline and % of roofline (Q1/Q2/Q3), and what can bridge any significant gap (or why nothing further can be done).
-3. **One brief paragraph** summarizing the concrete C/C++ optimizations applied (plus any rejected/neutral lever in one sentence).
+**Canonical kernel performance page template (mandatory for all future models — reference exemplar: [nemotron-cascade3-kernel-performance.md](nemotron-cascade3-kernel-performance.md)):**
+1. **Separate sections by precision** (Section 1: **Native BF16**; Section 2: **Opt-In INT8 / reduced precision** when applicable), with a direct GitHub Pages chart-viewer link at the top.
+2. **Strictly `M`-only notation (`M` = tokens processed by the kernel)** — never mix `M`, `B`, and `T` across charts or headers.
+3. **Two top-of-section charts:**
+   - **Chart A (Line graph):** `% of Roofline Efficiency` across `M = 1..64` (best achievable per `M` across threads/knobs).
+   - **Chart B (Paired EMR vs. GNR-AP bar chart):** Visually divided into **DECODE KERNELS (all at `[M=64]`)** and **PREFILL KERNELS (all at `[M=1024]`)**, with `[M=64]` / `[M=1024]` stamped on every bar.
+4. **Exact 4-part per-kernel breakdown** for every authored and audited donor kernel:
+   1. **Roofline calculation** (bytes, FLOPs, AI vs. ridge, EMR & GNR-AP floors vs. measured),
+   2. **Optimizations done** (brief summary of C++/AVX-512/AMX work),
+   3. **Why headroom remains** (explicit EMR vs. GNR-AP root cause),
+   4. **Mitigation options** (concrete levers, or why nothing material remains at this precision).
 
 ---
 
