@@ -1,44 +1,128 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Nemotron-Labs-Cascade-3-30B-A3B — CPU Enablement Charts (EMR &amp; GNR-AP)</title>
+<title>Nemotron-Labs-Cascade-3-30B-A3B — CPU Performance (Kernels &amp; E2E)</title>
 <style>
-  body { font-family: Inter, -apple-system, Arial, sans-serif; max-width: 1120px; margin: 24px auto; padding: 0 20px; color: #0f172a; background: #f8fafc; }
-  h1 { font-size: 1.65rem; margin-bottom: 4px; }
-  h2 { font-size: 1.25rem; margin-top: 28px; border-bottom: 2px solid #e2e8f0; padding-bottom: 6px; }
-  .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; margin: 16px 0; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
-  img { max-width: 100%; height: auto; display: block; margin: 8px auto; }
-  .meta { color: #475569; font-size: 0.92rem; }
-  a { color: #2563eb; text-decoration: none; }
-  a:hover { text-decoration: underline; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 1180px; margin: 24px auto; padding: 0 22px 48px; color: #0f172a; background: #f8fafc; line-height: 1.55; }
+  nav { background: #0f172a; color: #fff; padding: 12px 18px; border-radius: 10px; margin-bottom: 22px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  nav a { color: #7dd3fc; text-decoration: none; font-weight: 600; font-size: 0.94rem; }
+  nav a.active { color: #ffffff; text-decoration: underline; }
+  h1 { font-size: 1.65rem; margin: 18px 0 10px; border-bottom: 2px solid #cbd5e1; padding-bottom: 6px; }
+  h2 { font-size: 1.3rem; margin: 24px 0 10px; color: #0369a1; }
+  h3 { font-size: 1.08rem; margin: 18px 0 8px; color: #0f172a; }
+  h4.kernel-title { font-size: 1.02rem; margin: 18px 0 6px; padding: 8px 12px; background: #e0f2fe; border-left: 4px solid #0284c7; border-radius: 4px; color: #0c4a6e; }
+  .meta-box { background: #ffffff; border: 1px solid #cbd5e1; border-left: 4px solid #0f766e; border-radius: 6px; padding: 10px 14px; margin: 10px 0 16px; font-size: 0.92rem; color: #334155; }
+  .chart-card { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px; margin: 12px 0 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .chart-card img { width: 100%; height: auto; display: block; border-radius: 4px; }
+  ol.four-part { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 18px 12px 34px; margin: 0 0 14px; }
+  ol.four-part li { margin-bottom: 6px; }
+  ul { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 18px 12px 32px; margin: 8px 0 16px; }
+  ul li { margin-bottom: 6px; }
+  table { width: 100%; border-collapse: collapse; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; margin: 12px 0 18px; font-size: 0.9rem; }
+  th { background: #f1f5f9; color: #0f172a; text-align: left; padding: 9px 10px; border-bottom: 2px solid #cbd5e1; }
+  td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; }
+  tr:hover td { background: #f8fafc; }
+  code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 0.88em; color: #0f172a; }
+  a { color: #0284c7; }
+  hr { border: 0; border-top: 1px solid #cbd5e1; margin: 26px 0; }
+  .section-divider { margin: 34px 0 18px; padding: 10px 16px; background: #0f172a; color: #fff; border-radius: 8px; font-size: 1.15rem; font-weight: 700; }
 </style>
 </head>
 <body>
-<h1>Nemotron-Labs-Cascade-3-30B-A3B — CPU Enablement Charts (BF16 &amp; INT8 W8A16)</h1>
-<p class="meta">
-  Direct GitHub Pages viewer (bypasses GitHub raw/Camo proxies) ·
-  <a href="https://github.com/bharat-kaul/sglang-cpu-opt/blob/nemotron-cascade3-pilot/docs/nemotron-cascade3-kernel-performance.md">Kernel Performance Report</a> ·
-  <a href="https://github.com/bharat-kaul/sglang-cpu-opt/blob/nemotron-cascade3-pilot/docs/nemotron-cascade3-e2e-wall-time.md">End-to-End &amp; Accuracy Report</a> ·
-  <a href="https://github.com/bharat-kaul/sglang-cpu-opt/blob/nemotron-cascade3-pilot/README.md">README</a>
-</p>
-
-<h2>1. Standalone Kernels — Section 1: Native BF16 (M = 1..64 Efficiency &amp; Unified M = 64 EMR vs. GNR-AP)</h2>
-<div class="card">
-  <img src="images/aa958a8f18ede5dd89313ffa9f9a2cf029450e3c328d25f5e1b9749813ca87a2/docs/plots/nem3_bf16_eff_msweep_v2.png" alt="BF16 M=1..64 Kernel Efficiency Line Graph">
-</div>
-<div class="card">
-  <img src="images/061f80b8cc3c6319bf4392509ca2f6c08d81307e30b10b582deab655b9ba17bb/docs/plots/nem3_bf16_best_emr_gnr_v3.png" alt="BF16 Unified M=64 Decode & M=1024 Prefill EMR vs GNR-AP Bar Chart">
-</div>
-
-<h2>2. Standalone Kernels — Section 2: Opt-In INT8 W8A16 Routed MoE (50% DRAM)</h2>
-<div class="card">
-  <img src="images/8dd0ae2dbdc725073d6eafdc1a5de375629a2db6a8ebba48a7ba305e46aaaebe/docs/plots/nem3_int8_w8a16_emr_gnr_v1.png" alt="INT8 W8A16 vs BF16 Latency and Speedup across M=1..64">
-</div>
-
-<h2>3. End-to-End Wall-Time: EMR vs. GNR-AP (6x SNC-3 DP = 10,290 tok/s Prefill / 2,122 tok/s Decode)</h2>
-<div class="card">
-  <img src="images/97b4b60f1abcc09e6176a59bc316c1557cc1edf026de9bdfb00954e23181f0f2/docs/plots/nem3_e2e_emr_vs_gnr_v4.png" alt="End-to-End Throughput EMR vs GNR-AP">
-</div>
+  <nav><strong>sglang-cpu-opt</strong> <a href="./dsv4.html">DSv4-Flash</a> · <a href="./glm5.html">GLM-5.3-Flash</a> · <a href="./nemotron-cascade3.html" class="active">Nemotron-Cascade-3</a> · <a href="https://github.com/bharat-kaul/sglang-cpu-opt/blob/nemotron-cascade3-pilot/docs/nemotron-cascade3-kernel-performance.md">GitHub Kernels MD</a> · <a href="https://github.com/bharat-kaul/sglang-cpu-opt/blob/nemotron-cascade3-pilot/docs/nemotron-cascade3-e2e-wall-time.md">GitHub E2E MD</a></nav>
+  <div class="section-divider">Part I — Standalone CPU Kernel Performance (with 4-Part Per-Kernel Breakdown)</div>
+  <h1>Nemotron-Labs-Cascade-3-30B-A3B — Standalone CPU Kernel Performance (BF16 &amp; INT8)</h1>
+<div class="meta-box"><strong>Model:</strong> <code>nvidia/Nemotron-Labs-Cascade-3-30B-A3B</code> (<code>NemotronHForCausalLM</code>, 31.6B / 3B active, 52 layers: 23 Mamba-2 + 23 ReLU² MoE + 6 NoPE GQA)<br><strong>Targets (1 Socket):</strong> <strong>EMR</strong> (<code>Xeon 8592+</code>, 64c, 8-ch DDR5-5600: <code>358.4 GB/s</code> wire / <code>291.3 GB/s</code> cold DRAM, <code>320 MB</code> L3, <code>49.5 TF/s</code> BF16 AMX, <code>3.86 TF/s</code> FP32) · <strong>GNR-AP</strong> (<code>Xeon 6980P</code>, 128c, 12-ch MRDIMM-8800: <code>844.8 GB/s</code> wire / <code>630.7 GB/s</code> STREAM = <code>2.16×</code> EMR; <code>221.7 GB/s</code> per SNC-3 domain)<br><strong>Operating-Point Convention:</strong> Every kernel uses <strong><code>M</code> = tokens processed by the kernel</strong> (Decode kernels measured at <strong><code>M = 1..64</code></strong>, bar chart at <strong><code>M = 64</code></strong>; Prefill kernels measured at <strong><code>M = 1024</code></strong>).<br><strong>Companion Page:</strong> <a href="nemotron-cascade3-e2e-wall-time.md">End-to-End Wall-Time &amp; Accuracy Journey</a></div>
+<hr>
+<h2>Section 1 — Native BF16 (Default, FP32 Mamba-2 SSM State)</h2>
+<h3>1A. Kernel Roofline Efficiency Across <code>M = 1..64</code> (Line Graph, EMR)</h3>
+<div class="chart-card"><img src="images/aa958a8f18ede5dd89313ffa9f9a2cf029450e3c328d25f5e1b9749813ca87a2/docs/plots/nem3_bf16_eff_msweep_v2.png" alt="Section 1 (BF16) — Kernel Roofline Efficiency Across M = 1..64 (EMR)"></div>
+<h3>1B. Kernel Efficiency vs. Roofline: EMR vs. GNR-AP (Decode <code>M = 64</code> | Prefill <code>M = 1024</code>)</h3>
+<div class="chart-card"><img src="images/061f80b8cc3c6319bf4392509ca2f6c08d81307e30b10b582deab655b9ba17bb/docs/plots/nem3_bf16_best_emr_gnr_v3.png" alt="Section 1 (BF16) — Kernel Efficiency vs. Roofline: EMR vs. GNR-AP"></div>
+<h3>1C. Per-Kernel Deep Dives (BF16)</h3>
+<h4 class="kernel-title">K1 · <code>relu2_fused_moe_cpu</code> (<code>M = 64</code> Decode, 93% of weights)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> At <code>M = 64</code> (<code>E_dist = 120–123 / 128</code> experts, <code>H = 2688, I = 1856</code>, non-gated <code>relu2</code>), weight bytes = <code>123 × 2 × 2688 × 1856 × 2 B = 2.45 GB</code> (true DRAM stream, <code>&gt; 320 MB</code> L3), <code>FLOPs = 64 × 6 × 4 × 2688 × 1856 = 7.66 GFLOP</code>, <code>AI = 3.1 FLOP/B</code> ≪ BF16 ridge (<code>18.95</code>) → <strong>Memory-BW-bound</strong>. 1-socket floors: EMR <code>8.42 ms</code> (<code>291.3 GB/s</code>), GNR-AP <code>3.89 ms</code> (<code>630.7 GB/s</code>). Measured: <strong>EMR <code>8.93 ms</code> (<code>266 GB/s</code>, <code>91%</code> DRAM, <code>5.6×</code> vs PyTorch)</strong>; <strong>GNR-AP <code>4.09 ms</code> (<code>591 GB/s</code>, <code>94%</code> STREAM, <code>220×</code> vs PyTorch, <code>2.2×</code> EMR)</strong>.</li>
+<li><strong>Optimizations done:</strong> One-time VNNI2 weight prepacking (<code>[E, N/32, K/2, 32, 2]</code>), single <code>#pragma omp parallel</code> region fusing token gather + <code>w1</code> + AVX-512 <code>relu2</code> + <code>w2</code> + weighted reduce, adaptive AVX-512-BF16 <code>_mm512_dpbf16_ps</code> <code>tinygemm</code> (<code>m_size ≤ 4</code>) vs. AMX <code>cpublas::brgemm</code> (<code>m_size &gt; 4</code>), and adaptive expert-grouped persistent L1 scratch (<code>tls_ic1_pool</code>, <code>+39%</code> when <code>num_mb ≥ 2 × threads</code>).</li>
+<li><strong>Why headroom remains:</strong> Only <code>6–9%</code> below 1-socket DRAM ceiling on both EMR and GNR-AP (and <code>95.2%</code> of Intel&#x27;s upstream <code>sgl_kernel.fused_experts_cpu</code> at <code>282 GB/s</code>), due to scattered streaming across ~120 distinct 20 MB experts.</li>
+<li><strong>Mitigation options:</strong> Nothing material remains in BF16. The only way to go faster is halving weight bytes via <strong>opt-in INT8 <code>W8A16</code></strong> (Section 2 below, <code>+1.62–1.85×</code> on EMR).</li>
+</ol>
+<h4 class="kernel-title">K3 · <code>mamba2_selective_state_update_cpu</code> (<code>M = 64</code> Decode, FP32 SSM State)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> At <code>M = 64</code> (<code>H = 64, D = 64, N = 128</code>), FP32 state R+W = <code>64 × 64 × 64 × 128 × 4 B × 2 = 268.4 MB</code>, <code>5</code> FLOPs/element (<code>AI = 0.625 FLOP/B</code>) → <strong>Memory-BW-bound</strong>. 1-socket floors: EMR <code>0.92 ms</code> DRAM (fits inside EMR&#x27;s <code>320 MB</code> L3), GNR-AP <code>0.43 ms</code> (<code>630.7 GB/s</code>). Measured: <strong>EMR <code>0.39 ms</code> (<code>684 GB/s</code>, L3-assisted <code>100%</code>)</strong>; <strong>GNR-AP <code>0.64 ms</code> (<code>421 GB/s</code>, <code>67%</code>, <code>58.7×</code> vs PyTorch)</strong>.</li>
+<li><strong>Optimizations done:</strong> Single-pass AVX-512 C++ kernel parallelized with <code>collapse(2) schedule(static)</code> over <code>(M, head)</code> that computes <code>dt/dA</code>, updates <code>state[d, n]</code> in place, and accumulates <code>y[d]</code> in ZMM registers in one read+write pass.</li>
+<li><strong>Why headroom remains:</strong> On EMR, already <strong>at ceiling</strong> (L3-assisted). On GNR-AP 128c (<code>67%</code>), buffers allocated on SNC domain 0 forced remote cross-chiplet traffic for threads on SNC domains 1–2 plus 128-thread barrier overhead.</li>
+<li><strong>Mitigation options:</strong> On GNR-AP, run <strong>1 replica per SNC-3 domain (<code>40–42c, --membind=0..5</code>)</strong> where K3 hits <strong><code>328 GB/s</code> (<code>&gt;100%</code> of the <code>222 GB/s</code> local domain DRAM)</strong> with zero remote traffic.</li>
+</ol>
+<h4 class="kernel-title">Donor · <code>weight_packed_linear</code> (<code>M = 64</code> Decode &amp; <code>M = 1024</code> Prefill, <code>2688 → 10304</code>)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> Weight bytes = <code>10304 × 2688 × 2 B = 55.4 MB</code> (<code>≤ 320 MB</code> L3). At <code>M = 64</code>, <strong>Memory/L3-bound</strong>; at <code>M = 1024</code>, <code>AI = 674 FLOP/B</code> → <strong>BF16 AMX Compute-bound</strong>. Measured: <strong>EMR <code>0.178 ms</code> (<code>321 GB/s</code>, L3 <code>100%</code>)</strong> @ <code>M = 64</code> and <strong><code>49.5 TF/s</code></strong> @ <code>M = 1024</code>; <strong>GNR-AP <code>0.094 ms</code> (<code>592 GB/s</code>, <code>94%</code>)</strong> @ <code>M = 1</code> and <code>34.3 TF/s</code> @ <code>M = 1024</code>.</li>
+<li><strong>Optimizations done:</strong> Reused prepacked VNNI2 <code>sgl_kernel.weight_packed_linear</code> (verified at ceiling; no rewrite needed).</li>
+<li><strong>Why headroom remains:</strong> Minimal on both platforms (<code>94–100%</code> of DRAM/L3 ceiling at decode).</li>
+<li><strong>Mitigation options:</strong> None needed in BF16.</li>
+</ol>
+<h4 class="kernel-title">K4 · <code>mamba2_gated_rmsnorm_cpu</code> (<code>M = 1024</code> Prefill, <code>D = 4096, group_size = 512</code>)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> At <code>M = 1024</code>, bytes = <code>1024 × 4096 × 2 B × 3 (read x, z; write y) = 25.17 MB</code>, <code>AI ≈ 2 FLOP/B</code> → <strong>Memory-BW-bound</strong> (floors: EMR <code>86.4 µs</code>, GNR-AP <code>39.9 µs</code>). Measured: <strong>EMR <code>72.8 µs</code> (<code>346 GB/s</code>, L3 <code>100%</code>, <code>30.8×</code>)</strong>; <strong>GNR-AP <code>67.9 µs</code> (<code>371 GB/s</code>, <code>59%</code>, <code>34.1×</code>)</strong>.</li>
+<li><strong>Optimizations done:</strong> Single-pass stack-buffered (<code>u[512]</code> L1-resident) AVX-512 fusion of <code>x * silu(z)</code> (inlined Cephes <code>avx512_exp_ps</code>) and group-RMSNorm, eliminating 4–5 eager DRAM intermediates.</li>
+<li><strong>Why headroom remains:</strong> GNR-AP is faster in absolute µs (<code>67.9</code> vs <code>72.8 µs</code>); its lower <code>%</code> (<code>59%</code>) is due to GNR&#x27;s <code>2.16×</code> higher <code>631 GB/s</code> denominator plus 128-thread cross-SNC barrier overhead on a <code>25 MB</code> working set.</li>
+<li><strong>Mitigation options:</strong> Pinning inside 1 SNC-3 domain (<code>42c</code>) removes cross-chiplet barriers (<code>154 GB/s</code> = <code>70%</code> of local <code>222 GB/s</code> domain); nothing further needed in BF16.</li>
+</ol>
+<h4 class="kernel-title"><code>causal_conv1d_fwd</code> (<code>M = 1024</code> Prefill, <code>C = 6144, k = 4, silu</code>)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> At <code>M = 1024</code>, bytes = <code>1024 × 6144 × 2 B × 2 (read x, write y) = 25.17 MB</code> → <strong>Memory-BW-bound</strong> (floors: EMR <code>86.4 µs</code>, GNR-AP <code>39.9 µs</code>). Measured: <strong>EMR <code>101.5 µs</code> (<code>248 GB/s</code>, <code>85%</code> DRAM, <code>sgl_kernel</code> BF16 VNNI donor)</strong>; <strong>GNR-AP <code>104.7 µs</code> (<code>240 GB/s</code>, <code>38%</code>, our AVX-512 kernel = <code>1.50×</code> faster than <code>sgl_kernel</code> donor)</strong>.</li>
+<li><strong>Optimizations done:</strong> Audited <code>sgl_kernel</code> donor (BF16 VNNI <code>vdpbf16ps</code>) and authored tiled <code>32×64</code> prepacked AVX-512 <code>causal_conv1d_fwd_avx512_cpu</code> with fused <code>conv_states</code> update and full <code>has_initial_state = True</code> support (missing in upstream <code>conv.cpp:367</code>). Non-temporal stores tested slower (<code>195 µs</code>) because the <code>12.6 MB</code> output is L3-resident.</li>
+<li><strong>Why headroom remains:</strong> On EMR, <code>85%</code> DRAM is near ceiling (residual is cold-output RFO + 2nd OMP <code>update_conv_state</code> region in <code>conv.cpp</code>). On GNR-AP (<code>38%</code>), <code>25 MB</code> across 128 cores spans 3 SNC domains and is dispatch/barrier-limited against <code>631 GB/s</code>.</li>
+<li><strong>Mitigation options:</strong> Already at ceiling on EMR; on GNR-AP, SNC-3-local <code>40c</code> DP replicas eliminate cross-chiplet barriers (<code>&lt; 0.1%</code> of total E2E prefill time).</li>
+</ol>
+<h4 class="kernel-title">K2b · <code>mamba2_chunk_scan_bf16_amx_cpu</code> (<code>M = 1024</code> Prefill, <code>chunk = 128</code>, BF16 AMX + FP32 State)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> At <code>M = 1024</code> (<code>H = 64, D = 64, N = 128</code>), <code>FLOPs ≈ 1024 × 64 × (2·128·128 + 2·128·64 + 4·128·64) = 5.37 GFLOP</code> (<code>21.47 GFLOP</code> at <code>M = 4096</code>), L2-resident <code>32 KB</code> state → <strong>Compute-bound</strong> (FP32 floors: EMR <code>1.39 ms</code>, GNR-AP <code>2.78 ms</code> at <code>M=4096</code>). Measured: <strong>EMR <code>1.67 ms</code> (<code>3,208 GF/s</code>, <code>83%</code> FP32 peak, <code>5.53×</code> vs FP32 SGEMM)</strong>; <strong>GNR-AP <code>11.75 ms</code> @ <code>M = 4096</code> (<code>1,827 GF/s</code>, <code>24%</code> 128c FP32 peak, <code>1.44×</code> vs FP32 SGEMM)</strong>, <code>cos = 0.9999998</code>.</li>
+<li><strong>Optimizations done:</strong> Parallelized over <code>(seq, head)</code> with L2-resident FP32 state, upgraded all 4 chunk contractions to BF16 AMX <code>cpublas::brgemm</code> with FP32 accumulation (exact FP32 SGEMM fallback for non-16-aligned tails), and vectorized FP32→BF16 conversion and causal <code>exp</code> decay with AVX-512 intrinsics.</li>
+<li><strong>Why headroom remains:</strong> Per-chunk transposed VNNI2 packing (<code>B_buf^T</code>, <code>cur_state^T</code>) is still scalar; on GNR-AP 128c, <code>256</code> tasks across <code>128</code> cores leaves only 2 tasks/core against a <code>2×</code> higher 128c denominator.</li>
+<li><strong>Mitigation options:</strong> Vectorize transposed VNNI2 packing with AVX-512 16×16 transpose or keep <code>B</code>/<code>C</code> natively BF16 end-to-end (<code>K2b</code> is <code>&lt; 5%</code> of E2E prefill time).</li>
+</ol>
+<hr>
+<h2>Section 2 — Opt-In INT8 (<code>W8A16</code> Routed MoE, <code>NEM3_CPU_MOE_W8A16=1</code>)</h2>
+<p>Quantizes only the 23 routed <code>relu2</code> MoE layers (<code>93%</code> of weights: <code>58.75 → 29.38 GB</code>) via calibration-free per-channel symmetric INT8 while keeping Mamba-2 (FP32 state), GQA attention, norms, and router in native BF16/FP32. (<code>W8A16</code> passed 200-Q GSM8K on H200 at <code>87.50%</code>, <code>-1.00 pp</code>, <code>0</code> invalid; <code>W8A8</code> was rejected at <code>78.0%</code> due to <code>relu2</code> activation outliers.)</p>
+<div class="chart-card"><img src="images/8dd0ae2dbdc725073d6eafdc1a5de375629a2db6a8ebba48a7ba305e46aaaebe/docs/plots/nem3_int8_w8a16_emr_gnr_v1.png" alt="Section 2 (INT8 W8A16 MoE) — K1 Latency &amp; Speedup vs. BF16 (M = 1..64)"></div>
+<h4 class="kernel-title">K1-W8A16 · <code>relu2_fused_moe_w8a16_cpu</code> (<code>M = 1..64</code> Decode)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> Halves routed MoE DRAM bytes (<code>2.45 → 1.23 GB</code> @ <code>M = 64</code>), cutting the 1-socket DRAM floor by <code>2×</code> (EMR <code>4.21 ms</code>, GNR-AP <code>1.95 ms</code>). Measured: <strong>EMR <code>0.22 / 0.92 / 2.70 / 4.42 / 5.62 ms</code></strong> across <code>M = 1/4/16/32/64</code> (<strong><code>1.62–1.85×</code></strong> faster than BF16; <code>931.3 tok/s</code> E2E <code>TP=2</code> decode = <strong><code>1.67×</code></strong> vs BF16); <strong>GNR-AP <code>0.16 / 0.50 / 1.59 / 2.90 / 3.68 ms</code></strong> (<strong><code>1.77–2.44×</code></strong> at <code>M = 1..4</code>, <code>1.11–1.30×</code> at <code>M = 16..64</code>), <code>cos = 0.999913</code>.</li>
+<li><strong>Optimizations done:</strong> One-time per-channel symmetric <code>int8_t</code> VNNI2 quantization + FP32 scale extraction at load (<code>quantize_pack_w8a16_vnni2_3d</code>), in-register AVX-512 <code>int8 → int32 → fp32 → bf16</code> dequant fused into <code>tinygemm</code> (<code>m_size ≤ 4</code>) and tile-dequant before AMX <code>brgemm</code> (<code>m_size &gt; 4</code>), with per-channel scale applied once in the epilogue.</li>
+<li><strong>Why headroom remains:</strong> On EMR (<code>74–94%</code> DRAM), <code>W8A16</code> is near its <code>2×</code> BW ceiling. On GNR-AP (<code>52–76%</code> STREAM at <code>M = 16..64</code>), the 4-instruction <code>int8 → bf16</code> software unpack loop becomes instruction-rate-bound against GNR&#x27;s <code>2.16×</code> faster MRDIMM-8800.</li>
+<li><strong>Mitigation options:</strong> On GNR-AP, reaching the full <code>2×</code> INT8 speedup at <code>M ≥ 16</code> requires native AMX-INT8 <code>TDPBSSD</code> (<code>W8A8</code>), which needs SmoothQuant / group-scaled activations to tame <code>relu2</code>&#x27;s positive outliers.</li>
+</ol>
+  <div class="section-divider">Part II — End-to-End Wall-Time &amp; Accuracy Sign-Off</div>
+  <h1>Nemotron-Labs-Cascade-3-30B-A3B — End-to-End CPU Wall-Time &amp; Accuracy (EMR &amp; GNR-AP)</h1>
+<div class="meta-box"><strong>Model &amp; Precision:</strong> <code>nvidia/Nemotron-Labs-Cascade-3-30B-A3B</code> (<code>NemotronHForCausalLM</code>, 63.16 GB <strong>Native BF16</strong> + opt-in <strong>INT8 <code>W8A16</code></strong> MoE, FP32 Mamba-2 SSM state, 52 layers: 23 Mamba-2 + 23 ReLU² MoE + 6 NoPE GQA; zero <code>sglang/</code> fork, <code>eager == 0</code>)<br><strong>Companion Page:</strong> <a href="nemotron-cascade3-kernel-performance.md">Standalone Kernel Performance (BF16 &amp; INT8)</a> · <strong>Launcher:</strong> <a href="../plugin/intel_cpu_models/nem3_cpu_preset.sh">nem3_cpu_preset.sh</a></div>
+<hr>
+<h2>1. End-to-End Measured vs. Roofline: EMR vs. GNR-AP (<code>S ≈ 1024, G = 64</code>)</h2>
+<div class="chart-card"><img src="images/97b4b60f1abcc09e6176a59bc316c1557cc1edf026de9bdfb00954e23181f0f2/docs/plots/nem3_e2e_emr_vs_gnr_v4.png" alt="Nemotron-Labs-Cascade-3-30B-A3B — End-to-End Throughput: EMR vs. GNR-AP"></div>
+<table><thead><tr><th>Platform &amp; Config (<code>S ≈ 1024, G = 64</code>, <code>eager == 0</code>, <code>4/4</code> H200 parity)</th><th>Prefill <code>B=32/rep</code></th><th>Decode <code>B=32/rep</code> (TPOT)</th><th>Decode <code>B=1</code> (TPOT)</th><th>Artifact</th></tr></thead><tbody>
+<tr><td><strong>EMR BF16 · <code>TP=1</code></strong> (1 socket, 32c, 2-node mean)</td><td><code>1,745 tok/s</code> (<code>98%</code> roof)</td><td><code>383.5 tok/s</code> (<code>83.9 ms</code>)</td><td><code>21.6 tok/s</code> (<code>46.2 ms</code>)</td><td><a href="../plugin/validate/nemotron_cascade3/results/cpu_bringup_441211.json">441211</a>, <a href="../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp1_rep2_441235.json">441235</a></td></tr>
+<tr><td><strong>EMR BF16 · <code>TP=2</code></strong> (2 sockets, 64c, K2b AMX, 2-node mean)</td><td><code>3,013 tok/s</code> (<code>84%</code> roof)</td><td><code>558.1 tok/s</code> (<code>57.6 ms</code>)</td><td><code>28.4 tok/s</code> (<code>35.2 ms</code>)</td><td><a href="../plugin/validate/nemotron_cascade3/results/cpu_e2e_tp2_amx_441242.json">441242</a>, <a href="../plugin/validate/nemotron_cascade3/results/cpu_e2e_final_tp2_441276.json">441276</a></td></tr>
+<tr><td><strong>EMR Opt-In <code>W8A16</code> · <code>TP=2</code></strong> (2 sockets, 64c, <code>29.4 GB</code> MoE)</td><td><code>2,624 tok/s</code></td><td><strong><code>931.3 tok/s</code></strong> (<code>34.4 ms</code>, <strong><code>1.67×</code></strong> BF16)</td><td><strong><code>30.5 tok/s</code></strong> (<code>32.8 ms</code>)</td><td><a href="../plugin/validate/nemotron_cascade3/results/cpu_e2e_w8a16_tp2_441364.json">441364</a></td></tr>
+<tr><td><strong>GNR-AP BF16 · <code>1-SNC3</code></strong> (<code>1/6th</code> node, 40c, <code>--membind=0</code>)</td><td><code>1,756 tok/s</code></td><td><code>358.9 tok/s</code> (<code>89.2 ms</code>)</td><td><code>20.5 tok/s</code> (<code>48.7 ms</code>)</td><td><a href="../plugin/validate/nemotron_cascade3/results/gnr_e2e_snc1_tp1_442200.json">442200</a></td></tr>
+<tr><td><strong>GNR-AP BF16 · <code>2×DP</code></strong> (2 sockets, 240c interleaved)</td><td><code>3,190 tok/s</code></td><td><code>833.5 tok/s</code> (<code>77 ms</code>, <strong><code>1.49×</code></strong> EMR TP2)</td><td><code>19.4 tok/s</code>/rep</td><td><a href="../plugin/validate/nemotron_cascade3/results/gnr_e2e_dp2_rank0_442218.json">442218</a></td></tr>
+<tr><td><strong>GNR-AP BF16 · <code>6× SNC-3 DP</code></strong> (full node, 6×40c=240c, 24 MRDIMM ch)</td><td><strong><code>10,290 tok/s</code></strong> (<strong><code>3.42×</code></strong> EMR TP2)</td><td><strong><code>2,121.6 tok/s</code></strong> (<code>90.5 ms</code>, <strong><code>3.80×</code></strong> EMR TP2)</td><td>—</td><td><a href="../plugin/validate/nemotron_cascade3/results/gnr_e2e_dp6_snc0_442220.json">442220</a></td></tr>
+</tbody></table>
+<hr>
+<h2>2. Gap Attribution &amp; Recommendations</h2>
+<ul>
+<li><strong>Why GNR-AP <code>6× SNC-3 DP</code> (<code>2,122 tok/s</code>) beats <code>2×DP</code> (<code>833 tok/s</code>) by <code>2.55×</code>:</strong> Each of GNR-AP&#x27;s 6 SNC-3 chiplets has <code>256 GB</code> local RAM and <code>210–222 GB/s</code> local MRDIMM-8800 BW, easily fitting the <code>63.2 GB</code> BF16 model (<code>&gt;170 GB</code> headroom/domain). Pinning 1 replica strictly inside each SNC-3 domain (<code>40c, --membind=0..5</code>) eliminates all cross-chiplet OMP barriers and delivers near-linear <code>5.91×</code> scaling (<code>358.9 → 2,121.6 tok/s</code>).</li>
+<li><strong>Single-stream latency (<code>B=1</code> decode <code>21.6 → 30.5 tok/s</code>):</strong> Dispatch/barrier-bound across 52 layers (115+ OMP fork-join barriers/token). <strong>Recommendation:</strong> fuse Mamba-2 <code>in_proj → conv1d_update → selective_state_update → gated_rmsnorm → out_proj</code> into one cooperative C++ OpenMP region per layer.</li>
+</ul>
+<hr>
+<h2>3. Accuracy Sign-Off (Identical Checkpoint vs. <code>1× H200</code> <code>sglang:v0.5.20</code>)</h2>
+<table><thead><tr><th>Benchmark</th><th>1× H200 GPU Oracle</th><th>EMR CPU Optimized (<code>TP=2</code>, <code>eager == 0</code>)</th><th>Delta &amp; McNemar Pairing</th><th>Status</th></tr></thead><tbody>
+<tr><td>4-Prompt Greedy + Axis-3 (<code>B1==B4</code>)</td><td>4/4 reference</td><td><strong>4/4 exact char-for-char</strong> (EMR &amp; GNR-AP)</td><td><code>0</code> diffs</td><td><strong>PASS</strong></td></tr>
+<tr><td><strong>Route B:</strong> Full <strong>1,319-Q GSM8K</strong> (<code>B=32</code>, BF16)</td><td><strong><code>1,174/1,319</code> (<code>89.01%</code>)</strong>, <code>0</code> inv</td><td><strong><code>1,167/1,319</code> (<code>88.48%</code>)</strong>, <code>0</code> inv</td><td><code>-0.53 pp</code> (<code>42</code> vs <code>35</code>, <code>p = 0.49</code>)</td><td><strong>PASS</strong></td></tr>
+<tr><td><strong>Route B:</strong> Full <strong>198-Q GPQA</strong> (<code>thinking=False</code>, BF16)</td><td><strong><code>96/198</code> (<code>48.49%</code>)</strong>, <code>7</code> inv</td><td><strong><code>95/198</code> (<code>47.98%</code>)</strong>, <code>8</code> inv</td><td><code>-0.51 pp</code> (<code>26</code> vs <code>25</code>, <code>p = 1.00</code>)</td><td><strong>PASS</strong></td></tr>
+<tr><td><strong>Route A:</strong> Full <strong>198-Q GPQA</strong> (<code>thinking=True, 16K</code>, greedy)</td><td><strong><code>137/192</code> (<code>71.35%</code>)</strong></td><td><strong><code>145/198</code> (<code>73.23%</code>)</strong> (<code>139/192 = 72.40%</code>)</td><td><code>+1.04 pp</code> (CPU ≥ GPU)</td><td><strong>PASS</strong></td></tr>
+<tr><td><strong>Route A:</strong> Full <strong>198-Q GPQA</strong> (<code>thinking=True, 32K, T=1.0, p=0.95</code>)</td><td><strong><code>148/198</code> (<code>74.75%</code>)</strong>, <code>0</code> inv (<code>34</code> &gt;32K)</td><td><strong><code>145/198</code> (<code>73.23%</code>)</strong>, <code>0</code> inv (<code>35</code> &gt;32K)</td><td><code>-1.52 pp</code> (<code>20</code> vs <code>17</code>, <strong><code>p = 0.74</code></strong>)</td><td><strong>PASS</strong></td></tr>
+<tr><td><strong>Opt-In <code>W8A16</code> INT8 MoE</strong> (200-Q GSM8K screen)</td><td><code>177/200</code> (<code>88.50%</code>) BF16</td><td><code>175/200</code> (<code>87.50%</code>) <code>W8A16</code> (<code>W8A8</code>: <code>78.0%</code> REJECT)</td><td><code>-1.00 pp</code>, <code>0</code> inv</td><td><strong>PASS</strong></td></tr>
+</tbody></table>
 </body>
 </html>

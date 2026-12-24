@@ -2,39 +2,138 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>GLM-5.3-Flash — CPU Performance Charts (EMR &amp; GNR-AP)</title>
+<title>GLM-5.3-Flash — CPU Performance (Kernels &amp; E2E)</title>
 <style>
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 1180px; margin: 24px auto; padding: 0 20px; color: #0f172a; background: #f8fafc; }
-  h1 { margin-bottom: 6px; }
-  .sub { color: #475569; margin-bottom: 24px; }
-  .card { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 18px; margin-bottom: 22px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
-  .card h2 { margin-top: 0; font-size: 1.15rem; }
-  img { width: 100%; height: auto; border-radius: 6px; display: block; }
-  a { color: #0284c7; text-decoration: none; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 1180px; margin: 24px auto; padding: 0 22px 48px; color: #0f172a; background: #f8fafc; line-height: 1.55; }
+  nav { background: #0f172a; color: #fff; padding: 12px 18px; border-radius: 10px; margin-bottom: 22px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  nav a { color: #7dd3fc; text-decoration: none; font-weight: 600; font-size: 0.94rem; }
+  nav a.active { color: #ffffff; text-decoration: underline; }
+  h1 { font-size: 1.65rem; margin: 18px 0 10px; border-bottom: 2px solid #cbd5e1; padding-bottom: 6px; }
+  h2 { font-size: 1.3rem; margin: 24px 0 10px; color: #0369a1; }
+  h3 { font-size: 1.08rem; margin: 18px 0 8px; color: #0f172a; }
+  h4.kernel-title { font-size: 1.02rem; margin: 18px 0 6px; padding: 8px 12px; background: #e0f2fe; border-left: 4px solid #0284c7; border-radius: 4px; color: #0c4a6e; }
+  .meta-box { background: #ffffff; border: 1px solid #cbd5e1; border-left: 4px solid #0f766e; border-radius: 6px; padding: 10px 14px; margin: 10px 0 16px; font-size: 0.92rem; color: #334155; }
+  .chart-card { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px; margin: 12px 0 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .chart-card img { width: 100%; height: auto; display: block; border-radius: 4px; }
+  ol.four-part { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 18px 12px 34px; margin: 0 0 14px; }
+  ol.four-part li { margin-bottom: 6px; }
+  ul { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 18px 12px 32px; margin: 8px 0 16px; }
+  ul li { margin-bottom: 6px; }
+  table { width: 100%; border-collapse: collapse; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; margin: 12px 0 18px; font-size: 0.9rem; }
+  th { background: #f1f5f9; color: #0f172a; text-align: left; padding: 9px 10px; border-bottom: 2px solid #cbd5e1; }
+  td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; }
+  tr:hover td { background: #f8fafc; }
+  code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 0.88em; color: #0f172a; }
+  a { color: #0284c7; }
+  hr { border: 0; border-top: 1px solid #cbd5e1; margin: 26px 0; }
+  .section-divider { margin: 34px 0 18px; padding: 10px 16px; background: #0f172a; color: #fff; border-radius: 8px; font-size: 1.15rem; font-weight: 700; }
 </style>
 </head>
 <body>
-  <h1>GLM-5.3-Flash — CPU Performance Charts (EMR &amp; GNR-AP)</h1>
-  <p class="sub">Direct GitHub Pages viewer (no Camo/raw proxy). Companion docs:
-    <a href="https://github.com/bharat-kaul/sglang-cpu-opt/blob/nemotron-cascade3-pilot/docs/glm5-kernel-performance-journey.md">Standalone Kernels</a> ·
-    <a href="https://github.com/bharat-kaul/sglang-cpu-opt/blob/nemotron-cascade3-pilot/docs/glm5-end-to-end-performance.md">End-to-End Wall-Time &amp; Accuracy</a> ·
-    <a href="./dsv4.html">DSv4 Charts</a> ·
-    <a href="./nemotron-cascade3.html">Nemotron-Cascade-3 Charts</a>
-  </p>
-
-  <div class="card">
-    <h2>1A. Standalone Kernel Roofline Efficiency Across M = 1..64 (EMR, Native FP8/BF16)</h2>
-    <img src="images/ea8e7531f0fe6fc52ae3c4203a8e0d2d69193cd90e53146835152f3ac1bacbc0/docs/plots/glm5/glm5_fp8_eff_msweep_v1.png" alt="GLM-5.3 M=1..64 efficiency line chart">
-  </div>
-
-  <div class="card">
-    <h2>1B. Standalone Kernel Efficiency at [M=64] (EMR Cold-Cache Streaming)</h2>
-    <img src="images/f055d50447999caa9b32921bfc9fd928ed8809dd6d264a075fd7075d8d0d8406/docs/plots/glm5/glm5_fp8_best_emr_v1.png" alt="GLM-5.3 M=64 bar chart">
-  </div>
-
-  <div class="card">
-    <h2>2. End-to-End Decode Throughput: EMR vs. GNR-AP (FP8, Opt-In W8A8 INT8-G128, Lossless BF16 DP6+EP6)</h2>
-    <img src="images/20b77afa4cb9bae99a0342056619416862ba86a584fdee80bd9e42f25670c538/docs/plots/glm5/glm5_e2e_emr_vs_gnr_v1.png" alt="GLM-5.3 E2E EMR vs GNR-AP chart">
-  </div>
+  <nav><strong>sglang-cpu-opt</strong> <a href="./dsv4.html">DSv4-Flash</a> · <a href="./glm5.html" class="active">GLM-5.3-Flash</a> · <a href="./nemotron-cascade3.html">Nemotron-Cascade-3</a> · <a href="https://github.com/bharat-kaul/sglang-cpu-opt/blob/nemotron-cascade3-pilot/docs/glm5-kernel-performance-journey.md">GitHub Kernels MD</a> · <a href="https://github.com/bharat-kaul/sglang-cpu-opt/blob/nemotron-cascade3-pilot/docs/glm5-end-to-end-performance.md">GitHub E2E MD</a></nav>
+  <div class="section-divider">Part I — Standalone CPU Kernel Performance (with 4-Part Per-Kernel Breakdown)</div>
+  <h1>GLM-5.3-Flash — Standalone CPU Kernel Performance (Native FP8/BF16 &amp; Opt-In INT8)</h1>
+<div class="meta-box"><strong>Model:</strong> <code>GLM-5.3-Flash</code> (45 layers: 34 KDA + 11 MLA, 42 MoE layers × 288 FP8 routed experts + shared expert, 3 dense layers, <code>H = 4096</code>)<br><strong>Target (1 Socket):</strong> <strong>EMR</strong> (<code>Xeon 8592+</code>, 64c, 8-ch DDR5-5600; standalone calibration <code>184.0 GB/s</code> streaming / <code>17.59 TF/s</code> BF16 library rate, job <code>406478</code>; GNR-AP paired standalone sweep queued)<br><strong>Operating-Point Convention:</strong> Every kernel uses <strong><code>M</code> = tokens processed by the kernel</strong> (<code>M = 1..64</code> cold-cache 3-process medians; bar chart at <strong><code>[M=64]</code></strong>).<br><strong>Companion Page:</strong> <a href="glm5-end-to-end-performance.md">End-to-End Wall-Time &amp; Accuracy</a> · <strong>Full Historical Wave Log:</strong> <a href="archive/verbose-pre-template/glm5-kernel-performance-journey.md">archive</a></div>
+<hr>
+<h2>Section 1 — Native FP8 / BF16 (Default Serving Path)</h2>
+<h3>1A. Kernel Roofline Efficiency Across <code>M = 1..64</code> (Line Graph, EMR)</h3>
+<div class="chart-card"><img src="images/ea8e7531f0fe6fc52ae3c4203a8e0d2d69193cd90e53146835152f3ac1bacbc0/docs/plots/glm5/glm5_fp8_eff_msweep_v1.png" alt="Section 1 (FP8/BF16) — GLM-5.3 Kernel Roofline Efficiency Across M = 1..64 (EMR)"></div>
+<h3>1B. Kernel Efficiency vs. Roofline at <code>[M=64]</code> (Decode | Prefill, EMR)</h3>
+<div class="chart-card"><img src="images/f055d50447999caa9b32921bfc9fd928ed8809dd6d264a075fd7075d8d0d8406/docs/plots/glm5/glm5_fp8_best_emr_v1.png" alt="Section 1 (FP8/BF16) — GLM-5.3 Kernel Efficiency at M = 64 (EMR)"></div>
+<h3>1C. Per-Kernel Deep Dives (Native FP8 / BF16, EMR <code>[M=64]</code>)</h3>
+<h4 class="kernel-title">1 · <code>kda-convolution-gates</code> (<code>[M=64]</code> Decode, 34 KDA Layers)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> Active FP32 temporal state + 3-tap BF16 conv history R+W = <code>64 × 2 × (4·64·128² + 2·3·24576) = 555.7 MB</code> → <strong>Memory-BW-bound</strong> (modeled floor <code>3.02 ms</code> at <code>184.0 GB/s</code>). Measured: <strong>EMR <code>17.95 ms</code> (<code>16.8%</code> modeled roof, <code>7.03×</code> vs. frozen <code>126.23 ms</code>)</strong>; GNR-AP standalone sweep queued (in E2E TP4, GNR KDA beats EMR by <code>1.46–1.48×</code>).</li>
+<li><strong>Optimizations done:</strong> Native C++ strided decode kernel (<code>_glm5_native_kda</code>) fusing 3-tap causal conv1d update, exponential decay gates, and in-place temporal state update with selected thread dispatch.</li>
+<li><strong>Why headroom remains:</strong> Non-contiguous strided state-pool slot indexing and per-head OpenMP scheduling overhead keep effective bandwidth below contiguous DRAM Triad.</li>
+<li><strong>Mitigation options:</strong> Contiguous batch-local state packing for high-<code>M</code> decode and scoping KDA to <code>16</code> threads/rank (eliminated <code>libgomp</code> barrier inflation in E2E).</li>
+</ol>
+<h4 class="kernel-title">2 · <code>kda-decode-recurrence</code> (<code>[M=64]</code> Full Layer-0 KDA Decode Caller)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> Seven BF16 projections (<code>272.6 MB</code> weights) + <code>M = 64</code> state R+W (<code>555.7 MB</code>) = <code>828.3 MB</code> → <strong>Memory-BW-bound</strong> (modeled floor <code>4.52 ms</code>). Measured: <strong>EMR <code>51.28 ms</code> (<code>8.8%</code> modeled roof, <code>3.22×</code> vs. frozen <code>165.11 ms</code>)</strong>.</li>
+<li><strong>Optimizations done:</strong> Fused KDA BF16 projections, native C++ decode recurrence + gated RMSNorm fusion, and eliminating Python/ATen intermediate allocations.</li>
+<li><strong>Why headroom remains:</strong> Modeled floor omits nonlinear gate math, strided pool gathers, and multiple OpenMP region transitions across the 7 projections + recurrence.</li>
+<li><strong>Mitigation options:</strong> Cooperative single-region C++ fusion across <code>in_proj → conv → recurrence → gated_rmsnorm → out_proj</code> (the remaining E2E B1 latency lever).</li>
+</ol>
+<h4 class="kernel-title">3 · <code>native-linear</code> (<code>[M=64]</code> Packed FP8 <code>4096 × 12288</code> Linear)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> Packed FP8 weight + block-128 scales + BF16 I/O = <code>51.4 MB</code> (<code>6.44 GFLOP</code>) → <strong>Compute/dequant-bound</strong> (modeled floor <code>0.366 ms</code> at <code>17.59 TF/s</code> BF16). Measured: <strong>EMR <code>2.45 ms</code> (<code>14.9%</code> modeled roof, <code>3.55×</code> vs. frozen <code>8.70 ms</code>; <code>3.13×</code> at <code>M=32</code>)</strong>.</li>
+<li><strong>Optimizations done:</strong> <code>block64</code> packed FP8 GEMM (<code>fp8_mm_block64</code>) with AVX-512 <code>_mm512_dpbf16_ps</code> fast path for <code>rows ≤ 4</code> and parallel-across-experts MoE (<code>moe_parexp_tp2</code>).</li>
+<li><strong>Why headroom remains:</strong> Intel Xeon AMX has <strong>no native FP8 tile</strong> — software <code>decode_vec</code> (FP8→BF16 unpack) caps instruction throughput well below native BF16 AMX peak on both EMR and GNR-AP.</li>
+<li><strong>Mitigation options:</strong> Eliminate software FP8 unpack via <strong>Opt-In Group-128 <code>W8A8</code> AMX-INT8 (<code>TDPBSSD</code>)</strong> (Section 2 below) or <strong>Lossless BF16 <code>DP6+EP6</code></strong> on GNR-AP (<code>1.92×</code> E2E over EMR FP8).</li>
+</ol>
+<h4 class="kernel-title">4 · <code>clamped-activation-quantization</code> (<code>[M=64]</code> Fused SwiGLU + FP8 Quant, <code>I = 2048</code>)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> Logical I/O bytes = <code>64 × (5·2048 + 64) = 0.66 MB</code> → <strong>Dispatch/L2-latency-bound</strong> (modeled floor <code>3.6 µs</code>). Measured: <strong>EMR <code>208 µs</code> (<code>1.7%</code> modeled roof, <code>33.5×</code> vs. frozen <code>6.98 ms</code>; <code>9.9–83.0×</code> across shapes)</strong>.</li>
+<li><strong>Optimizations done:</strong> Single-pass AVX-512 fusion of clamped SwiGLU + group-128 FP8 quantization with serial fast path for <code>n_groups ≤ 256</code> (<code>M ≤ 8</code>, eliminating ~500 µs/step OMP fork-join).</li>
+<li><strong>Why headroom remains:</strong> <code>0.66 MB</code> working set is dominated by OpenMP launch/barrier latency and <code>exp</code> evaluation, not DRAM bandwidth.</li>
+<li><strong>Mitigation options:</strong> Fuse directly into the <code>w1/w3</code> MoE GEMM epilogue (<code>block64_handoff</code> already removes the intermediate DRAM round-trip).</li>
+</ol>
+<h4 class="kernel-title">5 · <code>sigmoid-gated-rmsnorm</code> (<code>[M=64]</code> KDA Gated RMSNorm, <code>D = 8192</code>)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> Reads <code>x</code> and <code>gate</code> + writes <code>y</code> (<code>6 × 64 × 8192 + 256 = 3.15 MB</code>) → <strong>Dispatch/L2-latency-bound</strong> (modeled floor <code>17.1 µs</code>). Measured: <strong>EMR <code>2.28 ms</code> (<code>0.7%</code> modeled roof, <code>5.89×</code> vs. frozen <code>13.43 ms</code>) at <code>[M=64]</code></strong>.</li>
+<li><strong>Optimizations done:</strong> Single-pass fused serial AVX-512 C++ kernel (<code>kda_gated_norm_tp</code>) eliminating 3–4 eager ATen intermediate tensors.</li>
+<li><strong>Why headroom remains:</strong> <code>3.15 MB</code> working set is dominated by serial/dispatch overhead and sigmoid <code>exp</code> evaluation rather than DRAM streaming bandwidth.</li>
+<li><strong>Mitigation options:</strong> Already fused directly into <code>kda_decode_gated_norm_tp</code> in E2E serving (removing the standalone launch).</li>
+</ol>
+<h4 class="kernel-title">6 · <code>expert-combine</code> (<code>[M=64]</code> Expert Group Gather + Combine)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> Weighted scatter/combine over top-k expert outputs (<code>5.24 MB</code> logical bytes) → <strong>Dispatch/memory-latency-bound</strong> (modeled floor <code>28.5 µs</code>). Measured: <strong>EMR <code>0.47 ms</code> (<code>6.1%</code> modeled roof, <code>23.6×</code> vs. frozen <code>11.10 ms</code>) at <code>[M=64]</code></strong>.</li>
+<li><strong>Optimizations done:</strong> Native C++ AVX-512 weighted gather/reduce replacing Python/ATen index-add loops.</li>
+<li><strong>Why headroom remains:</strong> Irregular scattered expert-to-token indexing and OpenMP launch overhead on a <code>5.2 MB</code> working set.</li>
+<li><strong>Mitigation options:</strong> Already absorbed into <code>moe_parexp_tp2</code> / <code>moe_parexp_int8_g128</code> inside one parallel region.</li>
+</ol>
+<h4 class="kernel-title">7 · <code>moe-router</code> (<code>[M=64]</code> 288-Expert FP32 Router)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> <code>64 × 4096 × 288</code> FP32 matmul + top-k (<code>5.25 MB</code>, <code>0.151 GFLOP</code>, <code>AI = 28.8 FLOP/B</code>) → <strong>FP32 Compute / latency-bound</strong> (modeled floor <code>45.9 µs</code> at <code>3.29 TF/s</code>). Measured: <strong>EMR <code>1.39 ms</code> (<code>3.3%</code> modeled roof, <code>1.12×</code> vs. frozen <code>1.56 ms</code>) at <code>[M=64]</code></strong>.</li>
+<li><strong>Optimizations done:</strong> Native C++ FP32 router contraction + fused top-k selection inside <code>moe_parexp_tp2</code>.</li>
+<li><strong>Why headroom remains:</strong> Small <code>N = 288</code> FP32 GEMM underfills 64-core parallel tiles and is replicated per TP rank.</li>
+<li><strong>Mitigation options:</strong> Scope router to single-socket/low thread count (<code>≤16t</code>) or fuse with layer-input norm to avoid extra barrier.</li>
+</ol>
+<h4 class="kernel-title">8 · <code>kda-prefill-chunk</code> (<code>[M=64]</code> Fresh Layer-0 KDA Prefill Caller)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> Seven BF16 projections (<code>272.6 MB</code>) + single final state write (<code>4.3 MB</code>) → <strong>Compute/projection-bound</strong> (modeled floor <code>1.52 ms</code>). Measured: <strong>EMR <code>116.5 ms</code> (<code>1.3%</code> modeled roof, <code>2.00×</code> vs. frozen <code>233.0 ms</code>; <code>4.29×</code> paired median on 5-request <code>M=32</code> via 4-worker per-block opt-in, job <code>409937</code>)</strong>.</li>
+<li><strong>Optimizations done:</strong> Native C++ KDA prefill with state-pool updates and 4-worker thread scoping to avoid cross-head barrier contention before restoring 16 workers for <code>out_proj</code>.</li>
+<li><strong>Why headroom remains:</strong> Per-chunk FP32 recurrence + scalar/small-tile state updates dominate over the linear projection FLOPs modeled by the optimistic floor.</li>
+<li><strong>Mitigation options:</strong> Vectorized BF16 AMX chunked contractions with FP32 state accumulation (same pattern as Nemotron K2b).</li>
+</ol>
+<hr>
+<h2>Section 2 — Opt-In INT8 (<code>Group-128 W8A8 AMX-INT8</code> MoE, <code>moe_parexp_int8_g128</code>)</h2>
+<h4 class="kernel-title"><code>moe_parexp_int8_g128</code> (<code>[M=1..64]</code> Decode, 42 Routed MoE Layers, <code>95.45%</code> Full GSM8K)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> Keeps 1-byte/weight footprint (<code>~22.7 GB</code> @ <code>M=1</code>, <code>~65.8 GB</code> @ <code>M=8</code> active) while unlocking native <strong>AMX-INT8 <code>TDPBSSD</code></strong> (<code>2×</code> BF16 tile peak, zero software FP8 unpack). Measured E2E (45L real weights): lifts <strong>EMR <code>TP=2</code> <code>B=64</code></strong> from <code>34.42 → 52.45 tok/s</code> (<strong><code>1.52×</code></strong> over EMR FP8) and <strong>GNR-AP <code>TP=4</code> <code>B=1</code></strong> to <strong><code>218.5 ms</code> (<code>4.58 tok/s</code>, <code>1.33×</code> EMR INT8 / <code>14.45×</code> vs. D0)</strong>; full 1,319-Q GSM8K = <strong><code>1,259/1,319</code> (<code>95.45%</code>, <code>+0.38 pp</code> vs. H200 FP8 oracle, job <code>433689</code>)</strong>.</li>
+<li><strong>Optimizations done:</strong> VNNI4 INT8 weight packing (<code>pack_int8_vnni4_3d</code>), <code>1×128</code> group-scaled dynamic activation quantization, and native AMX-INT8 <code>TDPBSSD</code> inside the parallel-across-experts MoE loop (<code>main</code> <code>4792641</code>), eliminating FP8&#x27;s software <code>decode_vec</code> bottleneck.</li>
+<li><strong>Why headroom remains:</strong> Dynamic per-group-128 activation quantization + per-TP-rank replicated routing still add overhead at small <code>M</code>, and <code>TP=4</code> on GNR-AP leaves 2 of 6 SNC-3 domains idle (unlike <code>DP6+EP6</code>).</li>
+<li><strong>Mitigation options:</strong> Combine <code>moe_parexp_int8_g128</code> with <strong>6-SNC <code>DP6-Attn + EP6-MoE</code></strong> on GNR-AP (unifies all 24 MRDIMM channels with native AMX-INT8 experts).</li>
+</ol>
+  <div class="section-divider">Part II — End-to-End Wall-Time &amp; Accuracy Sign-Off</div>
+  <h1>GLM-5.3-Flash — End-to-End CPU Wall-Time &amp; Accuracy (EMR &amp; GNR-AP)</h1>
+<div class="meta-box"><strong>Model &amp; Precision:</strong> <code>GLM-5.3-Flash</code> (45 layers: 34 KDA + 11 MLA, 42 MoE × 288 <strong>Native FP8</strong> routed experts + opt-in <strong>Group-128 <code>W8A8</code> AMX-INT8</strong> &amp; <strong>Lossless BF16 <code>DP6+EP6</code></strong>; zero <code>sglang/</code> fork, <code>eager == 0</code>)<br><strong>Companion Page:</strong> <a href="glm5-kernel-performance-journey.md">Standalone Kernel Performance (FP8/BF16 &amp; INT8)</a> · <strong>Full Historical Log:</strong> <a href="archive/verbose-pre-template/glm5-end-to-end-performance.md">archive</a></div>
+<hr>
+<h2>1. End-to-End Measured vs. Roofline: EMR vs. GNR-AP (<code>B = 1..64</code> Real 45L Weights)</h2>
+<div class="chart-card"><img src="images/20b77afa4cb9bae99a0342056619416862ba86a584fdee80bd9e42f25670c538/docs/plots/glm5/glm5_e2e_emr_vs_gnr_v1.png" alt="GLM-5.3-Flash — End-to-End Decode Throughput: EMR vs. GNR-AP"></div>
+<table><thead><tr><th>Platform &amp; Config (<code>eager == 0</code>, 16/16 exact Q256 tokens)</th><th><code>B=1</code> Decode</th><th><code>B=8</code> Decode</th><th><code>B=32</code> Decode</th><th><code>B=64</code> Decode</th><th>Jobs</th></tr></thead><tbody>
+<tr><td><strong>EMR D0 Baseline</strong> (<code>TP=1</code>, 16t, 7-switch)</td><td><code>0.32 tok/s</code> (<code>3,157 ms</code>)</td><td><code>0.60 tok/s</code> (<code>13,310 ms</code>)</td><td>—</td><td>—</td><td><code>425602–604</code></td></tr>
+<tr><td><strong>EMR D10 FP8 · <code>TP=2</code></strong> (64c, adaptive MoE + AVX-512 <code>dpbf16</code>)</td><td><code>3.78 tok/s</code> (<code>264.4 ms</code>, <code>11.9×</code>)</td><td><code>12.25 tok/s</code> (<code>653.1 ms</code>, <code>20.4×</code>)</td><td><code>25.46 tok/s</code></td><td><code>34.42 tok/s</code></td><td><code>429645–47</code>, <code>431526</code></td></tr>
+<tr><td><strong>EMR Opt-In <code>W8A8</code> INT8-G128 · <code>TP=2</code></strong> (64c, AMX <code>TDPBSSD</code>)</td><td><code>3.43 tok/s</code> (<code>291.4 ms</code>)</td><td><code>12.94 tok/s</code> (<code>618.5 ms</code>)</td><td><code>32.64 tok/s</code> (<code>1.28×</code>)</td><td><strong><code>52.45 tok/s</code></strong> (<strong><code>1.52×</code></strong> FP8)</td><td><code>433690</code></td></tr>
+<tr><td><strong>GNR-AP Opt-In <code>W8A8</code> INT8-G128 · <code>TP=4</code></strong> (4-SNC, <code>--membind</code>)</td><td><strong><code>4.58 tok/s</code></strong> (<code>218.5 ms</code>, <strong><code>14.4×</code></strong> D0)</td><td><code>15.78 tok/s</code> (<code>507.1 ms</code>)</td><td><code>30.11 tok/s</code></td><td><code>47.00 tok/s</code></td><td><code>433691</code></td></tr>
+<tr><td><strong>GNR-AP Lossless BF16 · <code>DP6+EP6</code></strong> (6-SNC, 24 DDR5 ch = <code>1,358 GB/s</code>)</td><td><code>3.38 tok/s</code> (<code>295.6 ms</code>)</td><td><strong><code>19.61 tok/s</code></strong> (<code>1.60×</code> EMR FP8)</td><td><strong><code>40.07 tok/s</code></strong> (<code>1.57×</code>)</td><td><strong><code>66.23 tok/s</code></strong> (<strong><code>1.92×</code></strong> EMR FP8)</td><td><code>433380</code></td></tr>
+<tr><td><em>Analytical EMR 2-Socket BW Roof</em> (<code>574.2 GB/s</code> Triad, <code>22.7 / 65.8 GB</code>)</td><td><em><code>25.30 tok/s</code> (<code>40 ms</code>)</em></td><td><em><code>69.80 tok/s</code> (<code>115 ms</code>)</em></td><td>—</td><td>—</td><td><code>403523</code></td></tr>
+</tbody></table>
+<hr>
+<h2>2. Gap Attribution &amp; Recommendations</h2>
+<ul>
+<li><strong>Software FP8 unpack vs. native AMX (<code>1.52×</code> on EMR):</strong> Because Intel AMX has no native FP8 tile, <code>fp8_mm_block64</code> spends substantial cycles in software FP8→BF16 <code>decode_vec</code>. <strong>Fix implemented:</strong> Opt-in <strong>Group-128 <code>W8A8</code> AMX-INT8 (<code>TDPBSSD</code>)</strong> lifted EMR <code>B=64</code> to <strong><code>52.45 tok/s</code> (<code>1.52×</code>)</strong> and GNR <code>B=1</code> to <strong><code>4.58 tok/s</code> (<code>218.5 ms</code>)</strong> while improving GSM8K accuracy (<code>95.45%</code>).</li>
+<li><strong>GNR SNC-3 topology (<code>TP=2</code> spillover vs. <code>DP6+EP6</code>):</strong> Under SNC-3, each NUMA domain has 4 channels (<code>226 GB/s</code>, <code>251 GiB</code>), so <code>TP=2</code> (~250 GiB/rank) spilled across chiplets (<code>0.69×</code> EMR). <strong>Fix implemented:</strong> <strong>Lossless BF16 <code>TP=1 (DP6-Attn) + EP6-MoE</code></strong> across all 6 SNCs (<code>~110 GiB</code>/SNC, zero attention all-reduce) unlocked <strong><code>66.23 tok/s</code> at <code>B=64</code> (<code>1.92×</code> EMR FP8)</strong>.</li>
+<li><strong>Remaining gap to BW roof (<code>12–19%</code> at <code>B=1..8</code>):</strong> Dominated by replicated 288-expert routing + small-M per-layer dispatch across 45 layers. <strong>Recommendation:</strong> Fuse <code>DP6+EP6</code> with <code>W8A8</code> INT8-G128 experts on GNR-AP (combines <code>6</code>-SNC zero-all-reduce scaling with <code>2×</code> smaller INT8 weights).</li>
+</ul>
+<hr>
+<h2>3. Accuracy Sign-Off (Full 1,319-Q GSM8K vs. <code>TP=4</code> H200 GPU Oracle)</h2>
+<table><thead><tr><th>System &amp; Build (<code>eager == 0</code>, frozen greedy protocol)</th><th>Correct / 1,319</th><th>Accuracy</th><th>Delta vs. H200</th><th>Invalid / Trunc</th><th>Campaign Cost</th><th>Jobs</th></tr></thead><tbody>
+<tr><td><strong>H200 GPU Oracle</strong> (<code>TP=4</code>, FP8)</td><td><code>1,254 / 1,319</code></td><td><strong>95.07%</strong></td><td>—</td><td><code>5 / 1</code></td><td><code>20.57</code> H200 dev-h</td><td><code>gsm-full-paired-v1</code></td></tr>
+<tr><td><strong>EMR CPU <code>TP=1</code> Baseline</strong> (<code>16t-spin0</code>)</td><td><code>1,252 / 1,319</code></td><td><code>94.92%</code></td><td><code>-0.15 pp</code></td><td><code>5 / 1</code></td><td><code>106.14</code> EMR node-h</td><td><code>gsm-full-paired-v1</code></td></tr>
+<tr><td><strong>EMR CPU D10 FP8 (<code>TP=2</code>, final unified <code>.so</code>)</strong></td><td><strong><code>1,254 / 1,319</code></strong></td><td><strong>95.07%</strong></td><td><strong><code>0.00 pp</code></strong></td><td><code>3 / 3</code></td><td><strong><code>10.03</code> EMR node-h</strong> (<code>10.6×</code>↓)</td><td><code>429650_[0-13]</code></td></tr>
+<tr><td><strong>EMR CPU Opt-In <code>W8A8</code> INT8-G128 (<code>TP=2</code>)</strong></td><td><strong><code>1,259 / 1,319</code></strong></td><td><strong>95.45%</strong></td><td><strong><code>+0.38 pp</code></strong></td><td><code>4 / 2</code></td><td><strong><code>9.53</code> EMR node-h</strong> (<code>11.1×</code>↓)</td><td><code>433689_[0-13]</code></td></tr>
+</tbody></table>
 </body>
 </html>

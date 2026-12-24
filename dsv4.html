@@ -2,39 +2,115 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>DeepSeek-V4-Flash — CPU Performance Charts (EMR &amp; GNR-AP)</title>
+<title>DeepSeek-V4-Flash — CPU Performance (Kernels &amp; E2E)</title>
 <style>
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 1180px; margin: 24px auto; padding: 0 20px; color: #0f172a; background: #f8fafc; }
-  h1 { margin-bottom: 6px; }
-  .sub { color: #475569; margin-bottom: 24px; }
-  .card { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 18px; margin-bottom: 22px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
-  .card h2 { margin-top: 0; font-size: 1.15rem; }
-  img { width: 100%; height: auto; border-radius: 6px; display: block; }
-  a { color: #0284c7; text-decoration: none; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 1180px; margin: 24px auto; padding: 0 22px 48px; color: #0f172a; background: #f8fafc; line-height: 1.55; }
+  nav { background: #0f172a; color: #fff; padding: 12px 18px; border-radius: 10px; margin-bottom: 22px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  nav a { color: #7dd3fc; text-decoration: none; font-weight: 600; font-size: 0.94rem; }
+  nav a.active { color: #ffffff; text-decoration: underline; }
+  h1 { font-size: 1.65rem; margin: 18px 0 10px; border-bottom: 2px solid #cbd5e1; padding-bottom: 6px; }
+  h2 { font-size: 1.3rem; margin: 24px 0 10px; color: #0369a1; }
+  h3 { font-size: 1.08rem; margin: 18px 0 8px; color: #0f172a; }
+  h4.kernel-title { font-size: 1.02rem; margin: 18px 0 6px; padding: 8px 12px; background: #e0f2fe; border-left: 4px solid #0284c7; border-radius: 4px; color: #0c4a6e; }
+  .meta-box { background: #ffffff; border: 1px solid #cbd5e1; border-left: 4px solid #0f766e; border-radius: 6px; padding: 10px 14px; margin: 10px 0 16px; font-size: 0.92rem; color: #334155; }
+  .chart-card { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px; margin: 12px 0 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .chart-card img { width: 100%; height: auto; display: block; border-radius: 4px; }
+  ol.four-part { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 18px 12px 34px; margin: 0 0 14px; }
+  ol.four-part li { margin-bottom: 6px; }
+  ul { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 18px 12px 32px; margin: 8px 0 16px; }
+  ul li { margin-bottom: 6px; }
+  table { width: 100%; border-collapse: collapse; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; margin: 12px 0 18px; font-size: 0.9rem; }
+  th { background: #f1f5f9; color: #0f172a; text-align: left; padding: 9px 10px; border-bottom: 2px solid #cbd5e1; }
+  td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; }
+  tr:hover td { background: #f8fafc; }
+  code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 0.88em; color: #0f172a; }
+  a { color: #0284c7; }
+  hr { border: 0; border-top: 1px solid #cbd5e1; margin: 26px 0; }
+  .section-divider { margin: 34px 0 18px; padding: 10px 16px; background: #0f172a; color: #fff; border-radius: 8px; font-size: 1.15rem; font-weight: 700; }
 </style>
 </head>
 <body>
-  <h1>DeepSeek-V4-Flash — CPU Performance Charts (EMR &amp; GNR-AP)</h1>
-  <p class="sub">Direct GitHub Pages viewer (no Camo/raw proxy). Companion docs:
-    <a href="https://github.com/bharat-kaul/sglang-cpu-opt/blob/nemotron-cascade3-pilot/docs/kernel-pilot-performance.md">Standalone Kernels</a> ·
-    <a href="https://github.com/bharat-kaul/sglang-cpu-opt/blob/nemotron-cascade3-pilot/docs/e2e-wall-time.md">End-to-End Wall-Time &amp; Accuracy</a> ·
-    <a href="./glm5.html">GLM-5.3 Charts</a> ·
-    <a href="./nemotron-cascade3.html">Nemotron-Cascade-3 Charts</a>
-  </p>
-
-  <div class="card">
-    <h2>1A. Standalone Kernel Roofline Efficiency Across M = 1..64 (EMR, Native MXFP4/FP8/BF16)</h2>
-    <img src="images/436bf9d2bd70c999caf64e8ba6db2611580a9234a48a898a8117b98c8fce4763/docs/plots/dsv4_bf16_eff_msweep_v1.png" alt="DSv4 M=1..64 efficiency line chart">
-  </div>
-
-  <div class="card">
-    <h2>1B. Standalone Kernel Efficiency at [M=64] (EMR Cold-Cache Streaming)</h2>
-    <img src="images/1ba07a1e2292596b9007310af1ee3761587cd02a48dbaaaf633aa51b655c53ae/docs/plots/dsv4_bf16_best_emr_v1.png" alt="DSv4 M=64 bar chart">
-  </div>
-
-  <div class="card">
-    <h2>2. End-to-End Throughput vs. Analytical Roofline (EMR &amp; GNR-AP)</h2>
-    <img src="images/972548f495acba5b1f8a347f6748d80962a9865a2de6ceaf13fe7302453183de/docs/plots/dsv4_e2e_emr_vs_gnr_v1.png" alt="DSv4 E2E EMR vs GNR-AP chart">
-  </div>
+  <nav><strong>sglang-cpu-opt</strong> <a href="./dsv4.html" class="active">DSv4-Flash</a> · <a href="./glm5.html">GLM-5.3-Flash</a> · <a href="./nemotron-cascade3.html">Nemotron-Cascade-3</a> · <a href="https://github.com/bharat-kaul/sglang-cpu-opt/blob/nemotron-cascade3-pilot/docs/kernel-pilot-performance.md">GitHub Kernels MD</a> · <a href="https://github.com/bharat-kaul/sglang-cpu-opt/blob/nemotron-cascade3-pilot/docs/e2e-wall-time.md">GitHub E2E MD</a></nav>
+  <div class="section-divider">Part I — Standalone CPU Kernel Performance (with 4-Part Per-Kernel Breakdown)</div>
+  <h1>DeepSeek-V4-Flash — Standalone CPU Kernel Performance (Native MXFP4 / FP8 / BF16)</h1>
+<div class="meta-box"><strong>Model:</strong> <code>DeepSeek-V4-Flash</code> (284B total / 13B active, 43 layers, 64-head MLA, 256 MXFP4 routed experts top-6, novel DSA + MHC ops)<br><strong>Target (1 Socket):</strong> <strong>EMR</strong> (<code>Xeon 8592+</code>, 64c, 8-ch DDR5-5600; nominal reference <code>358.4 GB/s</code> BW, <code>124.5 TF/s</code> BF16 AMX, <code>7.78 TF/s</code> FP32 @ 1.9 GHz base; GNR-AP paired standalone sweep queued)<br><strong>Operating-Point Convention:</strong> Every kernel uses <strong><code>M</code> = tokens processed by the kernel</strong> (<code>M = 1..64</code> LLC-flushed 3-replicate cross-run medians, jobs <code>385457–385459</code>; bar chart at <strong><code>[M=64]</code></strong>).<br><strong>Companion Page:</strong> <a href="e2e-wall-time.md">End-to-End Wall-Time &amp; Accuracy</a> · <strong>Full Historical Pilot Log:</strong> <a href="archive/verbose-pre-template/dsv4-kernel-pilot-performance.md">archive</a></div>
+<hr>
+<h2>Section 1 — Native MXFP4 / FP8 / BF16 (Default Serving Path)</h2>
+<h3>1A. Kernel Roofline Efficiency Across <code>M = 1..64</code> (Line Graph, EMR)</h3>
+<div class="chart-card"><img src="images/436bf9d2bd70c999caf64e8ba6db2611580a9234a48a898a8117b98c8fce4763/docs/plots/dsv4_bf16_eff_msweep_v1.png" alt="Section 1 — DSv4-Flash Kernel Roofline Efficiency Across M = 1..64 (EMR)"></div>
+<h3>1B. Kernel Efficiency vs. Roofline at <code>[M=64]</code> (EMR Cold-Cache Streaming)</h3>
+<div class="chart-card"><img src="images/1ba07a1e2292596b9007310af1ee3761587cd02a48dbaaaf633aa51b655c53ae/docs/plots/dsv4_bf16_best_emr_v1.png" alt="Section 1 — DSv4-Flash Kernel Efficiency at M = 64 (EMR)"></div>
+<h3>1C. Per-Kernel Deep Dives (EMR <code>[M=64]</code> &amp; Serving <code>[M=32]</code>)</h3>
+<h4 class="kernel-title">1 · <code>DSA compressor</code> (<code>compressor_R128</code>, Pure AVX-512)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> Streams KV window (<code>S = 1024</code>) to compute softmax-pooled compressed KV → <strong>Memory-BW-bound</strong>. Measured: <strong>EMR <code>100.5 µs</code> (<code>94.2%</code> nominal BW roof, <code>6.1×</code> vs. Torch) at <code>[M=64]</code></strong> and <strong><code>63.6 µs</code> (<code>75.0%</code>, <code>5.2×</code>) at <code>[M=32]</code></strong>; GNR-AP standalone sweep queued.</li>
+<li><strong>Optimizations done:</strong> Pure-authored AVX-512 C++ kernel replacing per-lane <code>libm expf</code> with hand-inlined 512-bit Cephes <code>exp512_ps</code> (<code>~1 ULP</code>, exact-libm oracle retained for A/B) and single-pass reduction.</li>
+<li><strong>Why headroom remains:</strong> Only <strong><code>5.8%</code> below nominal DRAM wire peak</strong> at <code>M=64</code> — effectively saturated on EMR.</li>
+<li><strong>Mitigation options:</strong> None needed in isolation; already at hardware bandwidth ceiling.</li>
+</ol>
+<h4 class="kernel-title">2 · <code>DSA sparse attend</code> (<code>sparse_bestof</code> → M2 <code>sparse_attend_masked_bf16_amx</code>)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> Active-key-compacted attention over selected top-k tokens → <strong>Compute-bound</strong>. Measured (FP32 <code>at::bmm</code> baseline): <strong>EMR <code>832.4 µs</code> (<code>66.3%</code> FP32 roof, <code>1.8×</code>) at <code>[M=64]</code></strong> and <strong><code>465.2 µs</code> (<code>59.3%</code>, <code>1.6×</code>) at <code>[M=32]</code></strong>. Follow-up <strong>M2 (<code>sparse_attend_masked_bf16_amx</code>, job <code>433312</code>)</strong> added an additional <strong><code>1.28–1.66×</code> standalone speedup</strong> by moving contractions to native BF16 AMX <code>_tile_dpbf16ps</code>.</li>
+<li><strong>Optimizations done:</strong> Replaced naive scalar loop with active-key-compacted oneDNN <code>at::bmm</code> + AVX-512 Cephes <code>exp512_ps</code> softmax/sink, then upgraded to native BF16 Intel AMX <code>_tile_dpbf16ps</code> with zero FP32 Q/KV upcast (M2).</li>
+<li><strong>Why headroom remains:</strong> Small per-query compacted key count (<code>top-k</code>) underfills full AMX tile pipelines and still pays softmax/exp epilogue overhead.</li>
+<li><strong>Mitigation options:</strong> Incremental-sparse paged KV decode (<code>O(context²) → O(context·topk)</code>) and Flash-MLA serving runtime integration.</li>
+</ol>
+<h4 class="kernel-title">3 · <code>MHC combine</code> (Pure AVX-512 → M1 <code>mhc_pre_fused_cpu</code>)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> Streams 4 hash-clustered residual branches (<code>4 × M × 4096 × 4 B</code> read + <code>M × 4096 × 4 B</code> write, <code>AI ≈ 0.35 FLOP/B</code>) → <strong>Memory-BW-bound</strong> at <code>M=64</code> (nominal floor <code>14.6 µs</code> @ <code>M=64</code>, <code>7.3 µs</code> @ <code>M=32</code>). Measured: <strong>EMR <code>27.8 µs</code> (<code>52.6%</code> nominal roof, <code>4.6×</code> vs. Torch) at <code>[M=64]</code></strong> (<code>27.4 µs</code>, <code>26.7%</code>, <code>2.3×</code> at <code>[M=32]</code>).</li>
+<li><strong>Optimizations done:</strong> Pure-authored AVX-512 accumulate-once C++ kernel, then fused into <strong>M1 (<code>mhc_pre_fused_cpu</code>, job <code>433312</code>)</strong> with <code>hc_pre</code> + Sinkhorn + RMSNorm in one OpenMP region (<code>2.03–3.83×</code> faster than unfused C++).</li>
+<li><strong>Why headroom remains:</strong> Working set (<code>~5.2 MB</code> at <code>M=64</code>) is small enough that OpenMP fork-join barrier latency (<code>~13 µs</code>) accounts for nearly half of standalone time.</li>
+<li><strong>Mitigation options:</strong> Already mitigated in E2E serving via M1 single-region fusion (<code>eager == 0</code>, <code>+5.5–23.8%</code> E2E alongside M2 in job <code>437586</code>).</li>
+</ol>
+<h4 class="kernel-title">4 · <code>MHC sinkhorn</code> (Pure AVX-512 → M1 <code>mhc_pre_fused_cpu</code>)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> 20-iteration Sinkhorn normalization on tiny <code>M × 4 × 4</code> routing matrices (<code>floor = 0.017 µs</code> @ <code>M=32</code>, <code>0.034 µs</code> @ <code>M=64</code>) → <strong>Dispatch/barrier-bound</strong>. Measured: <strong>EMR <code>27.5 µs</code> (<code>0.1%</code> nominal roof, <code>24.1×</code> vs. ~40 tiny Torch ops) at <code>[M=64]</code></strong> (<code>26.5 µs</code>, <code>0.1%</code>, <code>23.3×</code> at <code>[M=32]</code>).</li>
+<li><strong>Optimizations done:</strong> Collapsed ~40 eager PyTorch ops into a single fused AVX-512 C++ recurrence, then absorbed into <strong>M1 (<code>mhc_pre_fused_cpu</code>)</strong> with zero intermediate allocations.</li>
+<li><strong>Why headroom remains:</strong> Moving only kilobytes of data means 99.9% of standalone wall time is OpenMP/C++ entry overhead, not arithmetic or DRAM bandwidth.</li>
+<li><strong>Mitigation options:</strong> Already eliminated as a standalone launch by M1 single-region fusion; nothing further needed.</li>
+</ol>
+<h4 class="kernel-title">5 · <code>DSA indexer logits</code> (<code>indexer_logits</code>, oneDNN BRGEMM + Authored Epilogue)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> Small-M lightning-indexer score contraction (<code>S = 1024</code>) → <strong>Small-GEMM / dispatch-bound</strong> (nominal byte floor <code>100.3 µs</code> @ <code>M=64</code> / <code>50.1 µs</code> @ <code>M=32</code>; attribution job <code>385397</code> shows operative BRGEMM floor is <code>≈110 µs</code> @ <code>M=32</code>). Measured: <strong>EMR <code>319.8 µs</code> (<code>31.3%</code> nominal, <code>2.0×</code>) at <code>[M=64]</code></strong> and <strong><code>211.5 µs</code> (<code>23.7%</code> nominal / <code>~52%</code> operative, <code>4.3×</code>) at <code>[M=32]</code></strong>.</li>
+<li><strong>Optimizations done:</strong> oneDNN BRGEMM with fused q-prep epilogue, adaptive tiling, and zero-copy <code>indexer_logits_shared</code> (eliminating <code>[N, S, D]</code> broadcast copy of shared <code>ck[S, D]</code>).</li>
+<li><strong>Why headroom remains:</strong> Small-GEMM tile underfill inside BRGEMM plus <code>q</code> convert/pack and parallel-region barrier overhead.</li>
+<li><strong>Mitigation options:</strong> Persist prepacked/shared <code>ck</code> in paged KV cache and fuse top-k selection directly into the indexer epilogue.</li>
+</ol>
+<h4 class="kernel-title">6 · <code>DSA indexer top-k</code> (<code>indexer_topk</code>, Pure-Authored <code>nth_element</code>)</h4>
+<ol class="four-part">
+<li><strong>Roofline calculation:</strong> Selects top-k indices from small FP32 score vectors (<code>floor = 0.73 µs</code> @ <code>M=32</code>) → <strong>Selection / branch-latency-bound</strong>. Measured: <strong>EMR <code>38.9 µs</code> (<code>3.8%</code>, <code>13.6×</code>) at <code>[M=64]</code></strong> and <strong><code>39.8 µs</code> (<code>1.8%</code>, <code>12.8×</code>) at <code>[M=32]</code></strong> (collapsed Torch&#x27;s full sort + fixed duplicate back-to-back call in Stage 1).</li>
+<li><strong>Optimizations done:</strong> Pure-authored C++ <code>std::nth_element</code> partial selection replacing Torch full sort, plus removing duplicate serving invocation.</li>
+<li><strong>Why headroom remains:</strong> Data-dependent partitioning branches and OpenMP launch overhead dominate sub-40 µs selection.</li>
+<li><strong>Mitigation options:</strong> AVX-512 bitonic/radix top-k or epilogue fusion into <code>indexer_logits</code> (low E2E Amdahl share after Stage 1).</li>
+</ol>
+  <div class="section-divider">Part II — End-to-End Wall-Time &amp; Accuracy Sign-Off</div>
+  <h1>DeepSeek-V4-Flash — End-to-End CPU Wall-Time &amp; Accuracy (EMR &amp; GNR-AP)</h1>
+<div class="meta-box"><strong>Model &amp; Precision:</strong> <code>DeepSeek-V4-Flash</code> (284B total / 13B active, 43 layers; <strong>Native MXFP4 W4A16</strong> routed MoE + <strong>FP8</strong> MLA/shared + <strong>BF16</strong> AMX compute; ~200 GB resident fits 1 NUMA domain; zero <code>sglang/</code> fork, <code>eager == 0</code>)<br><strong>Companion Page:</strong> <a href="kernel-pilot-performance.md">Standalone Kernel Performance</a> · <strong>Full Historical Log:</strong> <a href="archive/verbose-pre-template/dsv4-e2e-wall-time.md">archive</a></div>
+<hr>
+<h2>1. End-to-End Measured vs. Roofline: EMR vs. GNR-AP (Real 43L Weights)</h2>
+<div class="chart-card"><img src="images/972548f495acba5b1f8a347f6748d80962a9865a2de6ceaf13fe7302453183de/docs/plots/dsv4_e2e_emr_vs_gnr_v1.png" alt="DeepSeek-V4-Flash — End-to-End Throughput: EMR vs. GNR-AP"></div>
+<table><thead><tr><th>Platform &amp; Config (<code>eager == 0</code> under <code>CK_STRICT=1</code>, <code>S=128</code> unless noted)</th><th>Prefill <code>B=32</code></th><th>Decode <code>B=32</code> (TPOT)</th><th>Decode <code>B=64</code></th><th>Decode <code>B=1</code> (<code>S=1024</code>)</th><th>Jobs</th></tr></thead><tbody>
+<tr><td><strong>EMR <code>base</code> (<code>main</code>, 1-sock 32c)</strong></td><td><code>146.7 tok/s</code></td><td><code>38.4 tok/s</code> (<code>834 ms</code>)</td><td>—</td><td><code>4.76 tok/s</code> (<code>210 ms</code>)</td><td><code>429141/42</code></td></tr>
+<tr><td><strong>EMR <code>stage12_m12</code> (1-sock 32c, +1-Region MoE + M1/M2 AMX)</strong></td><td><strong><code>214.6 tok/s</code></strong> (<code>1.46×</code>)</td><td><code>46.4 tok/s</code> (<code>690 ms</code>, <code>1.21×</code>)</td><td>—</td><td><strong><code>5.86 tok/s</code></strong> (<code>171 ms</code>, <strong><code>1.24×</code></strong> M1/M2)</td><td><code>437586</code></td></tr>
+<tr><td><strong>EMR <code>stage12_tp2</code> (2-sock 64c, local DRAM)</strong></td><td><code>212.0 tok/s</code></td><td><code>51.9 tok/s</code> (<code>1.35×</code>)</td><td><strong><code>73.0 tok/s</code></strong> (<code>877 ms</code>)</td><td><code>5.60 tok/s</code></td><td><code>429141/42</code></td></tr>
+<tr><td><strong>GNR-AP <code>stage12</code> (1-SNC 32c)</strong></td><td><code>154.4 tok/s</code></td><td><code>40.8 tok/s</code> (<code>785 ms</code>)</td><td>—</td><td><code>4.80 tok/s</code> (<code>208 ms</code>)</td><td><code>430918</code></td></tr>
+<tr><td><strong>GNR-AP <code>stage12_tp2</code> (2-SNC 64c)</strong></td><td><code>181.4 tok/s</code></td><td><strong><code>55.1 tok/s</code></strong> (<code>581 ms</code>)</td><td><code>63.5 tok/s</code> (<code>1,008 ms</code>)</td><td><code>4.12 tok/s</code> <em>(B=1 AR)</em></td><td><code>430918</code></td></tr>
+<tr><td><strong>GNR-AP <code>3×DP</code> (1-sock 96c, 3 SNC replicas)</strong></td><td><strong><code>315.3 tok/s</code></strong> (<code>98%</code> roof)</td><td><strong><code>63.0 tok/s</code></strong> (<code>51%</code> roof)</td><td>—</td><td>—</td><td><code>2026-11-12</code></td></tr>
+<tr><td><em>Central Analytical 1-Socket Roofline</em> (<code>dsv4_socket_roofline_analytical.json</code>)</td><td><em>EMR <code>203</code> / GNR <code>321</code> tok/s</em></td><td><em>EMR <code>88</code> / GNR <code>125</code> tok/s</em></td><td>—</td><td>—</td><td><a href="../plugin/validate/results/dsv4_socket_roofline_analytical.json">analytical</a></td></tr>
+</tbody></table>
+<hr>
+<h2>2. Gap Attribution &amp; Recommendations</h2>
+<ul>
+<li><strong>Prefill is at the analytical socket roofline:</strong> EMR <code>stage12_m12</code> (<code>214.6 tok/s</code>) and GNR <code>3×DP</code> (<code>315.3 tok/s</code>, <code>98%</code> of <code>321 tok/s</code> central analytical roof) have closed the Stage 1+2 + M1/M2 prefill gaps (<code>eager == 0</code>, 1-region cooperative MXFP4 MoE, native BF16 AMX sparse attention).</li>
+<li><strong>Decode gap (<code>52–63 tok/s</code> vs. <code>88–125 tok/s</code> analytical socket roof at <code>B=32</code>):</strong> Decode still runs a dense causal fallback over KV history instead of incremental-sparse paged attention, plus per-layer dispatch across 43 layers. <strong>Recommendations:</strong> (1) wire incremental-sparse decode (<code>O(context²) → O(context·topk)</code>) into the paged Flash-MLA serving runtime, and (2) run <code>6× SNC-3 DP</code> on dual-socket GNR-AP (same pattern that scaled Nemotron-Cascade-3 <code>5.91×</code>).</li>
+</ul>
+<hr>
+<h2>3. Accuracy Sign-Off (Full Matched 1,311-Q GSM8K vs. <code>TP=4</code> GPU Oracle)</h2>
+<table><thead><tr><th>Configuration (identical 1,311 post-shot GSM8K protocol)</th><th>Correct / 1,311</th><th>Accuracy</th><th>Delta vs. GPU</th><th>Invalid</th><th>Provenance</th></tr></thead><tbody>
+<tr><td><strong>Matched GPU Oracle</strong> (<code>TP=4</code>, fresh matched protocol)</td><td><code>1,245 / 1,311</code></td><td><strong>94.97%</strong></td><td>—</td><td><code>0</code></td><td><a href="../plugin/validate/results/dsv4_latest_fullacc_20261109.json">20261109.json</a></td></tr>
+<tr><td><strong>EMR CPU Baseline</strong> (pre-<code>wkv_gate</code> / pre-clamp fixes)</td><td><code>1,044 / 1,311</code></td><td><code>79.63%</code></td><td><code>-15.34 pp</code></td><td>—</td><td><a href="dev/DSv4-accuracy-closure.md">closure</a></td></tr>
+<tr><td><strong>EMR CPU Stage 1+2</strong> (routed+shared SwiGLU clamps ON)</td><td><code>1,246 / 1,311</code></td><td><strong>95.04%</strong></td><td><code>+0.07 pp</code></td><td><code>0</code></td><td><a href="../plugin/validate/results/dsv4_latest_fullacc_20261109.json">20261109.json</a></td></tr>
+<tr><td><strong>EMR CPU Final <code>stage12_m12</code> (+M1/M2 BF16 AMX, <code>eager == 0</code>)</strong></td><td><strong><code>1,254 / 1,311</code></strong></td><td><strong>95.65%</strong></td><td><strong><code>+0.68 pp</code></strong></td><td><strong><code>0</code></strong></td><td><code>job 437602</code> (8 shards, <code>3.72</code> EMR node-h)</td></tr>
+</tbody></table>
 </body>
 </html>
