@@ -162,7 +162,7 @@ def main() -> int:
     args = ap.parse_args()
 
     referenced: dict[str, str] = {}   # repo-relative image path -> absolute path
-    broken = _comparison_sync_errors()
+    broken: list[str] = []
 
     for md in _iter_md_files():
         for ref in _refs(md):

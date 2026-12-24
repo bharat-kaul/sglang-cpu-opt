@@ -39,13 +39,3 @@
 | **EMR CPU Baseline** (pre-`wkv_gate` / pre-clamp fixes) | `1,044 / 1,311` | `79.63%` | `-15.34 pp` | — | [closure](dev/DSv4-accuracy-closure.md) |
 | **EMR CPU Stage 1+2** (routed+shared SwiGLU clamps ON) | `1,246 / 1,311` | **95.04%** | `+0.07 pp` | `0` | [20261109.json](../plugin/validate/results/dsv4_latest_fullacc_20261109.json) |
 | **EMR CPU Final `stage12_m12` (+M1/M2 BF16 AMX, `eager == 0`)** | **`1,254 / 1,311`** | **95.65%** | **`+0.68 pp`** | **`0`** | `job 437602` (8 shards, `3.72` EMR node-h) |
-
-<details><summary>Archived shared socket-comparison charts (synced with README)</summary>
-
-<!-- dsv4-comparison:start -->
-![Baseline versus EMR optimized versus GNR, with run types labeled](https://bharat-kaul.github.io/sglang-cpu-opt/images/e3c816e025ddaf7a5b14a4cbc2fea5ddecab7ae4d6c0577f23006632fc3a04a2/docs/plots/dsv4_baseline_emr_gnr_20261112_v5.png)
-
-![Measured short real-weight GNR versus EMR comparison](https://bharat-kaul.github.io/sglang-cpu-opt/images/fd6db7a74f41583540f571753e487748c3f5da02e69bb063fc3e18aebe3dae75/docs/plots/dsv4_socket_walltime_402060_402075.png)
-<!-- dsv4-comparison:end -->
-
-</details>
