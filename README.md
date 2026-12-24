@@ -2,6 +2,10 @@
 
 **North Star:** An agentic AI-systems performance-engineering workflow (parameterized **spine-and-leaf** playbooks + 32 skills) that takes a newly released LLM and delivers **accurate, roofline-validated Intel Xeon (AVX-512 / AMX) inference in SGLang as an external plugin — zero `sglang/` fork**.
 
+**Two theses, one workflow:**
+- **Thesis 1 — Reuse existing kernels:** When every op in a new model is covered by existing Xeon AMX kernels, the workflow autonomously wires, parity-checks, and roofline-certifies it via the plugin (proven on OLMo-2-7B and OLMoE-1B-7B).
+- **Thesis 2 — Author new kernels:** When a genuinely new architecture introduces novel ops with no CPU kernel, the coverage gate routes only those gaps to our kernel-authoring loop to build, validate, and integrate native C++/AVX-512/AMX kernels toward the hardware roofline (proven on DeepSeek-V4-Flash, GLM-5.3-Flash, and Nemotron-Cascade-3).
+
 > **Playbooks & Summary:** 📘 [Methodology Playbook (Spine)](docs/methodology-playbook.md) · 📗 [Kernel-Optimization Playbook (Leaf)](docs/standalone-kernel-optimization-playbook.md) · 📄 [One-Page Thesis Summary](THESIS_SUMMARY.md) · 📊 [Direct Pages Chart Gallery](https://bharat-kaul.github.io/sglang-cpu-opt/)
 
 ![Staged agentic workflow for Day-0 CPU model enablement: 32 skills mapped from HW characterization through roofline, kernel reuse and authoring, validation and certification](https://bharat-kaul.github.io/sglang-cpu-opt/images/49d6a36061ab34f1bc6865f0c0f40b8d47b8f330061b982454c77e52300328ff/docs/agentic-workflow-slide.png)
