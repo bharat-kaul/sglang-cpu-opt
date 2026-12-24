@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="560" viewBox="0 0 1120 560" font-family="DejaVu Sans,sans-serif">
+<rect width="1120" height="560" fill="#ffffff"/>
+<text x="28" y="34" font-size="18.5" font-weight="bold" fill="#0f172a">DSv4-Flash (Native MXFP4/FP8/BF16) — Kernel Roofline Efficiency Across M = 1..64 (EMR)</text>
+<text x="28" y="57" font-size="12.5" fill="#475569">3-replicate cross-run median, LLC-flushed per call (jobs 385457–385459; GNR-AP standalone sweep queued)</text>
+<line x1="82" y1="486.0" x2="1028" y2="486.0" stroke="#334155" stroke-width="1.4"/>
+<text x="72" y="490.0" text-anchor="end" font-size="11.5" fill="#334155">0%</text>
+<line x1="82" y1="411.0" x2="1028" y2="411.0" stroke="#cbd5e1" stroke-width="0.9" stroke-dasharray="5,4"/>
+<text x="72" y="415.0" text-anchor="end" font-size="11.5" fill="#334155">20%</text>
+<line x1="82" y1="335.9" x2="1028" y2="335.9" stroke="#cbd5e1" stroke-width="0.9" stroke-dasharray="5,4"/>
+<text x="72" y="339.9" text-anchor="end" font-size="11.5" fill="#334155">40%</text>
+<line x1="82" y1="260.9" x2="1028" y2="260.9" stroke="#cbd5e1" stroke-width="0.9" stroke-dasharray="5,4"/>
+<text x="72" y="264.9" text-anchor="end" font-size="11.5" fill="#334155">60%</text>
+<line x1="82" y1="185.8" x2="1028" y2="185.8" stroke="#cbd5e1" stroke-width="0.9" stroke-dasharray="5,4"/>
+<text x="72" y="189.8" text-anchor="end" font-size="11.5" fill="#334155">80%</text>
+<line x1="82" y1="110.8" x2="1028" y2="110.8" stroke="#0f172a" stroke-width="1.4" stroke-dasharray="5,4"/>
+<text x="72" y="114.8" text-anchor="end" font-size="11.5" fill="#334155">100%</text>
+<text x="1024" y="104.8" text-anchor="end" font-size="10.5" font-weight="bold" fill="#0f172a">100% Roofline</text>
+<line x1="82.0" y1="92" x2="82.0" y2="486" stroke="#e2e8f0" stroke-width="0.9"/>
+<text x="82.0" y="508" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">M=1</text>
+<line x1="239.7" y1="92" x2="239.7" y2="486" stroke="#e2e8f0" stroke-width="0.9"/>
+<text x="239.7" y="508" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">M=2</text>
+<line x1="397.3" y1="92" x2="397.3" y2="486" stroke="#e2e8f0" stroke-width="0.9"/>
+<text x="397.3" y="508" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">M=4</text>
+<line x1="555.0" y1="92" x2="555.0" y2="486" stroke="#e2e8f0" stroke-width="0.9"/>
+<text x="555.0" y="508" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">M=8</text>
+<line x1="712.7" y1="92" x2="712.7" y2="486" stroke="#e2e8f0" stroke-width="0.9"/>
+<text x="712.7" y="508" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">M=16</text>
+<line x1="870.3" y1="92" x2="870.3" y2="486" stroke="#e2e8f0" stroke-width="0.9"/>
+<text x="870.3" y="508" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">M=32</text>
+<line x1="1028.0" y1="92" x2="1028.0" y2="486" stroke="#e2e8f0" stroke-width="0.9"/>
+<text x="1028.0" y="508" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">M=64</text>
+<line x1="82" y1="92" x2="82" y2="486" stroke="#334155" stroke-width="1.2"/>
+<text x="555.0" y="542" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f172a">M (tokens processed by the kernel)</text>
+<text x="22" y="289.0" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f172a" transform="rotate(-90 22 289.0)">% of Nominal Roofline (Cold-Cache)</text>
+<polyline fill="none" stroke="#0284c7" stroke-width="2.8" points="82.0,454.1 239.7,435.7 397.3,403.8 555.0,358.4 712.7,286.0 870.3,204.6 1028.0,132.5"/>
+<circle cx="82.0" cy="454.1" r="4.5" fill="#0284c7" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="239.7" cy="435.7" r="4.5" fill="#0284c7" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="397.3" cy="403.8" r="4.5" fill="#0284c7" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="555.0" cy="358.4" r="4.5" fill="#0284c7" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="712.7" cy="286.0" r="4.5" fill="#0284c7" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="870.3" cy="204.6" r="4.5" fill="#0284c7" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="1028.0" cy="132.5" r="4.5" fill="#0284c7" stroke="#ffffff" stroke-width="1.2"/>
+<polyline fill="none" stroke="#0f766e" stroke-width="2.8" points="82.0,455.2 239.7,433.8 397.3,389.6 555.0,349.4 712.7,305.5 870.3,263.5 1028.0,237.2"/>
+<circle cx="82.0" cy="455.2" r="4.5" fill="#0f766e" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="239.7" cy="433.8" r="4.5" fill="#0f766e" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="397.3" cy="389.6" r="4.5" fill="#0f766e" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="555.0" cy="349.4" r="4.5" fill="#0f766e" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="712.7" cy="305.5" r="4.5" fill="#0f766e" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="870.3" cy="263.5" r="4.5" fill="#0f766e" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="1028.0" cy="237.2" r="4.5" fill="#0f766e" stroke="#ffffff" stroke-width="1.2"/>
+<polyline fill="none" stroke="#7c3aed" stroke-width="2.8" points="82.0,478.9 239.7,478.9 397.3,471.7 555.0,457.9 712.7,430.1 870.3,385.8 1028.0,288.6"/>
+<circle cx="82.0" cy="478.9" r="4.5" fill="#7c3aed" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="239.7" cy="478.9" r="4.5" fill="#7c3aed" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="397.3" cy="471.7" r="4.5" fill="#7c3aed" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="555.0" cy="457.9" r="4.5" fill="#7c3aed" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="712.7" cy="430.1" r="4.5" fill="#7c3aed" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="870.3" cy="385.8" r="4.5" fill="#7c3aed" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="1028.0" cy="288.6" r="4.5" fill="#7c3aed" stroke="#ffffff" stroke-width="1.2"/>
+<polyline fill="none" stroke="#d97706" stroke-width="2.8" points="82.0,482.6 239.7,477.4 397.3,469.5 555.0,455.2 712.7,430.1 870.3,397.1 1028.0,368.6"/>
+<circle cx="82.0" cy="482.6" r="4.5" fill="#d97706" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="239.7" cy="477.4" r="4.5" fill="#d97706" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="397.3" cy="469.5" r="4.5" fill="#d97706" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="555.0" cy="455.2" r="4.5" fill="#d97706" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="712.7" cy="430.1" r="4.5" fill="#d97706" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="870.3" cy="397.1" r="4.5" fill="#d97706" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="1028.0" cy="368.6" r="4.5" fill="#d97706" stroke="#ffffff" stroke-width="1.2"/>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.8" points="82.0,485.2 239.7,485.2 397.3,484.9 555.0,484.1 712.7,482.6 870.3,479.2 1028.0,471.7"/>
+<circle cx="82.0" cy="485.2" r="4.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="239.7" cy="485.2" r="4.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="397.3" cy="484.9" r="4.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="555.0" cy="484.1" r="4.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="712.7" cy="482.6" r="4.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="870.3" cy="479.2" r="4.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="1028.0" cy="471.7" r="4.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+<polyline fill="none" stroke="#64748b" stroke-width="2.8" points="82.0,486.0 239.7,486.0 397.3,486.0 555.0,486.0 712.7,486.0 870.3,485.6 1028.0,485.6"/>
+<circle cx="82.0" cy="486.0" r="4.5" fill="#64748b" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="239.7" cy="486.0" r="4.5" fill="#64748b" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="397.3" cy="486.0" r="4.5" fill="#64748b" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="555.0" cy="486.0" r="4.5" fill="#64748b" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="712.7" cy="486.0" r="4.5" fill="#64748b" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="870.3" cy="485.6" r="4.5" fill="#64748b" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="1028.0" cy="485.6" r="4.5" fill="#64748b" stroke="#ffffff" stroke-width="1.2"/>
+<text x="1036" y="136.5" font-size="11.5" font-weight="bold" fill="#0284c7">94.2%</text>
+<text x="1036" y="241.2" font-size="11.5" font-weight="bold" fill="#0f766e">66.3%</text>
+<text x="1036" y="292.6" font-size="11.5" font-weight="bold" fill="#7c3aed">52.6%</text>
+<text x="1036" y="372.6" font-size="11.5" font-weight="bold" fill="#d97706">31.3%</text>
+<text x="1036" y="475.7" font-size="11.5" font-weight="bold" fill="#dc2626">3.8%</text>
+<text x="1036" y="489.7" font-size="11.5" font-weight="bold" fill="#64748b">0.1%</text>
+<rect x="96" y="102" width="370" height="120" rx="5" fill="#ffffff" fill-opacity="0.93" stroke="#cbd5e1"/>
+<line x1="106" y1="116" x2="126" y2="116" stroke="#0284c7" stroke-width="3"/>
+<circle cx="116" cy="116" r="3.5" fill="#0284c7"/>
+<text x="134" y="120" font-size="11" fill="#0f172a">DSA compressor (AVX-512, Cephes exp)</text>
+<line x1="106" y1="134" x2="126" y2="134" stroke="#0f766e" stroke-width="3"/>
+<circle cx="116" cy="134" r="3.5" fill="#0f766e"/>
+<text x="134" y="138" font-size="11" fill="#0f172a">DSA sparse attend (oneDNN + AVX-512 softmax)</text>
+<line x1="106" y1="152" x2="126" y2="152" stroke="#7c3aed" stroke-width="3"/>
+<circle cx="116" cy="152" r="3.5" fill="#7c3aed"/>
+<text x="134" y="156" font-size="11" fill="#0f172a">MHC combine (pure AVX-512)</text>
+<line x1="106" y1="170" x2="126" y2="170" stroke="#d97706" stroke-width="3"/>
+<circle cx="116" cy="170" r="3.5" fill="#d97706"/>
+<text x="134" y="174" font-size="11" fill="#0f172a">DSA indexer logits (oneDNN BRGEMM + epilogue)</text>
+<line x1="106" y1="188" x2="126" y2="188" stroke="#dc2626" stroke-width="3"/>
+<circle cx="116" cy="188" r="3.5" fill="#dc2626"/>
+<text x="134" y="192" font-size="11" fill="#0f172a">DSA indexer top-k (nth_element)</text>
+<line x1="106" y1="206" x2="126" y2="206" stroke="#64748b" stroke-width="3"/>
+<circle cx="116" cy="206" r="3.5" fill="#64748b"/>
+<text x="134" y="210" font-size="11" fill="#0f172a">MHC sinkhorn (fused recurrence)</text>
+</svg>

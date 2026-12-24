@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="520" viewBox="0 0 1120 520" font-family="DejaVu Sans,sans-serif">
+<rect width="1120" height="520" fill="#ffffff"/>
+<text x="28" y="34" font-size="18.5" font-weight="bold" fill="#0f172a">GLM-5.3-Flash (45L Real Weights) — End-to-End Decode Throughput: EMR vs. GNR-AP</text>
+<text x="28" y="57" font-size="12.5" fill="#475569">D0 baseline: 0.32 tok/s (B=1) / 0.60 tok/s (B=8) → up to 4.58 tok/s (B=1, 14.4×) and 66.23 tok/s (B=64, 1.92× EMR FP8)</text>
+<line x1="78" y1="454.0" x2="1088" y2="454.0" stroke="#334155" stroke-width="1.2"/>
+<text x="68" y="458.0" text-anchor="end" font-size="11.5" fill="#334155">0</text>
+<line x1="78" y1="364.5" x2="1088" y2="364.5" stroke="#cbd5e1" stroke-width="0.9"/>
+<text x="68" y="368.5" text-anchor="end" font-size="11.5" fill="#334155">20</text>
+<line x1="78" y1="275.0" x2="1088" y2="275.0" stroke="#cbd5e1" stroke-width="0.9"/>
+<text x="68" y="279.0" text-anchor="end" font-size="11.5" fill="#334155">40</text>
+<line x1="78" y1="185.5" x2="1088" y2="185.5" stroke="#cbd5e1" stroke-width="0.9"/>
+<text x="68" y="189.5" text-anchor="end" font-size="11.5" fill="#334155">60</text>
+<line x1="78" y1="96.0" x2="1088" y2="96.0" stroke="#cbd5e1" stroke-width="0.9"/>
+<text x="68" y="100.0" text-anchor="end" font-size="11.5" fill="#334155">80</text>
+<line x1="78" y1="96" x2="78" y2="454" stroke="#334155" stroke-width="1.2"/>
+<text x="22" y="275.0" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f172a" transform="rotate(-90 22 275.0)">Aggregate Decode Throughput (tok/s)</text>
+<text x="204.2" y="478" text-anchor="middle" font-size="13.5" font-weight="bold" fill="#0f172a">B=1</text>
+<rect x="122.2" y="437.1" width="38.0" height="16.9" rx="3" fill="#0284c7" stroke="#0f172a" stroke-width="0.7"/>
+<text x="141.2" y="431.1" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#0f172a">3.8</text>
+<rect x="164.2" y="438.7" width="38.0" height="15.3" rx="3" fill="#7c3aed" stroke="#0f172a" stroke-width="0.7"/>
+<text x="183.2" y="432.7" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#0f172a">3.4</text>
+<rect x="206.2" y="433.5" width="38.0" height="20.5" rx="3" fill="#d97706" stroke="#0f172a" stroke-width="0.7"/>
+<text x="225.2" y="427.5" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#0f172a">4.6</text>
+<rect x="248.2" y="438.9" width="38.0" height="15.1" rx="3" fill="#059669" stroke="#0f172a" stroke-width="0.7"/>
+<text x="267.2" y="432.9" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#0f172a">3.4</text>
+<text x="456.8" y="478" text-anchor="middle" font-size="13.5" font-weight="bold" fill="#0f172a">B=8</text>
+<rect x="374.8" y="399.2" width="38.0" height="54.8" rx="3" fill="#0284c7" stroke="#0f172a" stroke-width="0.7"/>
+<text x="393.8" y="393.2" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#0f172a">12.2</text>
+<rect x="416.8" y="396.1" width="38.0" height="57.9" rx="3" fill="#7c3aed" stroke="#0f172a" stroke-width="0.7"/>
+<text x="435.8" y="390.1" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#0f172a">12.9</text>
+<rect x="458.8" y="383.4" width="38.0" height="70.6" rx="3" fill="#d97706" stroke="#0f172a" stroke-width="0.7"/>
+<text x="477.8" y="377.4" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#0f172a">15.8</text>
+<rect x="500.8" y="366.2" width="38.0" height="87.8" rx="3" fill="#059669" stroke="#0f172a" stroke-width="0.7"/>
+<text x="519.8" y="360.2" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#0f172a">19.6</text>
+<text x="709.2" y="478" text-anchor="middle" font-size="13.5" font-weight="bold" fill="#0f172a">B=32</text>
+<rect x="627.2" y="340.1" width="38.0" height="113.9" rx="3" fill="#0284c7" stroke="#0f172a" stroke-width="0.7"/>
+<text x="646.2" y="334.1" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#0f172a">25.5</text>
+<rect x="669.2" y="307.9" width="38.0" height="146.1" rx="3" fill="#7c3aed" stroke="#0f172a" stroke-width="0.7"/>
+<text x="688.2" y="301.9" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#0f172a">32.6</text>
+<rect x="711.2" y="319.3" width="38.0" height="134.7" rx="3" fill="#d97706" stroke="#0f172a" stroke-width="0.7"/>
+<text x="730.2" y="313.3" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#0f172a">30.1</text>
+<rect x="753.2" y="274.7" width="38.0" height="179.3" rx="3" fill="#059669" stroke="#0f172a" stroke-width="0.7"/>
+<text x="772.2" y="268.7" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#0f172a">40.1</text>
+<text x="961.8" y="478" text-anchor="middle" font-size="13.5" font-weight="bold" fill="#0f172a">B=64</text>
+<rect x="879.8" y="300.0" width="38.0" height="154.0" rx="3" fill="#0284c7" stroke="#0f172a" stroke-width="0.7"/>
+<text x="898.8" y="294.0" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#0f172a">34.4</text>
+<rect x="921.8" y="219.3" width="38.0" height="234.7" rx="3" fill="#7c3aed" stroke="#0f172a" stroke-width="0.7"/>
+<text x="940.8" y="213.3" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#0f172a">52.5</text>
+<rect x="963.8" y="243.7" width="38.0" height="210.3" rx="3" fill="#d97706" stroke="#0f172a" stroke-width="0.7"/>
+<text x="982.8" y="237.7" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#0f172a">47.0</text>
+<rect x="1005.8" y="157.6" width="38.0" height="296.4" rx="3" fill="#059669" stroke="#0f172a" stroke-width="0.7"/>
+<text x="1024.8" y="151.6" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#0f172a">66.2</text>
+<line x1="118.2" y1="340.8" x2="290.2" y2="340.8" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="6,4"/>
+<text x="204.2" y="334.8" text-anchor="middle" font-size="10.2" font-weight="bold" fill="#dc2626">EMR 2-sock BW roof: 25.3</text>
+<line x1="370.8" y1="141.6" x2="542.8" y2="141.6" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="6,4"/>
+<text x="456.8" y="135.6" text-anchor="middle" font-size="10.2" font-weight="bold" fill="#dc2626">EMR 2-sock BW roof: 69.8</text>
+<rect x="92" y="104" width="375" height="90" rx="5" fill="#ffffff" fill-opacity="0.93" stroke="#cbd5e1"/>
+<rect x="102" y="113" width="14" height="11" rx="2" fill="#0284c7" stroke="#0f172a" stroke-width="0.6"/>
+<text x="124" y="123" font-size="11" fill="#0f172a">EMR FP8 TP2 (64c, 431526)</text>
+<rect x="102" y="132" width="14" height="11" rx="2" fill="#7c3aed" stroke="#0f172a" stroke-width="0.6"/>
+<text x="124" y="142" font-size="11" fill="#0f172a">EMR Opt-In W8A8 INT8-G128 TP2 (433690)</text>
+<rect x="102" y="151" width="14" height="11" rx="2" fill="#d97706" stroke="#0f172a" stroke-width="0.6"/>
+<text x="124" y="161" font-size="11" fill="#0f172a">GNR Opt-In W8A8 INT8-G128 TP4 (433691)</text>
+<rect x="102" y="170" width="14" height="11" rx="2" fill="#059669" stroke="#0f172a" stroke-width="0.6"/>
+<text x="124" y="180" font-size="11" fill="#0f172a">GNR Lossless BF16 DP6+EP6 (6-SNC, 433380)</text>
+</svg>

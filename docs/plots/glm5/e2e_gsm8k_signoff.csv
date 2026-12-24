@@ -1,0 +1,4 @@
+arm,correct,total,accuracy_pct,decode_tok_s,node_hours,jobs
+GPU Oracle (TP4 H200),1254,1319,95.07,,20.57 H200-dev-h,gsm-full-paired-v1
+CPU TP1 Baseline (16t),1252,1319,94.92,0.319,106.14 EMR-node-h,gsm-full-paired-v1
+CPU TP2 Optimized (64c),1254,1319,95.07,3.018,10.03 EMR-node-h,429650_[0-13]

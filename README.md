@@ -113,7 +113,7 @@ the flagship below, and **GLM-5.3-Flash**, whose kernel and full-model results a
 **two genuinely novel op families** — DeepSeek Sparse Attention (lightning-indexer + KV-compressor +
 top-k sparse-MLA) and MHC hash-clustering — while everything else is covered by the DeepSeek-V2 CPU donors.
 
-> **Deep dives for this model:** 🧩 **[Kernel performance journey](docs/kernel-pilot-performance.md)** (per-kernel Q1/Q2/Q3 roofline cards → baseline → C/C++) · ⏱️ **[End-to-end wall time](docs/e2e-wall-time.md)** (Stage 1+2 + M1/M2 progression + EMR/GNR vs. roofline) · 📦 **[Upstream PR-handoff package](docs/dsv4-pr-handoff.md)** (upstream file map + one-command reproduction) · ✅ **[Full accuracy evaluation](docs/dev/DSv4-accuracy-closure.md)** (M1+M2 95.65%, matched GPU 94.97%) · 🔎 **[Prefill/decode review brief](docs/dsv4-prefill-decode-review-brief.md)** · 📐 **[Per-GEMM regime analysis](docs/dsv4-gemm-regime-analysis.md)**.
+> **Deep dives for this model:** 🧩 **[Kernel performance (MXFP4/FP8/BF16)](docs/kernel-pilot-performance.md)** (`M=1..64` efficiency + `[M=64]` bar chart + 4-part per-kernel cards) · ⏱️ **[End-to-end wall time & accuracy](docs/e2e-wall-time.md)** (EMR + GNR-AP vs. roofline + GSM8K) · 📊 **[Direct Pages chart viewer](https://bharat-kaul.github.io/sglang-cpu-opt/dsv4.html)** · 📦 **[Upstream PR-handoff](docs/dsv4-pr-handoff.md)** · ✅ **[Full accuracy record](docs/dev/DSv4-accuracy-closure.md)**.
 
 - **Scope** — scope-discovery surfaced the *true* scope (DSA + MHC **plus** a runtime infra layer, not
   the "4 DSA kernels" a static op-scan implied) → [coverage/scope](plugin/coverage/deepseek_v4_flash_coverage.yaml).
@@ -284,7 +284,7 @@ per rank (64 cores total)** with fused KDA decode+gated-norm, AVX-512 `mhc_v2`, 
 with final timing medians from **three independent EMR nodes** (`429645`–`429647`) and `perf` attribution (`429648`). The D0 seven-switch baseline uses TP1, 16 workers and interleaved
 memory: these are combined kernel, integration and runtime-configuration gains.
 
-> **Deep dives for this model:** 🧩 **[Kernel performance journey](https://github.com/bharat-kaul/sglang-cpu-opt/blob/docs/glm5-kernel-performance-journey/docs/glm5-kernel-performance-journey.md)** (17 families, native/fused implementations, measured gains and roofline gaps) · ⏱️ **[End-to-end performance improvement](https://github.com/bharat-kaul/sglang-cpu-opt/blob/docs/glm5-kernel-performance-journey/docs/glm5-end-to-end-performance.md)** (baseline→optimized timings, three-node spread, accuracy and reproduction).
+> **Deep dives for this model:** 🧩 **[Standalone kernel performance (FP8/BF16 & INT8)](docs/glm5-kernel-performance-journey.md)** (`M=1..64` efficiency + `[M=64]` bar chart + 4-part per-kernel cards) · ⏱️ **[End-to-end wall time & accuracy](docs/glm5-end-to-end-performance.md)** (EMR + GNR-AP FP8/INT8/`DP6+EP6` + GSM8K) · 📊 **[Direct Pages chart viewer](https://bharat-kaul.github.io/sglang-cpu-opt/glm5.html)**.
 
 - **Kernel results:** fused activation + FP8 quantization achieved **9.92–83.02×**
   isolated speedups across the tested shapes/cache conditions; packed FP8 linear
