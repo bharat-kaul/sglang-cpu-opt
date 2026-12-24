@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DeepSeek-V4-Flash — CPU Performance Charts (EMR &amp; GNR-AP)</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 1180px; margin: 24px auto; padding: 0 20px; color: #0f172a; background: #f8fafc; }
+  h1 { margin-bottom: 6px; }
+  .sub { color: #475569; margin-bottom: 24px; }
+  .card { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 18px; margin-bottom: 22px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .card h2 { margin-top: 0; font-size: 1.15rem; }
+  img { width: 100%; height: auto; border-radius: 6px; display: block; }
+  a { color: #0284c7; text-decoration: none; }
+</style>
+</head>
+<body>
+  <h1>DeepSeek-V4-Flash — CPU Performance Charts (EMR &amp; GNR-AP)</h1>
+  <p class="sub">Direct GitHub Pages viewer (no Camo/raw proxy). Companion docs:
+    <a href="https://github.com/bharat-kaul/sglang-cpu-opt/blob/nemotron-cascade3-pilot/docs/kernel-pilot-performance.md">Standalone Kernels</a> ·
+    <a href="https://github.com/bharat-kaul/sglang-cpu-opt/blob/nemotron-cascade3-pilot/docs/e2e-wall-time.md">End-to-End Wall-Time &amp; Accuracy</a> ·
+    <a href="./glm5.html">GLM-5.3 Charts</a> ·
+    <a href="./nemotron-cascade3.html">Nemotron-Cascade-3 Charts</a>
+  </p>
+
+  <div class="card">
+    <h2>1A. Standalone Kernel Roofline Efficiency Across M = 1..64 (EMR, Native MXFP4/FP8/BF16)</h2>
+    <img src="images/436bf9d2bd70c999caf64e8ba6db2611580a9234a48a898a8117b98c8fce4763/docs/plots/dsv4_bf16_eff_msweep_v1.png" alt="DSv4 M=1..64 efficiency line chart">
+  </div>
+
+  <div class="card">
+    <h2>1B. Standalone Kernel Efficiency at [M=64] (EMR Cold-Cache Streaming)</h2>
+    <img src="images/1ba07a1e2292596b9007310af1ee3761587cd02a48dbaaaf633aa51b655c53ae/docs/plots/dsv4_bf16_best_emr_v1.png" alt="DSv4 M=64 bar chart">
+  </div>
+
+  <div class="card">
+    <h2>2. End-to-End Throughput vs. Analytical Roofline (EMR &amp; GNR-AP)</h2>
+    <img src="images/972548f495acba5b1f8a347f6748d80962a9865a2de6ceaf13fe7302453183de/docs/plots/dsv4_e2e_emr_vs_gnr_v1.png" alt="DSv4 E2E EMR vs GNR-AP chart">
+  </div>
+</body>
+</html>
