@@ -60,7 +60,9 @@ def main() -> None:
         log_level="warning",
         disable_radix_cache=True,
         chunked_prefill_size=4096,
-        max_total_tokens=32768,
+        max_total_tokens=131072,
+        swa_full_tokens_ratio=0.5,
+        context_length=4096,
     )
     if args.dummy_layers > 0:
         eng_kwargs["load_format"] = "dummy"
