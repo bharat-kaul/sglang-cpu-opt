@@ -162,7 +162,7 @@ run_ep6() {
       export INTEL_CPU_DSV4_PROV_OUT="$RDIR/prov_${JOB}_${mode}_${threads}t_r${r}.json"
       numactl --physcpubind="$bind" --membind="$r" \
         python3 -u "$WT/plugin/validate/bench_dsv4_gnr_ep6.py" \
-          --model "$CKPT" --reps 3 --mem-fraction 0.40 \
+          --model "$CKPT" --reps 3 --mem-fraction 0.65 \
           --workloads "$workloads" --out "$out_json"
     ) &
     pids+=($!)
