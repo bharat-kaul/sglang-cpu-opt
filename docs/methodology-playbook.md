@@ -816,14 +816,36 @@ never hand-edited pixels. No separate prompt is required to publish.
 >   bytes and reference together, push that branch, and confirm its remote commit.
 >   Separate branches do not synchronize automatically: promote the same chart
 >   assets/references and run the gate on each requested publication branch.
-> - Render with `rsvg-convert input.svg -o output_vN.png`, inspect the PNG, then
->   run the image gate. After pushing, fetch the exact published image and check
->   HTTP success, raster content type and byte hash against the local artifact.
->   In a browser, confirm the embedded image loads with nonzero `naturalWidth`
->   and `naturalHeight`; a Markdown alt label or HTTP 200 alone is not visual
->   verification. If browser verification is unavailable or fails, report that
->   limitation rather than claiming the plot renders. Do not assume a format or
->   cache explanation without checking the failed image request.
+> - **Pure-SVG + `rsvg-convert` chart generation (zero `matplotlib` dependency):**
+>   Generate charts directly as deterministic pure SVG from committed JSON/CSV
+>   artifacts (standard-library Python only; see `plugin/validate/nemotron_cascade3/make_all_final_charts.py`
+>   and `plugin/validate/make_dsv4_glm5_template_charts.py`), then rasterize with
+>   `rsvg-convert input.svg -o output_vN.png` and run `check_doc_images.py`. This
+>   eliminates missing-`matplotlib` failures across cluster venvs and guarantees
+>   reproducible typography and layout.
+> - **Deploy `gh-pages` BEFORE pushing Markdown + publish full-content `<model>.html` viewers:**
+>   Always commit/push new hash-bound PNGs to `gh-pages` and poll until every URL
+>   returns **HTTP 200** *before* pushing the Markdown commit that embeds them (so
+>   GitHub Camo never caches a transient 404). Pair every model with a direct,
+>   proxy-free `gh-pages` viewer (`<model>.html`) that renders the **complete
+>   succinct page** — charts **plus** every kernel's 4-part breakdown and the E2E /
+>   accuracy tables (never chart-only HTML cards). In a browser, confirm every
+>   embedded image loads with nonzero `naturalWidth` and `naturalHeight`; a Markdown
+>   alt label or HTTP 200 alone is not visual verification.
+> - **Succinct publication templates (mandatory):**
+>   - **`README.md`:** Upfront 2–3 sentence Thesis 1 / Thesis 2 overview above the
+>     workflow diagram, then for each enabled model **only**: (1) Accuracy delivered,
+>     (2) End-to-End performance (EMR & GNR-AP), and (3) links to the succinct kernel,
+>     E2E, and Pages viewer docs (archive verbose historical logs under `docs/archive/`).
+>   - **End-to-End wall-time page:** (1) Calculated roofline vs. measured chart &
+>     compact table (EMR & GNR-AP; on GNR-AP SNC-3, prefer **1 replica per SNC-3
+>     domain** with `--membind=0..5` whenever a replica fits `≤251 GiB` to avoid
+>     cross-chiplet OpenMP barriers), (2) Gap attribution & concrete recommendations,
+>     and (3) Compact accuracy sign-off table.
+>   - **Standalone kernel page:** Canonical template in
+>     [standalone-kernel-optimization-playbook.md](standalone-kernel-optimization-playbook.md)
+>     (separate precision sections, `M`-only labels, `M=1..64` line + `[M=64]/[M=1024]`
+>     bar chart, and exact 4-part per-kernel breakdown).
 
 ### Image hosting and browser failures
 
