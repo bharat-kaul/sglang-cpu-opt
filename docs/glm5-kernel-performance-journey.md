@@ -48,13 +48,25 @@
 3. **Why headroom remains:** `0.66 MB` working set is dominated by OpenMP launch/barrier latency and `exp` evaluation, not DRAM bandwidth.
 4. **Mitigation options:** Fuse directly into the `w1/w3` MoE GEMM epilogue (`block64_handoff` already removes the intermediate DRAM round-trip).
 
-#### 5 · `sigmoid-gated-rmsnorm` & `expert-combine` & `moe-router` (`[M=64]` Decode Glue)
-1. **Roofline calculation:** Small activation-only working sets (`0.5–5.2 MB`, floors `17–46 µs`) → **Dispatch/latency-bound**. Measured at `[M=64]`: **Gated RMSNorm `2.28 ms` (`0.7%`, `5.89×`)**, **Expert combine `0.47 ms` (`6.1%`, `23.6×`)**, **MoE router `1.39 ms` (`3.3%`, `1.12×`)**.
-2. **Optimizations done:** Fused serial AVX-512 gated RMSNorm, zero-ATen row-parallel AVX-512 `mhc_v2`, and native C++ expert scatter/combine.
-3. **Why headroom remains:** Tiny byte counts (`< 5 MB`) cannot amortize standalone Python/C++ dispatch or multi-core OpenMP barriers against a `184 GB/s` DRAM denominator.
-4. **Mitigation options:** Already absorbed into enclosing C++ callers in D7–D10 (`eager == 0`, total `libgomp` barrier wait down to `5.0%` of E2E).
+#### 5 · `sigmoid-gated-rmsnorm` (`[M=64]` KDA Gated RMSNorm, `D = 8192`)
+1. **Roofline calculation:** Reads `x` and `gate` + writes `y` (`6 × 64 × 8192 + 256 = 3.15 MB`) → **Dispatch/L2-latency-bound** (modeled floor `17.1 µs`). Measured: **EMR `2.28 ms` (`0.7%` modeled roof, `5.89×` vs. frozen `13.43 ms`) at `[M=64]`**.
+2. **Optimizations done:** Single-pass fused serial AVX-512 C++ kernel (`kda_gated_norm_tp`) eliminating 3–4 eager ATen intermediate tensors.
+3. **Why headroom remains:** `3.15 MB` working set is dominated by serial/dispatch overhead and sigmoid `exp` evaluation rather than DRAM streaming bandwidth.
+4. **Mitigation options:** Already fused directly into `kda_decode_gated_norm_tp` in E2E serving (removing the standalone launch).
 
-#### 6 · `kda-prefill-chunk` (`[M=64]` Fresh Layer-0 KDA Prefill Caller)
+#### 6 · `expert-combine` (`[M=64]` Expert Group Gather + Combine)
+1. **Roofline calculation:** Weighted scatter/combine over top-k expert outputs (`5.24 MB` logical bytes) → **Dispatch/memory-latency-bound** (modeled floor `28.5 µs`). Measured: **EMR `0.47 ms` (`6.1%` modeled roof, `23.6×` vs. frozen `11.10 ms`) at `[M=64]`**.
+2. **Optimizations done:** Native C++ AVX-512 weighted gather/reduce replacing Python/ATen index-add loops.
+3. **Why headroom remains:** Irregular scattered expert-to-token indexing and OpenMP launch overhead on a `5.2 MB` working set.
+4. **Mitigation options:** Already absorbed into `moe_parexp_tp2` / `moe_parexp_int8_g128` inside one parallel region.
+
+#### 7 · `moe-router` (`[M=64]` 288-Expert FP32 Router)
+1. **Roofline calculation:** `64 × 4096 × 288` FP32 matmul + top-k (`5.25 MB`, `0.151 GFLOP`, `AI = 28.8 FLOP/B`) → **FP32 Compute / latency-bound** (modeled floor `45.9 µs` at `3.29 TF/s`). Measured: **EMR `1.39 ms` (`3.3%` modeled roof, `1.12×` vs. frozen `1.56 ms`) at `[M=64]`**.
+2. **Optimizations done:** Native C++ FP32 router contraction + fused top-k selection inside `moe_parexp_tp2`.
+3. **Why headroom remains:** Small `N = 288` FP32 GEMM underfills 64-core parallel tiles and is replicated per TP rank.
+4. **Mitigation options:** Scope router to single-socket/low thread count (`≤16t`) or fuse with layer-input norm to avoid extra barrier.
+
+#### 8 · `kda-prefill-chunk` (`[M=64]` Fresh Layer-0 KDA Prefill Caller)
 1. **Roofline calculation:** Seven BF16 projections (`272.6 MB`) + single final state write (`4.3 MB`) → **Compute/projection-bound** (modeled floor `1.52 ms`). Measured: **EMR `116.5 ms` (`1.3%` modeled roof, `2.00×` vs. frozen `233.0 ms`; `4.29×` paired median on 5-request `M=32` via 4-worker per-block opt-in, job `409937`)**.
 2. **Optimizations done:** Native C++ KDA prefill with state-pool updates and 4-worker thread scoping to avoid cross-head barrier contention before restoring 16 workers for `out_proj`.
 3. **Why headroom remains:** Per-chunk FP32 recurrence + scalar/small-tile state updates dominate over the linear projection FLOPs modeled by the optimistic floor.
@@ -64,7 +76,8 @@
 
 ## Section 2 — Opt-In INT8 (`Group-128 W8A8 AMX-INT8` MoE, `moe_parexp_int8_g128`)
 
-Replaces FP8's software `decode_vec` unpack in the 42 routed MoE layers with native hardware **AMX-INT8 `TDPBSSD`** using `1×128` activation and weight scales (`main` `4792641`, zero software FP8→BF16 unpack).
-
-- **Full-model accuracy gate (`433689_[0-13]`, 1,319-Q GSM8K):** **`1,259 / 1,319 (95.45%)`** — **`+0.38 pp`** above the H200 GPU FP8 oracle (`95.07%`), `0` regressions, `eager == 0`.
-- **Measured E2E decode uplift (45L real weights):** Lifts **EMR TP2 `B=64`** from `34.42 → 52.45 tok/s` (**`1.52×`** over EMR FP8) and **GNR-AP TP4 `B=1`** to **`218.5 ms` (`4.58 tok/s`, `1.33×` EMR INT8 / `14.45×` vs. D0)** — see [End-to-End Wall-Time](glm5-end-to-end-performance.md).
+#### `moe_parexp_int8_g128` (`[M=1..64]` Decode, 42 Routed MoE Layers, `95.45%` Full GSM8K)
+1. **Roofline calculation:** Keeps 1-byte/weight footprint (`~22.7 GB` @ `M=1`, `~65.8 GB` @ `M=8` active) while unlocking native **AMX-INT8 `TDPBSSD`** (`2×` BF16 tile peak, zero software FP8 unpack). Measured E2E (45L real weights): lifts **EMR `TP=2` `B=64`** from `34.42 → 52.45 tok/s` (**`1.52×`** over EMR FP8) and **GNR-AP `TP=4` `B=1`** to **`218.5 ms` (`4.58 tok/s`, `1.33×` EMR INT8 / `14.45×` vs. D0)**; full 1,319-Q GSM8K = **`1,259/1,319` (`95.45%`, `+0.38 pp` vs. H200 FP8 oracle, job `433689`)**.
+2. **Optimizations done:** VNNI4 INT8 weight packing (`pack_int8_vnni4_3d`), `1×128` group-scaled dynamic activation quantization, and native AMX-INT8 `TDPBSSD` inside the parallel-across-experts MoE loop (`main` `4792641`), eliminating FP8's software `decode_vec` bottleneck.
+3. **Why headroom remains:** Dynamic per-group-128 activation quantization + per-TP-rank replicated routing still add overhead at small `M`, and `TP=4` on GNR-AP leaves 2 of 6 SNC-3 domains idle (unlike `DP6+EP6`).
+4. **Mitigation options:** Combine `moe_parexp_int8_g128` with **6-SNC `DP6-Attn + EP6-MoE`** on GNR-AP (unifies all 24 MRDIMM channels with native AMX-INT8 experts).

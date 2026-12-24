@@ -36,19 +36,25 @@
 3. **Why headroom remains:** Small per-query compacted key count (`top-k`) underfills full AMX tile pipelines and still pays softmax/exp epilogue overhead.
 4. **Mitigation options:** Incremental-sparse paged KV decode (`O(context²) → O(context·topk)`) and Flash-MLA serving runtime integration.
 
-#### 3 · `MHC combine` & `MHC sinkhorn` (Pure AVX-512 → M1 `mhc_pre_fused_cpu`)
-1. **Roofline calculation:** Small activation-only hash-clustering tensors (`< 3 MB`) → **Dispatch/barrier-bound** at low `M`, transitioning to **Memory-BW-bound** at `M=64` for `combine`. Measured: **`combine` `27.8 µs` (`52.6%` roof, `4.6×`) at `[M=64]`** (`27.4 µs`, `26.7%` at `[M=32]`); **`sinkhorn` `27.5 µs` (`0.1%`, `23.3×` vs. ~40 tiny Torch ops)**.
-2. **Optimizations done:** Fused 20-iter Sinkhorn recurrence and accumulate-once combine in AVX-512 C++, then **M1 (`mhc_pre_fused_cpu`, job `433312`)** fused `hc_pre` prologue + 20-iter Sinkhorn + `hc_combine` + RMSNorm into **one OpenMP region** with zero intermediate allocations (**`2.03–3.83×` faster** than unfused C++).
-3. **Why headroom remains:** `sinkhorn` moves only kilobytes of data (`floor = 0.017 µs`), so OpenMP region entry/barrier (`~20 µs`) dominates standalone latency.
-4. **Mitigation options:** Already mitigated in serving via M1 single-region fusion (`eager == 0`, delivered `+5.5–23.8%` E2E alongside M2 in job `437586`).
+#### 3 · `MHC combine` (Pure AVX-512 → M1 `mhc_pre_fused_cpu`)
+1. **Roofline calculation:** Streams 4 hash-clustered residual branches (`4 × M × 4096 × 4 B` read + `M × 4096 × 4 B` write, `AI ≈ 0.35 FLOP/B`) → **Memory-BW-bound** at `M=64` (nominal floor `14.6 µs` @ `M=64`, `7.3 µs` @ `M=32`). Measured: **EMR `27.8 µs` (`52.6%` nominal roof, `4.6×` vs. Torch) at `[M=64]`** (`27.4 µs`, `26.7%`, `2.3×` at `[M=32]`).
+2. **Optimizations done:** Pure-authored AVX-512 accumulate-once C++ kernel, then fused into **M1 (`mhc_pre_fused_cpu`, job `433312`)** with `hc_pre` + Sinkhorn + RMSNorm in one OpenMP region (`2.03–3.83×` faster than unfused C++).
+3. **Why headroom remains:** Working set (`~5.2 MB` at `M=64`) is small enough that OpenMP fork-join barrier latency (`~13 µs`) accounts for nearly half of standalone time.
+4. **Mitigation options:** Already mitigated in E2E serving via M1 single-region fusion (`eager == 0`, `+5.5–23.8%` E2E alongside M2 in job `437586`).
 
-#### 4 · `DSA indexer logits` (`indexer_logits`, oneDNN BRGEMM + Authored Epilogue)
+#### 4 · `MHC sinkhorn` (Pure AVX-512 → M1 `mhc_pre_fused_cpu`)
+1. **Roofline calculation:** 20-iteration Sinkhorn normalization on tiny `M × 4 × 4` routing matrices (`floor = 0.017 µs` @ `M=32`, `0.034 µs` @ `M=64`) → **Dispatch/barrier-bound**. Measured: **EMR `27.5 µs` (`0.1%` nominal roof, `24.1×` vs. ~40 tiny Torch ops) at `[M=64]`** (`26.5 µs`, `0.1%`, `23.3×` at `[M=32]`).
+2. **Optimizations done:** Collapsed ~40 eager PyTorch ops into a single fused AVX-512 C++ recurrence, then absorbed into **M1 (`mhc_pre_fused_cpu`)** with zero intermediate allocations.
+3. **Why headroom remains:** Moving only kilobytes of data means 99.9% of standalone wall time is OpenMP/C++ entry overhead, not arithmetic or DRAM bandwidth.
+4. **Mitigation options:** Already eliminated as a standalone launch by M1 single-region fusion; nothing further needed.
+
+#### 5 · `DSA indexer logits` (`indexer_logits`, oneDNN BRGEMM + Authored Epilogue)
 1. **Roofline calculation:** Small-M lightning-indexer score contraction (`S = 1024`) → **Small-GEMM / dispatch-bound** (nominal byte floor `100.3 µs` @ `M=64` / `50.1 µs` @ `M=32`; attribution job `385397` shows operative BRGEMM floor is `≈110 µs` @ `M=32`). Measured: **EMR `319.8 µs` (`31.3%` nominal, `2.0×`) at `[M=64]`** and **`211.5 µs` (`23.7%` nominal / `~52%` operative, `4.3×`) at `[M=32]`**.
 2. **Optimizations done:** oneDNN BRGEMM with fused q-prep epilogue, adaptive tiling, and zero-copy `indexer_logits_shared` (eliminating `[N, S, D]` broadcast copy of shared `ck[S, D]`).
 3. **Why headroom remains:** Small-GEMM tile underfill inside BRGEMM plus `q` convert/pack and parallel-region barrier overhead.
 4. **Mitigation options:** Persist prepacked/shared `ck` in paged KV cache and fuse top-k selection directly into the indexer epilogue.
 
-#### 5 · `DSA indexer top-k` (`indexer_topk`, Pure-Authored `nth_element`)
+#### 6 · `DSA indexer top-k` (`indexer_topk`, Pure-Authored `nth_element`)
 1. **Roofline calculation:** Selects top-k indices from small FP32 score vectors (`floor = 0.73 µs` @ `M=32`) → **Selection / branch-latency-bound**. Measured: **EMR `38.9 µs` (`3.8%`, `13.6×`) at `[M=64]`** and **`39.8 µs` (`1.8%`, `12.8×`) at `[M=32]`** (collapsed Torch's full sort + fixed duplicate back-to-back call in Stage 1).
 2. **Optimizations done:** Pure-authored C++ `std::nth_element` partial selection replacing Torch full sort, plus removing duplicate serving invocation.
 3. **Why headroom remains:** Data-dependent partitioning branches and OpenMP launch overhead dominate sub-40 µs selection.
