@@ -383,6 +383,8 @@ owning phase** (no un-triaged gap).
    2. **Optimizations done** (brief summary of C++/AVX-512/AMX work),
    3. **Why headroom remains** (explicit EMR vs. GNR-AP root cause),
    4. **Mitigation options** (concrete levers, or why nothing material remains at this precision).
+5. **Multi-chiplet (GNR-AP SNC-3) standalone benchmarking rule:** Never benchmark sub-100 MB standalone kernels on GNR-AP as a single 128-thread process with `--interleave=0,1,2` — cross-SNC-3 OpenMP barriers and remote-chiplet traffic invert performance (`0.35–0.89×` EMR on DSv4 DSA/MHC in job `442436`). Always measure **3 truly concurrent SNC-local replicas per socket** (`--membind=0,1,2`, synchronized via POSIX `/dev/shm` barrier, sweeping right-sized `16t / 24t / 32t / 42t` per SNC) and report aggregate 1-socket `GB/s` or `TF/s` + effective latency (`per_rep_us / 3`). On DSv4 (`454834`), this immediately flipped all 7/7 production kernels to **`2.00–7.91×` EMR** and aligned standalone kernels 1-to-1 with E2E `DP6+EP6` (`2.77×` decode / `2.32×` prefill).
+6. **Production-kernel parity rule:** Chart B must benchmark the **actual serving production kernels** (e.g., single-region `MXFP4 MoE`, `Shared FP8`, `M1 mhc_pre_fused`, `M2 BF16 AMX sparse attend`), retiring legacy pilot prototypes once fused or replaced in serving.
 
 ---
 

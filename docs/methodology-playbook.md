@@ -1224,3 +1224,23 @@ that drove "somewhere in a 43-layer model" to one weight in ~4 runs:
    - **Multi-hypothesis runs** — with ~15-min real-weight loads, env-gate isolation switches
      (`FORCE_DENSE`, `COMPRESSOR_FIX`, boundary/operand captures) so one run resolves several unknowns at once
      (weight/ape/out_loc identity **and** the output cosine), not one yes/no per run.
+
+**6. Symmetric multi-model plugin isolation (when one external plugin package hosts multiple models).**
+   SGLang imports every module under `SGLANG_EXTERNAL_MODEL_PACKAGE` in **alphabetical order**. If Model B's
+   `install()` overwrites a shared upstream symbol (e.g. `_mhc.mhc_post`, `silu_and_mul_clamp`,
+   `FusedRMSNormGated`, or `shared_expert_cpu`) and loads a second OpenMP `.so`, it can corrupt Model A's
+   active `libgomp` thread pool (worked: `glm5_next_cpu` loading after `deepseek_v4_cpu` caused a **342×**
+   `GOMP_parallel` livelock on DSv4: `58.2 s → 0.17 s`). **Rule:** Every model plugin's global monkey-patches
+   must be **symmetrically guarded** on its own active model flag so running Model A never hooks or loads
+   Model B's `.so` and vice versa.
+
+**7. All-SNC `DP6-Attn + EP6-MoE` with lock-free POSIX `/dev/shm` collectives for large MoE on GNR-AP.**
+   On dual-socket GNR-AP (`SNC-3` = 6 NUMA domains, 4 DDR5/MRDIMM channels each = 24 channels / `1,358 GB/s`),
+   `TP=2` uses only **2 of 6 SNCs (33% of node BW)** and can run *slower* than EMR's 16-channel `TP=2`.
+   For large MoE models that exceed or crowd a single SNC, shard routed experts unevenly across all 6 SNCs
+   (e.g. `43/43/43/43/42/42` for `E=256`, `~23 GB`/SNC), keep `TP=1` attention local per SNC (`DP6`, zero
+   attention all-reduce), exchange MoE tokens via lock-free POSIX `/dev/shm` (`allgather_moe` + chunked
+   AVX-512 `reduce_scatter_bf16`, microseconds vs. Gloo TCP milliseconds), and right-size decode to `24t×6`
+   (saturates 4 channels/SNC with minimal barrier overhead; `+7–18%` faster than `32t×6`). *Worked: lifted
+   DSv4 GNR decode `63.0 → 147.5 tok/s/sock` (`295.1/node`, `2.77×` EMR, `82%` optimistic roof; job `442778`)
+   and GLM-5.3-Flash `66.23 tok/s` (`1.92×` EMR FP8; job `433380`).*
