@@ -153,7 +153,7 @@ def main() -> None:
         sh_bytes = (3 * I * H) + M * H * 4
         sh_flops = 2.0 * M * (3 * I * H)
         us = bench_kernel(
-            lambda: sh_mod.shared_expert(
+            lambda: sh_mod.shared_experts(
                 x_moe, sw13_fp8, sw2_fp8, None, 1.0, False, True,
                 [128, 128], ss13, ss2, True
             ),
