@@ -18,9 +18,9 @@
 
 ### 1B. Kernel Efficiency vs. Roofline: EMR vs. GNR-AP (Decode `M = 64` | Prefill `M = 1024`)
 
-![Section 1 (BF16) — Kernel Efficiency vs. Roofline: EMR vs. GNR-AP](plots/nem3_bf16_best_emr_gnr_v3.png)
+![Section 1 (BF16) — Kernel Efficiency vs. Roofline: EMR vs. GNR-AP](plots/nem3_bf16_best_emr_gnr_v4.png)
 
-> [Open chart directly on Pages](https://bharat-kaul.github.io/sglang-cpu-opt/images/061f80b8cc3c6319bf4392509ca2f6c08d81307e30b10b582deab655b9ba17bb/docs/plots/nem3_bf16_best_emr_gnr_v3.png)
+> [Open chart directly on Pages](https://bharat-kaul.github.io/sglang-cpu-opt/images/f99bf54a89a3e7b01ac4f6f7f0a0c31a5f7cf321d01de227c6faa72611c7716b/docs/plots/nem3_bf16_best_emr_gnr_v4.png)
 
 ### 1C. Per-Kernel Deep Dives (BF16)
 
@@ -31,10 +31,10 @@
 4. **Mitigation options:** Nothing material remains in BF16. The only way to go faster is halving weight bytes via **opt-in INT8 `W8A16`** (Section 2 below, `+1.62–1.85×` on EMR).
 
 #### K3 · `mamba2_selective_state_update_cpu` (`M = 64` Decode, FP32 SSM State)
-1. **Roofline calculation:** At `M = 64` (`H = 64, D = 64, N = 128`), FP32 state R+W = `64 × 64 × 64 × 128 × 4 B × 2 = 268.4 MB`, `5` FLOPs/element (`AI = 0.625 FLOP/B`) → **Memory-BW-bound**. 1-socket floors: EMR `0.92 ms` DRAM (fits inside EMR's `320 MB` L3), GNR-AP `0.43 ms` (`630.7 GB/s`). Measured: **EMR `0.39 ms` (`684 GB/s`, L3-assisted `100%`)**; **GNR-AP `0.64 ms` (`421 GB/s`, `67%`, `58.7×` vs PyTorch)**.
-2. **Optimizations done:** Single-pass AVX-512 C++ kernel parallelized with `collapse(2) schedule(static)` over `(M, head)` that computes `dt/dA`, updates `state[d, n]` in place, and accumulates `y[d]` in ZMM registers in one read+write pass.
-3. **Why headroom remains:** On EMR, already **at ceiling** (L3-assisted). On GNR-AP 128c (`67%`), buffers allocated on SNC domain 0 forced remote cross-chiplet traffic for threads on SNC domains 1–2 plus 128-thread barrier overhead.
-4. **Mitigation options:** On GNR-AP, run **1 replica per SNC-3 domain (`40–42c, --membind=0..5`)** where K3 hits **`328 GB/s` (`>100%` of the `222 GB/s` local domain DRAM)** with zero remote traffic.
+1. **Roofline calculation:** At `M = 64` (`H = 64, D = 64, N = 128`), FP32 state R+W = `64 × 64 × 64 × 128 × 4 B × 2 = 268.4 MB`, `5` FLOPs/element (`AI = 0.625 FLOP/B`) → **Memory-BW-bound**. 1-socket floors: EMR `0.92 ms` DRAM (`320 MB` L3), GNR-AP `0.43 ms` (`630.7 GB/s`, `504 MB` L3). Measured: **EMR `0.39 ms` (`684 GB/s`, L3-assisted `100%`)**; **GNR-AP `0.352 ms` (`762.9 GB/s`, L3-assisted `100%`, `2.20×` vs. `0.774 ms` default NUMA-0 alloc, job `454758`)** with parallel OpenMP first-touch, and **`0.548–0.566 ms` (`1,441 GB/s` agg)** across `3×42c` concurrent SNC-3 DP (`0.040 ms` @ `M = 1`, `1.8×` faster than `128c`).
+2. **Optimizations done:** Single-pass AVX-512 C++ kernel parallelized with `collapse(2) schedule(static)` over `(M, head)` that computes `dt/dA`, updates `state[d, n]` in place, and accumulates `y[d]` in ZMM registers in one read+write pass, **plus GNR-AP SNC-3 NUMA mitigation** (parallel OpenMP first-touch matching the static `(M, head)` partition, or `1` replica per SNC-3 domain with `--membind=0..2`).
+3. **Why headroom remains:** Closed on both EMR and GNR-AP (`100%` of 1-socket STREAM ceiling; the `134.2 MB` cold state read streams from local DRAM while the in-place write hits L1/L2/L3). Without parallel first-touch, single-thread NUMA-0 allocation throttled GNR-AP `128c` to `347–421 GB/s` (`55–67%`) via remote cross-SNC reads (`--interleave=0,1,2` recovered `479 GB/s` / `76%`).
+4. **Mitigation options:** **Validated & closed** (job `454758`): use parallel OpenMP first-touch for `128c` single-instance runs (`0.352 ms`, beats EMR `0.39 ms`) and `1` replica per SNC-3 domain (`40–42c, --membind=0..5`) for serving (`1.8×` faster at `M=1..4` and linear `3×` socket scaling).
 
 #### Donor · `weight_packed_linear` (`M = 64` Decode & `M = 1024` Prefill, `2688 → 10304`)
 1. **Roofline calculation:** Weight bytes = `10304 × 2688 × 2 B = 55.4 MB` (`≤ 320 MB` L3). At `M = 64`, **Memory/L3-bound**; at `M = 1024`, `AI = 674 FLOP/B` → **BF16 AMX Compute-bound**. Measured: **EMR `0.178 ms` (`321 GB/s`, L3 `100%`)** @ `M = 64` and **`49.5 TF/s`** @ `M = 1024`; **GNR-AP `0.094 ms` (`592 GB/s`, `94%`)** @ `M = 1` and `34.3 TF/s` @ `M = 1024`.

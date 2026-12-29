@@ -840,8 +840,17 @@ never hand-edited pixels. No separate prompt is required to publish.
 >   - **End-to-End wall-time page:** (1) Calculated roofline vs. measured chart &
 >     compact table (EMR & GNR-AP; on GNR-AP SNC-3, prefer **1 replica per SNC-3
 >     domain** with `--membind=0..5` whenever a replica fits `≤251 GiB` to avoid
->     cross-chiplet OpenMP barriers), (2) Gap attribution & concrete recommendations,
->     and (3) Compact accuracy sign-off table.
+>     cross-chiplet OpenMP barriers — and for multi-SNC single-instance runs, fault
+>     large persistent state/KV buffers with **parallel OpenMP first-touch**
+>     matching the kernel's `schedule(static)` partition so remote cross-SNC reads
+>     don't throttle streaming to ~55–67%; verified `2.20×` on Nemotron K3,
+>     `347 → 763 GB/s`, `0.352 ms`, job `454758`), (2) Gap attribution & concrete
+>     recommendations, and (3) Compact accuracy sign-off table.
+>   - **Repo-relative embeds vs. Camo proxy:** When `camo.githubusercontent.com`
+>     returns `504` / `ERR_BLOCKED_BY_ORB` behind corporate proxies, embed
+>     **repo-relative PNG paths** (`plots/...png`) in Markdown (which bypass Camo
+>     via `github.com/.../raw/main/...`) while keeping direct `bharat-kaul.github.io`
+>     fallback links and full-content `<model>.html` Pages viewers.
 >   - **Standalone kernel page:** Canonical template in
 >     [standalone-kernel-optimization-playbook.md](standalone-kernel-optimization-playbook.md)
 >     (separate precision sections, `M`-only labels, `M=1..64` line + `[M=64]/[M=1024]`

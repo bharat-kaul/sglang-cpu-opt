@@ -26,7 +26,7 @@
 
 ### 3 · Nemotron-Labs-Cascade-3-30B-A3B *(31.6B / 3B active · 52L: 23 Mamba-2 + 23 ReLU² MoE + 6 NoPE GQA · BF16 & Opt-In `W8A16`)*
 1. **Accuracy delivered:** 4/4 exact H200 greedy parity + Axis-3 batch invariance; full **1,319-Q GSM8K = `88.48%` vs. H200 `89.01%`** (`p=0.49`, `0` invalid); full **198-Q 32K thinking GPQA-Diamond = `73.23%` vs. H200 `74.75%`** (`p=0.74`, `0` invalid); opt-in `W8A16` MoE `87.50%` on 200-Q GSM8K (`-1.00 pp`).
-2. **End-to-End performance (`S≈1024, B=32/rep`):** **EMR** `TP=2` delivers **`3,013 tok/s` prefill / `558.1 tok/s` decode** (BF16) and **`931.3 tok/s` decode** (opt-in `W8A16`, **`1.67×`** BF16); **GNR-AP `6× SNC-3 DP`** (240c / 24 MRDIMM ch) delivers **`10,290 tok/s` prefill / `2,121.6 tok/s` decode** (**`3.80×`** EMR `TP=2`).
+2. **End-to-End performance (`S≈1024, B=32/rep`):** **EMR** `TP=2` delivers **`3,013 tok/s` prefill / `558.1 tok/s` decode** (BF16) and **`931.3 tok/s` decode** (opt-in `W8A16`, **`1.67×`** BF16); **GNR-AP `6× SNC-3 DP`** (240c / 24 MRDIMM ch; K3 SSM update hits `100%` roofline at `0.352 ms` via parallel first-touch / `3×` linear SNC-3 scaling) delivers **`10,290 tok/s` prefill / `2,121.6 tok/s` decode** (**`3.80×`** EMR `TP=2`).
 3. **Deep-dive pages:** 🧩 [Standalone Kernels](docs/nemotron-cascade3-kernel-performance.md) · ⏱️ [End-to-End Wall-Time & Accuracy](docs/nemotron-cascade3-e2e-wall-time.md) · 📊 [Direct Pages Viewer](https://bharat-kaul.github.io/sglang-cpu-opt/nemotron-cascade3.html)
 
 ---

@@ -1,0 +1,58 @@
+{
+  "mode": "snc3dp_dom1",
+  "firsttouch": false,
+  "node": "pcl-gnrap01.sc.intel.com",
+  "job": "454758",
+  "omp_num_threads": "42",
+  "M": {
+    "1": {
+      "median_ms": 0.0397,
+      "min_ms": 0.0378,
+      "max_ms": 0.0545,
+      "bytes_mb": 4.19,
+      "gbs": 105.7
+    },
+    "2": {
+      "median_ms": 0.0485,
+      "min_ms": 0.0462,
+      "max_ms": 0.1116,
+      "bytes_mb": 8.39,
+      "gbs": 172.9
+    },
+    "4": {
+      "median_ms": 0.0683,
+      "min_ms": 0.0631,
+      "max_ms": 0.098,
+      "bytes_mb": 16.78,
+      "gbs": 245.6
+    },
+    "8": {
+      "median_ms": 0.106,
+      "min_ms": 0.1022,
+      "max_ms": 0.1103,
+      "bytes_mb": 33.55,
+      "gbs": 316.5
+    },
+    "16": {
+      "median_ms": 0.1807,
+      "min_ms": 0.1729,
+      "max_ms": 0.2309,
+      "bytes_mb": 67.11,
+      "gbs": 371.5
+    },
+    "32": {
+      "median_ms": 0.3021,
+      "min_ms": 0.2956,
+      "max_ms": 0.3767,
+      "bytes_mb": 134.22,
+      "gbs": 444.3
+    },
+    "64": {
+      "median_ms": 0.5656,
+      "min_ms": 0.5321,
+      "max_ms": 0.6203,
+      "bytes_mb": 268.44,
+      "gbs": 474.6
+    }
+  }
+}

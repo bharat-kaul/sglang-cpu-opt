@@ -16,6 +16,7 @@ GNR_P1 = json.loads((RES / "phase1_kernels_gnr_441275.json").read_text())
 EMR_W8 = json.loads((RES / "w8a16_msweep_emr_442217.json").read_text())
 GNR_SNC1 = json.loads((RES / "w8a16_msweep_gnr_snc1_442218.json").read_text())
 GNR_INTLV = json.loads((RES / "w8a16_msweep_gnr_sock1_442218.json").read_text())
+GNR_K3_FT = json.loads((RES / "k3_gnr_454758_128c_firsttouch.json").read_text())
 
 EMR_DRAM = 291.3
 GNR_DRAM = 630.7
@@ -100,7 +101,7 @@ bar_rows = [
      GNR_INTLV["M_sweep"]["64"]["K1_BF16"]["bw_gbs"] / GNR_DRAM * 100.0, f"{GNR_INTLV['M_sweep']['64']['K1_BF16']['bw_gbs']:.0f} GB/s (4.1ms, 2.2x)"),
     ("K3 selective_state_update [M=64]",
      min(100.0, EMR_MS["K3_ssm_update"]["64"]["bw_gbs"] / EMR_DRAM * 100.0), f"{EMR_MS['K3_ssm_update']['64']['bw_gbs']:.0f} GB/s (L3*)",
-     gb["K3_selective_state_update"]["B=64"]["achieved_bw_gbs"] / GNR_DRAM * 100.0, f"{gb['K3_selective_state_update']['B=64']['achieved_bw_gbs']:.0f} GB/s (0.64ms)"),
+     min(100.0, GNR_K3_FT["M"]["64"]["gbs"] / GNR_DRAM * 100.0), f"{GNR_K3_FT['M']['64']['gbs']:.0f} GB/s ({GNR_K3_FT['M']['64']['median_ms']:.2f}ms, 1st-touch*)"),
     ("Donor: packed_linear [M=64]",
      min(100.0, EMR_MS["Donor_packed_linear"]["64"]["bw_gbs"] / EMR_DRAM * 100.0), f"{EMR_MS['Donor_packed_linear']['64']['bw_gbs']:.0f} GB/s (L3*)",
      GNR_INTLV["M_sweep"]["64"]["Donor_linear"]["bw_gbs"] / GNR_DRAM * 100.0, f"{GNR_INTLV['M_sweep']['64']['Donor_linear']['bw_gbs']:.0f} GB/s"),
@@ -152,7 +153,7 @@ lines2.append(f'  <text x="{L2+PW2/2:.1f}" y="{H2-34}" text-anchor="middle" font
 lines2.append(f'  <rect x="{L2}" y="{H2-20}" width="14" height="12" rx="2" fill="#2563eb"/><text x="{L2+20}" y="{H2-10}" font-size="11" fill="#1e293b">EMR DDR5-5600 (64c, 291 GB/s)</text>')
 lines2.append(f'  <rect x="{L2+265}" y="{H2-20}" width="14" height="12" rx="2" fill="#0d9488"/><text x="{L2+285}" y="{H2-10}" font-size="11" fill="#1e293b">GNR-AP MRDIMM-8800 (128c, 631 GB/s)</text>')
 lines2.append("</svg>")
-render("\n".join(lines2), "nem3_bf16_best_emr_gnr_v3")
+render("\n".join(lines2), "nem3_bf16_best_emr_gnr_v4")
 
 # ----------------------------------------------------------------------------
 # 3. INT8 W8A16 Chart 3: K1-W8A16 vs K1-BF16 across M=1..64 (EMR & GNR-AP)
