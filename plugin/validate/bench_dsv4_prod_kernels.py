@@ -218,12 +218,12 @@ def main() -> None:
             "sock_gf_s": round((mhc_flops * args.replicas) / (us * 1e3), 2),
         }
 
-        # 5. DSA compressor (S=1024 blocks -> M groups of R=4, D=512)
-        R_c, D_c = 4, 512
+        # 5. DSA compressor (compressor_R128: M groups of R=128, D=128 matching serving/pilot)
+        R_c, D_c = 128, 128
         kv_c = torch.randn(M, R_c, D_c, dtype=torch.float32) * 0.1
-        sc_c = torch.randn(M, R_c, dtype=torch.float32) * 0.1
+        sc_c = torch.randn(M, R_c, D_c, dtype=torch.float32) * 0.1
         ape_c = torch.randn(R_c, D_c, dtype=torch.float32) * 0.01
-        cp_bytes = (M * R_c * D_c * 4) + (M * D_c * 4)
+        cp_bytes = (M * R_c * D_c * 4 * 2) + (M * D_c * 4)
         cp_flops = M * R_c * D_c * 6.0
         us = bench_kernel(
             lambda: ck.compress_softmax_pool(kv_c, sc_c, ape_c, None),
