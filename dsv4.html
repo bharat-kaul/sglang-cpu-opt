@@ -39,7 +39,7 @@
 <h3>1A. Kernel Roofline Efficiency Across <code>M = 1..64</code> (Line Graph, EMR)</h3>
 <div class="chart-card"><img src="images/436bf9d2bd70c999caf64e8ba6db2611580a9234a48a898a8117b98c8fce4763/docs/plots/dsv4_bf16_eff_msweep_v1.png" alt="Section 1 — DSv4-Flash Kernel Roofline Efficiency Across M = 1..64 (EMR)"></div>
 <h3>1B. Kernel Efficiency vs. Roofline at <code>[M=64]</code> (EMR Cold-Cache Streaming)</h3>
-<div class="chart-card"><img src="images/e2996d4399586af5ce7691445245ac2c1d8c66fde4707a156e0695fd1cb7e674/docs/plots/dsv4_bf16_best_emr_gnr_v1.png" alt="Section 1 — DSv4-Flash Kernel Efficiency at M = 64 (EMR)"></div>
+<div class="chart-card"><img src="images/20bab8d329e12353120a149c63cd89989a40be072e7da16ee0b61d9fae2cd31c/docs/plots/dsv4_bf16_best_emr_gnr_v2.png" alt="Section 1 — DSv4-Flash Kernel Efficiency at M = 64 (EMR)"></div>
 <h3>1C. Per-Kernel Deep Dives (EMR <code>[M=64]</code> &amp; Serving <code>[M=32]</code>)</h3>
 <h4 class="kernel-title">1 · <code>DSA compressor</code> (<code>compressor_R128</code>, Pure AVX-512)</h4>
 <ol class="four-part">
@@ -104,7 +104,7 @@
 <h2>2. Gap Attribution &amp; Recommendations</h2>
 <ul>
 <li><strong>GNR SNC-3 scaling wall closed (<code>63.0 → 147.5 tok/s/sock</code>, <code>2.77×</code> EMR):</strong> Sharding the 256 MXFP4 routed experts across all 6 SNC-3 domains (<code>43/43/43/43/42/42</code>, <code>~23 GB</code>/SNC) with zero-all-reduce <code>DP6</code> attention and lock-free POSIX <code>/dev/shm</code> collectives (<code>442778</code>) delivers <strong><code>145.6 tok/s</code> at <code>B=60</code> (<code>2.00×</code> EMR <code>B=64</code>)</strong> and <strong><code>295.1 tok/s/node</code> (<code>147.5/sock</code>, <code>82%</code> optimistic roof)</strong> at <code>B=32/SNC</code>.</li>
-<li><strong>Remaining GNR kernel/latency gaps:</strong> (1) Standalone 128c GNR DSA/MHC kernels run <code>0.35–0.89×</code> EMR due to cross-SNC-3 barrier overhead on small working sets; (2) single-request <code>B=1</code> (<code>rep_ep</code>, <code>5.92 tok/s</code>) is only <code>1.03×</code> EMR because attention + shared expert still run on 1 SNC (<code>222 GB/s</code>) — sharding them via uneven <code>TP6</code> is the lever for <code>B=1</code> latency.</li>
+<li><strong>Remaining GNR kernel/latency gaps:</strong> (1) Switching standalone GNR kernels from 128c cross-chiplet to <code>3×</code> SNC-local replicas (<code>454834</code>) lifted all 7/7 production kernels to <code>2.00–7.91×</code> EMR (MXFP4 MoE <code>2.84×</code> @ <code>421 GB/s</code>); (2) single-request <code>B=1</code> (<code>rep_ep</code>, <code>5.92 tok/s</code>) is only <code>1.03×</code> EMR because attention + shared expert still run on 1 SNC (<code>222 GB/s</code>) — sharding them via uneven <code>TP6</code> is the lever for <code>B=1</code> latency.</li>
 </ul>
 <hr>
 <h2>3. Accuracy Sign-Off (Full Matched 1,311-Q GSM8K vs. <code>TP=4</code> GPU Oracle)</h2>
