@@ -1,0 +1,434 @@
+{
+ "_schema": "Operating-point regen after the reopt wave: PROMOTED variant per kernel, 512-bit flags, WARM + STREAMING (LLC-flushed, reliable) us vs the torch baseline. speedup uses STREAMING. floor = max(bytes/BW, FLOPs/peak) vs NOMINAL peak; %roof = floor/stream (streaming).",
+ "flags": [
+  "-O3",
+  "-fopenmp",
+  "-march=native",
+  "-mprefer-vector-width=512",
+  "-DCPU_CAPABILITY_AVX512"
+ ],
+ "node": "pcl-gnrap01.sc.intel.com",
+ "job": "442436",
+ "kernels": {
+  "indexer_logits": {
+   "pretty": "indexer logits",
+   "donor": true,
+   "authored": "oneDNN BRGEMM + authored epilogue (512-bit)",
+   "M": {
+    "1": {
+     "cpp_warm_us": 116.1,
+     "cpp_stream_us": 150.5,
+     "torch_warm_us": 519.0,
+     "torch_stream_us": 665.9,
+     "speedup_stream": 4.42,
+     "floor_us": 1.566,
+     "pct_roof_stream": 1.0
+    },
+    "2": {
+     "cpp_warm_us": 80.9,
+     "cpp_stream_us": 138.3,
+     "torch_warm_us": 423.0,
+     "torch_stream_us": 627.4,
+     "speedup_stream": 4.54,
+     "floor_us": 3.133,
+     "pct_roof_stream": 2.3
+    },
+    "4": {
+     "cpp_warm_us": 98.5,
+     "cpp_stream_us": 157.9,
+     "torch_warm_us": 440.8,
+     "torch_stream_us": 647.1,
+     "speedup_stream": 4.1,
+     "floor_us": 6.266,
+     "pct_roof_stream": 4.0
+    },
+    "8": {
+     "cpp_warm_us": 118.0,
+     "cpp_stream_us": 179.1,
+     "torch_warm_us": 318.8,
+     "torch_stream_us": 496.3,
+     "speedup_stream": 2.77,
+     "floor_us": 12.531,
+     "pct_roof_stream": 7.0
+    },
+    "16": {
+     "cpp_warm_us": 154.6,
+     "cpp_stream_us": 222.2,
+     "torch_warm_us": 1139.1,
+     "torch_stream_us": 1437.1,
+     "speedup_stream": 6.47,
+     "floor_us": 25.063,
+     "pct_roof_stream": 11.3
+    },
+    "32": {
+     "cpp_warm_us": 217.4,
+     "cpp_stream_us": 301.9,
+     "torch_warm_us": 1173.0,
+     "torch_stream_us": 1576.5,
+     "speedup_stream": 5.22,
+     "floor_us": 50.126,
+     "pct_roof_stream": 16.6
+    },
+    "64": {
+     "cpp_warm_us": 352.6,
+     "cpp_stream_us": 487.0,
+     "torch_warm_us": 446.8,
+     "torch_stream_us": 853.8,
+     "speedup_stream": 1.75,
+     "floor_us": 100.251,
+     "pct_roof_stream": 20.6
+    }
+   }
+  },
+  "indexer_topk": {
+   "pretty": "indexer top-k",
+   "donor": false,
+   "authored": "pure-authored nth_element selection",
+   "M": {
+    "1": {
+     "cpp_warm_us": 3.2,
+     "cpp_stream_us": 11.7,
+     "torch_warm_us": 4.9,
+     "torch_stream_us": 21.1,
+     "speedup_stream": 1.81,
+     "floor_us": 0.023,
+     "pct_roof_stream": 0.2
+    },
+    "2": {
+     "cpp_warm_us": 13.2,
+     "cpp_stream_us": 30.3,
+     "torch_warm_us": 7.8,
+     "torch_stream_us": 22.0,
+     "speedup_stream": 0.72,
+     "floor_us": 0.046,
+     "pct_roof_stream": 0.2
+    },
+    "4": {
+     "cpp_warm_us": 13.6,
+     "cpp_stream_us": 36.8,
+     "torch_warm_us": 17.0,
+     "torch_stream_us": 40.2,
+     "speedup_stream": 1.09,
+     "floor_us": 0.091,
+     "pct_roof_stream": 0.2
+    },
+    "8": {
+     "cpp_warm_us": 13.1,
+     "cpp_stream_us": 38.4,
+     "torch_warm_us": 60.4,
+     "torch_stream_us": 90.1,
+     "speedup_stream": 2.35,
+     "floor_us": 0.183,
+     "pct_roof_stream": 0.5
+    },
+    "16": {
+     "cpp_warm_us": 13.5,
+     "cpp_stream_us": 40.2,
+     "torch_warm_us": 167.1,
+     "torch_stream_us": 210.4,
+     "speedup_stream": 5.24,
+     "floor_us": 0.366,
+     "pct_roof_stream": 0.9
+    },
+    "32": {
+     "cpp_warm_us": 14.8,
+     "cpp_stream_us": 40.9,
+     "torch_warm_us": 285.9,
+     "torch_stream_us": 414.9,
+     "speedup_stream": 10.14,
+     "floor_us": 0.731,
+     "pct_roof_stream": 1.8
+    },
+    "64": {
+     "cpp_warm_us": 16.2,
+     "cpp_stream_us": 56.9,
+     "torch_warm_us": 354.1,
+     "torch_stream_us": 440.7,
+     "speedup_stream": 7.74,
+     "floor_us": 1.463,
+     "pct_roof_stream": 2.6
+    }
+   }
+  },
+  "compressor_R128": {
+   "pretty": "compressor",
+   "donor": false,
+   "authored": "pure-authored, hand-inlined Cephes exp (D1)",
+   "M": {
+    "1": {
+     "cpp_warm_us": 15.1,
+     "cpp_stream_us": 28.4,
+     "torch_warm_us": 308.4,
+     "torch_stream_us": 346.7,
+     "speedup_stream": 12.2,
+     "floor_us": 2.2,
+     "pct_roof_stream": 7.7
+    },
+    "2": {
+     "cpp_warm_us": 17.5,
+     "cpp_stream_us": 31.9,
+     "torch_warm_us": 280.7,
+     "torch_stream_us": 321.9,
+     "speedup_stream": 10.08,
+     "floor_us": 3.669,
+     "pct_roof_stream": 11.5
+    },
+    "4": {
+     "cpp_warm_us": 21.8,
+     "cpp_stream_us": 42.2,
+     "torch_warm_us": 205.4,
+     "torch_stream_us": 252.4,
+     "speedup_stream": 5.98,
+     "floor_us": 6.606,
+     "pct_roof_stream": 15.7
+    },
+    "8": {
+     "cpp_warm_us": 29.4,
+     "cpp_stream_us": 70.5,
+     "torch_warm_us": 234.3,
+     "torch_stream_us": 328.3,
+     "speedup_stream": 4.66,
+     "floor_us": 12.48,
+     "pct_roof_stream": 17.7
+    },
+    "16": {
+     "cpp_warm_us": 36.4,
+     "cpp_stream_us": 112.4,
+     "torch_warm_us": 293.8,
+     "torch_stream_us": 392.4,
+     "speedup_stream": 3.49,
+     "floor_us": 24.229,
+     "pct_roof_stream": 21.6
+    },
+    "32": {
+     "cpp_warm_us": 51.9,
+     "cpp_stream_us": 154.3,
+     "torch_warm_us": 374.5,
+     "torch_stream_us": 569.1,
+     "speedup_stream": 3.69,
+     "floor_us": 47.726,
+     "pct_roof_stream": 30.9
+    },
+    "64": {
+     "cpp_warm_us": 88.6,
+     "cpp_stream_us": 244.6,
+     "torch_warm_us": 362.6,
+     "torch_stream_us": 643.0,
+     "speedup_stream": 2.63,
+     "floor_us": 94.72,
+     "pct_roof_stream": 38.7
+    }
+   }
+  },
+  "sparse_bestof": {
+   "pretty": "sparse attend",
+   "donor": true,
+   "authored": "oneDNN at::bmm + hand-exp softmax (bestof_hx)",
+   "M": {
+    "1": {
+     "cpp_warm_us": 121.1,
+     "cpp_stream_us": 247.2,
+     "torch_warm_us": 293.9,
+     "torch_stream_us": 414.3,
+     "speedup_stream": 1.68,
+     "floor_us": 8.623,
+     "pct_roof_stream": 3.5
+    },
+    "2": {
+     "cpp_warm_us": 115.7,
+     "cpp_stream_us": 150.9,
+     "torch_warm_us": 295.2,
+     "torch_stream_us": 428.4,
+     "speedup_stream": 2.84,
+     "floor_us": 17.246,
+     "pct_roof_stream": 11.4
+    },
+    "4": {
+     "cpp_warm_us": 149.2,
+     "cpp_stream_us": 223.8,
+     "torch_warm_us": 361.4,
+     "torch_stream_us": 538.5,
+     "speedup_stream": 2.41,
+     "floor_us": 34.493,
+     "pct_roof_stream": 15.4
+    },
+    "8": {
+     "cpp_warm_us": 296.7,
+     "cpp_stream_us": 381.8,
+     "torch_warm_us": 550.2,
+     "torch_stream_us": 714.3,
+     "speedup_stream": 1.87,
+     "floor_us": 68.985,
+     "pct_roof_stream": 18.1
+    },
+    "16": {
+     "cpp_warm_us": 498.1,
+     "cpp_stream_us": 634.4,
+     "torch_warm_us": 790.6,
+     "torch_stream_us": 972.4,
+     "speedup_stream": 1.53,
+     "floor_us": 137.971,
+     "pct_roof_stream": 21.7
+    },
+    "32": {
+     "cpp_warm_us": 668.0,
+     "cpp_stream_us": 845.5,
+     "torch_warm_us": 935.8,
+     "torch_stream_us": 1157.8,
+     "speedup_stream": 1.37,
+     "floor_us": 275.941,
+     "pct_roof_stream": 32.6
+    },
+    "64": {
+     "cpp_warm_us": 1312.8,
+     "cpp_stream_us": 1588.9,
+     "torch_warm_us": 3360.7,
+     "torch_stream_us": 4424.9,
+     "speedup_stream": 2.78,
+     "floor_us": 551.882,
+     "pct_roof_stream": 34.7
+    }
+   }
+  },
+  "sinkhorn": {
+   "pretty": "MHC sinkhorn",
+   "donor": false,
+   "authored": "pure-authored fused recurrence",
+   "M": {
+    "1": {
+     "cpp_warm_us": 3.5,
+     "cpp_stream_us": 12.3,
+     "torch_warm_us": 222.8,
+     "torch_stream_us": 358.2,
+     "speedup_stream": 29.01,
+     "floor_us": 0.001,
+     "pct_roof_stream": 0.0
+    },
+    "2": {
+     "cpp_warm_us": 4.5,
+     "cpp_stream_us": 11.7,
+     "torch_warm_us": 222.3,
+     "torch_stream_us": 352.8,
+     "speedup_stream": 30.18,
+     "floor_us": 0.001,
+     "pct_roof_stream": 0.0
+    },
+    "4": {
+     "cpp_warm_us": 6.6,
+     "cpp_stream_us": 14.4,
+     "torch_warm_us": 235.6,
+     "torch_stream_us": 367.6,
+     "speedup_stream": 25.51,
+     "floor_us": 0.002,
+     "pct_roof_stream": 0.0
+    },
+    "8": {
+     "cpp_warm_us": 10.2,
+     "cpp_stream_us": 18.1,
+     "torch_warm_us": 232.6,
+     "torch_stream_us": 369.1,
+     "speedup_stream": 20.41,
+     "floor_us": 0.005,
+     "pct_roof_stream": 0.0
+    },
+    "16": {
+     "cpp_warm_us": 17.5,
+     "cpp_stream_us": 25.3,
+     "torch_warm_us": 244.3,
+     "torch_stream_us": 381.9,
+     "speedup_stream": 15.08,
+     "floor_us": 0.009,
+     "pct_roof_stream": 0.0
+    },
+    "32": {
+     "cpp_warm_us": 31.8,
+     "cpp_stream_us": 41.2,
+     "torch_warm_us": 275.1,
+     "torch_stream_us": 418.6,
+     "speedup_stream": 10.17,
+     "floor_us": 0.017,
+     "pct_roof_stream": 0.0
+    },
+    "64": {
+     "cpp_warm_us": 60.2,
+     "cpp_stream_us": 70.7,
+     "torch_warm_us": 313.6,
+     "torch_stream_us": 488.8,
+     "speedup_stream": 6.91,
+     "floor_us": 0.035,
+     "pct_roof_stream": 0.0
+    }
+   }
+  },
+  "combine": {
+   "pretty": "MHC combine",
+   "donor": false,
+   "authored": "pure-authored accumulate-once",
+   "M": {
+    "1": {
+     "cpp_warm_us": 2.8,
+     "cpp_stream_us": 13.4,
+     "torch_warm_us": 13.7,
+     "torch_stream_us": 55.1,
+     "speedup_stream": 4.12,
+     "floor_us": 0.229,
+     "pct_roof_stream": 1.7
+    },
+    "2": {
+     "cpp_warm_us": 12.7,
+     "cpp_stream_us": 21.9,
+     "torch_warm_us": 24.8,
+     "torch_stream_us": 61.7,
+     "speedup_stream": 2.82,
+     "floor_us": 0.457,
+     "pct_roof_stream": 2.1
+    },
+    "4": {
+     "cpp_warm_us": 12.6,
+     "cpp_stream_us": 25.0,
+     "torch_warm_us": 24.9,
+     "torch_stream_us": 63.9,
+     "speedup_stream": 2.55,
+     "floor_us": 0.914,
+     "pct_roof_stream": 3.7
+    },
+    "8": {
+     "cpp_warm_us": 13.0,
+     "cpp_stream_us": 26.8,
+     "torch_warm_us": 25.2,
+     "torch_stream_us": 65.4,
+     "speedup_stream": 2.44,
+     "floor_us": 1.829,
+     "pct_roof_stream": 6.8
+    },
+    "16": {
+     "cpp_warm_us": 13.1,
+     "cpp_stream_us": 27.1,
+     "torch_warm_us": 25.3,
+     "torch_stream_us": 65.7,
+     "speedup_stream": 2.42,
+     "floor_us": 3.658,
+     "pct_roof_stream": 13.5
+    },
+    "32": {
+     "cpp_warm_us": 13.3,
+     "cpp_stream_us": 30.5,
+     "torch_warm_us": 25.5,
+     "torch_stream_us": 71.6,
+     "speedup_stream": 2.35,
+     "floor_us": 7.316,
+     "pct_roof_stream": 24.0
+    },
+    "64": {
+     "cpp_warm_us": 14.9,
+     "cpp_stream_us": 38.4,
+     "torch_warm_us": 26.9,
+     "torch_stream_us": 79.8,
+     "speedup_stream": 2.08,
+     "floor_us": 14.631,
+     "pct_roof_stream": 38.1
+    }
+   }
+  }
+ }
+}

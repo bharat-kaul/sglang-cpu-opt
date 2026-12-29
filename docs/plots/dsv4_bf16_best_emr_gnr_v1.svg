@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1220" height="585" viewBox="0 0 1220 585" font-family="DejaVu Sans,sans-serif">
+<rect width="1220" height="585" fill="#ffffff"/>
+<text x="28" y="34" font-size="18" font-weight="bold" fill="#0f172a">Section 1 (DSv4) — Kernel Efficiency vs. Roofline: EMR vs. GNR-AP [M = 64]</text>
+<text x="28" y="56" font-size="12" fill="#475569">LLC-flushed cold-cache streaming (EMR 64c jobs 385457–59 vs. GNR-AP 1-socket 128c job 442436) · Every DSA/MHC kernel is &lt;1× EMR on 128c GNR</text>
+<text x="250" y="82" font-size="11.5" font-weight="bold" fill="#334155">STANDALONE DSA + MHC KERNELS (all measured at M = 64 tokens, S = 1024)</text>
+<line x1="250.0" y1="96" x2="250.0" y2="507" stroke="#334155" stroke-width="1.2"/>
+<text x="250.0" y="525" text-anchor="middle" font-size="11" fill="#334155">0%</text>
+<line x1="420.0" y1="96" x2="420.0" y2="507" stroke="#cbd5e1" stroke-width="0.8"/>
+<text x="420.0" y="525" text-anchor="middle" font-size="11" fill="#334155">25%</text>
+<line x1="590.0" y1="96" x2="590.0" y2="507" stroke="#cbd5e1" stroke-width="0.8"/>
+<text x="590.0" y="525" text-anchor="middle" font-size="11" fill="#334155">50%</text>
+<line x1="760.0" y1="96" x2="760.0" y2="507" stroke="#64748b" stroke-width="1.1" stroke-dasharray="3,4"/>
+<text x="760.0" y="525" text-anchor="middle" font-size="11" fill="#334155">75%</text>
+<line x1="930.0" y1="96" x2="930.0" y2="507" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="6,4"/>
+<text x="930.0" y="525" text-anchor="middle" font-size="11" fill="#334155">100%</text>
+<text x="238" y="134.2" text-anchor="end" font-size="11.5" font-weight="bold" fill="#0f172a">DSA compressor [M=64]</text>
+<rect x="250" y="107.2" width="640.6" height="21.0" rx="3" fill="#2563eb"/>
+<text x="898.6" y="121.8" font-size="10.5" font-weight="bold" fill="#1d4ed8">EMR 94.2% | 338 GB/s (100 µs)</text>
+<rect x="250" y="132.2" width="128.6" height="21.0" rx="3" fill="#0d9488"/>
+<text x="386.6" y="146.8" font-size="10.5" font-weight="bold" fill="#0f766e">GNR 18.9% | 119 GB/s (285 µs, 0.35× EMR; 1-SNC: 245 µs)</text>
+<text x="238" y="202.8" text-anchor="end" font-size="11.5" font-weight="bold" fill="#0f172a">DSA sparse attend (FP32) [M=64]</text>
+<rect x="250" y="175.8" width="450.8" height="21.0" rx="3" fill="#2563eb"/>
+<text x="708.8" y="190.2" font-size="10.5" font-weight="bold" fill="#1d4ed8">EMR 66.3% | 5158 GF/s (832 µs)</text>
+<rect x="250" y="200.8" width="199.9" height="21.0" rx="3" fill="#0d9488"/>
+<text x="457.9" y="215.2" font-size="10.5" font-weight="bold" fill="#0f766e">GNR 29.4% | 4575 GF/s (939 µs, 0.89× EMR; 1-SNC: 1589 µs)</text>
+<text x="238" y="271.2" text-anchor="end" font-size="11.5" font-weight="bold" fill="#0f172a">MHC combine [M=64]</text>
+<rect x="250" y="244.2" width="357.7" height="21.0" rx="3" fill="#2563eb"/>
+<text x="615.7" y="258.8" font-size="10.5" font-weight="bold" fill="#1d4ed8">EMR 52.6% | 189 GB/s (28 µs)</text>
+<rect x="250" y="269.2" width="79.7" height="21.0" rx="3" fill="#0d9488"/>
+<text x="337.7" y="283.8" font-size="10.5" font-weight="bold" fill="#0f766e">GNR 11.7% | 74 GB/s (71 µs, 0.39× EMR; 1-SNC: 38 µs)</text>
+<text x="238" y="339.8" text-anchor="end" font-size="11.5" font-weight="bold" fill="#0f172a">DSA indexer logits [M=64]</text>
+<rect x="250" y="312.8" width="212.8" height="21.0" rx="3" fill="#2563eb"/>
+<text x="470.8" y="327.2" font-size="10.5" font-weight="bold" fill="#1d4ed8">EMR 31.3% | 112 GB/s (320 µs)</text>
+<rect x="250" y="337.8" width="60.9" height="21.0" rx="3" fill="#0d9488"/>
+<text x="318.9" y="352.2" font-size="10.5" font-weight="bold" fill="#0f766e">GNR 9.0% | 57 GB/s (636 µs, 0.50× EMR; 1-SNC: 487 µs)</text>
+<text x="238" y="408.2" text-anchor="end" font-size="11.5" font-weight="bold" fill="#0f172a">DSA indexer top-k [M=64]</text>
+<rect x="250" y="381.2" width="25.8" height="21.0" rx="3" fill="#2563eb"/>
+<text x="283.8" y="395.8" font-size="10.5" font-weight="bold" fill="#1d4ed8">EMR 3.8% | 13 GB/s (39 µs)</text>
+<rect x="250" y="406.2" width="7.5" height="21.0" rx="3" fill="#0d9488"/>
+<text x="265.5" y="420.8" font-size="10.5" font-weight="bold" fill="#0f766e">GNR 1.1% | 7.0 GB/s (75 µs, 0.52× EMR; 1-SNC: 57 µs)</text>
+<text x="238" y="476.8" text-anchor="end" font-size="11.5" font-weight="bold" fill="#0f172a">MHC sinkhorn [M=64]</text>
+<rect x="250" y="449.8" width="2.5" height="21.0" rx="3" fill="#2563eb"/>
+<text x="260.5" y="464.2" font-size="10.5" font-weight="bold" fill="#1d4ed8">EMR 0.1% | 0.5 GB/s (28 µs)</text>
+<rect x="250" y="474.8" width="2.5" height="21.0" rx="3" fill="#0d9488"/>
+<text x="260.5" y="489.2" font-size="10.5" font-weight="bold" fill="#0f766e">GNR 0.0% | 0.2 GB/s (74 µs, 0.37× EMR; 1-SNC: 71 µs)</text>
+<text x="590.0" y="547" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#334155">% of Each Platform's 1-Socket Roofline (GNR-AP has 2.16× higher STREAM BW &amp; 2.0× FP32 peak)</text>
+<rect x="250" y="553" width="14" height="12" rx="2" fill="#2563eb"/>
+<text x="270" y="563" font-size="11" fill="#1e293b">EMR DDR5-5600 (64c, 358 GB/s wire / 7.78 TF FP32)</text>
+<rect x="610" y="553" width="14" height="12" rx="2" fill="#0d9488"/>
+<text x="630" y="563" font-size="11" fill="#1e293b">GNR-AP MRDIMM-8800 (128c 1-sock, 631 GB/s STREAM / 15.6 TF FP32)</text>
+</svg>

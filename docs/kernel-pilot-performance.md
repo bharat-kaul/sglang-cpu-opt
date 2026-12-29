@@ -2,8 +2,8 @@
 
 > **Direct 100%-reliable chart viewer (no GitHub raw/Camo proxy):** https://bharat-kaul.github.io/sglang-cpu-opt/dsv4.html  
 > **Model:** `DeepSeek-V4-Flash` (284B total / 13B active, 43 layers, 64-head MLA, 256 MXFP4 routed experts top-6, novel DSA + MHC ops)  
-> **Target (1 Socket):** **EMR** (`Xeon 8592+`, 64c, 8-ch DDR5-5600; nominal reference `358.4 GB/s` BW, `124.5 TF/s` BF16 AMX, `7.78 TF/s` FP32 @ 1.9 GHz base; GNR-AP paired standalone sweep queued)  
-> **Operating-Point Convention:** Every kernel uses **`M` = tokens processed by the kernel** (`M = 1..64` LLC-flushed 3-replicate cross-run medians, jobs `385457–385459`; bar chart at **`[M=64]`**).  
+> **Targets (1 Socket):** **EMR** (`Xeon 8592+`, 64c, 8-ch DDR5-5600: `358.4 GB/s` wire / `291.3 GB/s` cold DRAM, `124.5 TF/s` BF16 AMX, `7.78 TF/s` FP32 @ 1.9 GHz base) · **GNR-AP** (`Xeon 6980P`, 128c, 12-ch MRDIMM-8800: `844.8 GB/s` wire / `630.7 GB/s` STREAM = `2.16×` EMR; `221.7 GB/s` per SNC-3 domain; `15.56 TF/s` FP32)  
+> **Operating-Point Convention:** Every kernel uses **`M` = tokens processed by the kernel** (`M = 1..64` LLC-flushed 3-replicate cross-run medians, EMR jobs `385457–385459` vs. GNR-AP paired sweep job `442436`; bar chart at **`[M=64]`**).  
 > **Companion Page:** [End-to-End Wall-Time & Accuracy](e2e-wall-time.md) · **Full Historical Pilot Log:** [archive](archive/verbose-pre-template/dsv4-kernel-pilot-performance.md)
 
 ---
@@ -16,11 +16,13 @@
 
 > [Open chart directly on Pages](https://bharat-kaul.github.io/sglang-cpu-opt/images/436bf9d2bd70c999caf64e8ba6db2611580a9234a48a898a8117b98c8fce4763/docs/plots/dsv4_bf16_eff_msweep_v1.png)
 
-### 1B. Kernel Efficiency vs. Roofline at `[M=64]` (EMR Cold-Cache Streaming)
+### 1B. Kernel Efficiency vs. Roofline: EMR vs. GNR-AP (`[M=64]` Cold-Cache Streaming)
 
-![Section 1 — DSv4-Flash Kernel Efficiency at M = 64 (EMR)](plots/dsv4_bf16_best_emr_v1.png)
+![Section 1 — DSv4-Flash Kernel Efficiency vs. Roofline: EMR vs. GNR-AP at M = 64](plots/dsv4_bf16_best_emr_gnr_v1.png)
 
-> [Open chart directly on Pages](https://bharat-kaul.github.io/sglang-cpu-opt/images/1ba07a1e2292596b9007310af1ee3761587cd02a48dbaaaf633aa51b655c53ae/docs/plots/dsv4_bf16_best_emr_v1.png)
+> [Open chart directly on Pages](https://bharat-kaul.github.io/sglang-cpu-opt/images/e2996d4399586af5ce7691445245ac2c1d8c66fde4707a156e0695fd1cb7e674/docs/plots/dsv4_bf16_best_emr_gnr_v1.png)
+
+> **Key GNR-AP Diagnostic (Job `442436`):** Every one of the 6 standalone DSA/MHC kernels is **`0.35–0.89×` SLOWER on GNR-AP 128c 1-socket** than on EMR 64c (`compressor` `285 vs 100 µs`, `MHC combine` `71 vs 28 µs`, `indexer logits` `636 vs 320 µs`, `sparse attend FP32` `939 vs 832 µs`, `indexer top-k` `75 vs 39 µs`, `MHC sinkhorn` `74 vs 28 µs`). **Root cause:** all 6 have small working sets (`6 KB – 42 MB`) where 128-thread cross-SNC-3 OpenMP barriers + inter-chiplet cache-line migration dominate; pinning inside 1 SNC (`42c`) helps (`38 µs` combine, `487 µs` indexer), but 1 SNC only has 4 DDR5 channels (`222 GB/s < EMR 291 GB/s`). Note: the dominant **MXFP4 routed MoE** (`dsv4_fused_experts_cpu`) and **M1/M2** kernels are not in this 6-kernel legacy pilot sweep — a paired EMR vs. GNR-AP sweep at `M=64` (Decode) & `M=1024` (Prefill) covering all production kernels is the next diagnostic step.
 
 ### 1C. Per-Kernel Deep Dives (EMR `[M=64]` & Serving `[M=32]`)
 
