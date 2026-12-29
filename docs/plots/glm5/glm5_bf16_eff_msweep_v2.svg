@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="440" viewBox="0 0 1040 440" style="background:#ffffff;font-family:Inter,Arial,sans-serif">
+  <rect width="1040" height="440" fill="#ffffff"/>
+  <text x="520.0" y="28" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">Section 1 (BF16 &amp; INT8) — Kernel Roofline Efficiency Across M = 1..64 (EMR)</text>
+  <text x="520.0" y="48" text-anchor="middle" font-size="11.5" fill="#475569">1-Socket EMR (Xeon 8592+, 64c, 291.3 GB/s cold STREAM) · Cold-cache medians (*L3-assisted capped at 100%)</text>
+  <line x1="68" y1="386.0" x2="790" y2="386.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="58" y="390.0" text-anchor="end" font-size="11" fill="#334155">0%</text>
+  <line x1="68" y1="313.8" x2="790" y2="313.8" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="58" y="317.8" text-anchor="end" font-size="11" fill="#334155">25%</text>
+  <line x1="68" y1="241.6" x2="790" y2="241.6" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="58" y="245.6" text-anchor="end" font-size="11" fill="#334155">50%</text>
+  <line x1="68" y1="169.3" x2="790" y2="169.3" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="58" y="173.3" text-anchor="end" font-size="11" fill="#334155">75%</text>
+  <line x1="68" y1="97.1" x2="790" y2="97.1" stroke="#dc2626" stroke-dasharray="6,4" stroke-width="1.8"/>
+  <text x="58" y="101.1" text-anchor="end" font-size="11" fill="#334155">100%</text>
+  <line x1="68.0" y1="74" x2="68.0" y2="386" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="68.0" y="406" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">M=1</text>
+  <line x1="188.3" y1="74" x2="188.3" y2="386" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="188.3" y="406" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">M=2</text>
+  <line x1="308.7" y1="74" x2="308.7" y2="386" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="308.7" y="406" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">M=4</text>
+  <line x1="429.0" y1="74" x2="429.0" y2="386" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="429.0" y="406" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">M=8</text>
+  <line x1="549.3" y1="74" x2="549.3" y2="386" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="549.3" y="406" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">M=16</text>
+  <line x1="669.7" y1="74" x2="669.7" y2="386" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="669.7" y="406" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">M=32</text>
+  <line x1="790.0" y1="74" x2="790.0" y2="386" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="790.0" y="406" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">M=64</text>
+  <text x="18" y="230.0" transform="rotate(-90 18 230.0)" text-anchor="middle" font-size="12" font-weight="600" fill="#0f172a">% of 1-Socket EMR DRAM Roofline</text>
+  <polyline fill="none" stroke="#2563eb" stroke-width="2.6" points="68.0,155.5 188.3,167.0 308.7,187.5 429.0,175.7 549.3,169.1 669.7,170.9 790.0,174.5"/>
+  <circle cx="68.0" cy="155.5" r="4" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="188.3" cy="167.0" r="4" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="308.7" cy="187.5" r="4" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="429.0" cy="175.7" r="4" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="549.3" cy="169.1" r="4" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="669.7" cy="170.9" r="4" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="790.0" cy="174.5" r="4" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>
+  <text x="797.0" y="178.5" font-size="10" font-weight="700" fill="#2563eb">73%</text>
+  <polyline fill="none" stroke="#7c3aed" stroke-width="2.6" points="68.0,97.1 188.3,126.5 308.7,149.6 429.0,153.5 549.3,158.6 669.7,167.3 790.0,176.8"/>
+  <circle cx="68.0" cy="97.1" r="4" fill="#7c3aed" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="188.3" cy="126.5" r="4" fill="#7c3aed" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="308.7" cy="149.6" r="4" fill="#7c3aed" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="429.0" cy="153.5" r="4" fill="#7c3aed" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="549.3" cy="158.6" r="4" fill="#7c3aed" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="669.7" cy="167.3" r="4" fill="#7c3aed" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="790.0" cy="176.8" r="4" fill="#7c3aed" stroke="#ffffff" stroke-width="1.2"/>
+  <text x="797.0" y="180.8" font-size="10" font-weight="700" fill="#7c3aed">72%</text>
+  <polyline fill="none" stroke="#0d9488" stroke-width="2.6" points="68.0,301.5 188.3,97.1 308.7,97.1 429.0,97.1 549.3,97.1 669.7,97.1 790.0,97.1"/>
+  <circle cx="68.0" cy="301.5" r="4" fill="#0d9488" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="188.3" cy="97.1" r="4" fill="#0d9488" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="308.7" cy="97.1" r="4" fill="#0d9488" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="429.0" cy="97.1" r="4" fill="#0d9488" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="549.3" cy="97.1" r="4" fill="#0d9488" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="669.7" cy="97.1" r="4" fill="#0d9488" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="790.0" cy="97.1" r="4" fill="#0d9488" stroke="#ffffff" stroke-width="1.2"/>
+  <text x="797.0" y="101.1" font-size="10" font-weight="700" fill="#0d9488">100%</text>
+  <polyline fill="none" stroke="#d97706" stroke-width="2.6" points="68.0,97.1 188.3,97.1 308.7,97.1 429.0,97.1 549.3,97.1 669.7,97.1 790.0,97.1"/>
+  <circle cx="68.0" cy="97.1" r="4" fill="#d97706" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="188.3" cy="97.1" r="4" fill="#d97706" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="308.7" cy="97.1" r="4" fill="#d97706" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="429.0" cy="97.1" r="4" fill="#d97706" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="549.3" cy="97.1" r="4" fill="#d97706" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="669.7" cy="97.1" r="4" fill="#d97706" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="790.0" cy="97.1" r="4" fill="#d97706" stroke="#ffffff" stroke-width="1.2"/>
+  <text x="797.0" y="101.1" font-size="10" font-weight="700" fill="#d97706">100%</text>
+  <polyline fill="none" stroke="#dc2626" stroke-width="2.6" points="68.0,373.7 188.3,375.5 308.7,378.9 429.0,366.4 549.3,362.9 669.7,359.9 790.0,353.0"/>
+  <circle cx="68.0" cy="373.7" r="4" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="188.3" cy="375.5" r="4" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="308.7" cy="378.9" r="4" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="429.0" cy="366.4" r="4" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="549.3" cy="362.9" r="4" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="669.7" cy="359.9" r="4" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="790.0" cy="353.0" r="4" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+  <text x="797.0" y="357.0" font-size="10" font-weight="700" fill="#dc2626">11%</text>
+  <text x="804" y="92" font-size="11.5" font-weight="700" fill="#0f172a">GLM-5.3 Kernels (EMR 64c)</text>
+  <line x1="804" y1="114" x2="822" y2="114" stroke="#2563eb" stroke-width="3"/>
+  <text x="828" y="118" font-size="10.5" fill="#1e293b">Routed MoE BF16 (288E, top-8)</text>
+  <line x1="804" y1="140" x2="822" y2="140" stroke="#7c3aed" stroke-width="3"/>
+  <text x="828" y="144" font-size="10.5" fill="#1e293b">Routed MoE AMX-INT8 (W8A8)</text>
+  <line x1="804" y1="166" x2="822" y2="166" stroke="#0d9488" stroke-width="3"/>
+  <text x="828" y="170" font-size="10.5" fill="#1e293b">KDA Decode Fused (FP32 state)</text>
+  <line x1="804" y1="192" x2="822" y2="192" stroke="#d97706" stroke-width="3"/>
+  <text x="828" y="196" font-size="10.5" fill="#1e293b">Dense Linear BF16 (AMX)</text>
+  <line x1="804" y1="218" x2="822" y2="218" stroke="#dc2626" stroke-width="3"/>
+  <text x="828" y="222" font-size="10.5" fill="#1e293b">mHC Pre (H=4096)</text>
+</svg>

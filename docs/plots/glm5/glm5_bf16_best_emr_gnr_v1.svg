@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1140" height="540" viewBox="0 0 1140 540" style="background:#ffffff;font-family:Inter,Arial,sans-serif">
+  <rect width="1140" height="540" fill="#ffffff"/>
+  <text x="570.0" y="28" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">Section 1 (BF16) — GLM-5.3 Kernel Efficiency vs. Roofline: EMR vs. GNR-AP</text>
+  <text x="570.0" y="49" text-anchor="middle" font-size="11.5" fill="#475569">Operating point M (tokens) stamped on every bar: Top 3 = Decode [M=64] · Bottom 3 = Prefill [M=1024] · GNR uses 3xSNC3 (40c) or 96c-intlv</text>
+  <text x="275" y="70" font-size="11" font-weight="700" fill="#334155">DECODE KERNELS (all measured at M = 64 tokens)</text>
+  <line x1="275.0" y1="82" x2="275.0" y2="470" stroke="#e2e8f0" stroke-width="1" />
+  <text x="275.0" y="488" text-anchor="middle" font-size="11" fill="#334155">0%</text>
+  <line x1="405.7" y1="82" x2="405.7" y2="470" stroke="#e2e8f0" stroke-width="1" />
+  <text x="405.7" y="488" text-anchor="middle" font-size="11" fill="#334155">25%</text>
+  <line x1="536.4" y1="82" x2="536.4" y2="470" stroke="#e2e8f0" stroke-width="1" />
+  <text x="536.4" y="488" text-anchor="middle" font-size="11" fill="#334155">50%</text>
+  <line x1="667.0" y1="82" x2="667.0" y2="470" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="667.0" y="488" text-anchor="middle" font-size="11" fill="#334155">75%</text>
+  <line x1="797.7" y1="82" x2="797.7" y2="470" stroke="#dc2626" stroke-width="2" stroke-dasharray="6,4"/>
+  <text x="797.7" y="488" text-anchor="middle" font-size="11" fill="#334155">100%</text>
+  <text x="263" y="116.5" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b">Routed MoE BF16 [M=64]</text>
+  <rect x="275" y="90.3" width="382.7" height="20.7" rx="3" fill="#2563eb" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="664.7" y="104.1" font-size="10.5" font-weight="700" fill="#1d4ed8">EMR 73% | 213 GB/s (56.4ms)</text>
+  <rect x="275" y="114.0" width="522.7" height="20.7" rx="3" fill="#0d9488" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="804.7" y="127.9" font-size="10.5" font-weight="700" fill="#0f766e">GNR 100% | 674 GB/s (3xSNC3, 3.16x)</text>
+  <text x="263" y="177.5" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b">KDA Decode Fused [M=64]</text>
+  <rect x="275" y="151.3" width="522.7" height="20.7" rx="3" fill="#2563eb" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="804.7" y="165.1" font-size="10.5" font-weight="700" fill="#1d4ed8">EMR 100% | 653 GB/s (857us)</text>
+  <rect x="275" y="175.0" width="522.7" height="20.7" rx="3" fill="#0d9488" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="804.7" y="188.9" font-size="10.5" font-weight="700" fill="#0f766e">GNR 100% | 912 GB/s (3xSNC3, 1.40x)</text>
+  <text x="263" y="238.5" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b">Dense Linear BF16 [M=64]</text>
+  <rect x="275" y="212.3" width="522.7" height="20.7" rx="3" fill="#2563eb" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="804.7" y="226.1" font-size="10.5" font-weight="700" fill="#1d4ed8">EMR 100% | 404 GB/s (254us)</text>
+  <rect x="275" y="236.0" width="431.1" height="20.7" rx="3" fill="#0d9488" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="713.1" y="249.9" font-size="10.5" font-weight="700" fill="#0f766e">GNR 82% | 520 GB/s (3xSNC3, 1.29x)</text>
+  <line x1="20" y1="270.0" x2="1120" y2="270.0" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4,3"/>
+  <text x="275" y="285.0" font-size="11" font-weight="700" fill="#334155">PREFILL KERNELS (all measured at M = 1024 tokens)</text>
+  <text x="263" y="321.5" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b">KDA Gated RMSNorm [M=1024]</text>
+  <rect x="275" y="295.3" width="401.1" height="20.7" rx="3" fill="#2563eb" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="683.1" y="309.1" font-size="10.5" font-weight="700" fill="#1d4ed8">EMR 77% | 224 GB/s (225us)</text>
+  <rect x="275" y="319.0" width="392.4" height="20.7" rx="3" fill="#0d9488" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="674.4" y="332.9" font-size="10.5" font-weight="700" fill="#0f766e">GNR 75% | 473 GB/s (3xSNC3, 2.12x)</text>
+  <text x="263" y="382.5" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b">mHC Pre [M=1024]</text>
+  <rect x="275" y="356.3" width="101.3" height="20.7" rx="3" fill="#2563eb" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="383.3" y="370.1" font-size="10.5" font-weight="700" fill="#1d4ed8">EMR 19% | 56 GB/s (771us)</text>
+  <rect x="275" y="380.0" width="76.5" height="20.7" rx="3" fill="#0d9488" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="358.5" y="393.9" font-size="10.5" font-weight="700" fill="#0f766e">GNR 15% | 92 GB/s (3xSNC3, 1.63x)</text>
+  <text x="263" y="443.5" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b">Dense Linear BF16 [M=1024]</text>
+  <rect x="275" y="417.3" width="490.2" height="20.7" rx="3" fill="#2563eb" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="772.2" y="431.1" font-size="10.5" font-weight="700" fill="#1d4ed8">EMR 94% | 46.4 TF/s (2.2ms)</text>
+  <rect x="275" y="441.0" width="308.8" height="20.7" rx="3" fill="#0d9488" stroke="#1e293b" stroke-width="0.5"/>
+  <text x="590.8" y="454.9" font-size="10.5" font-weight="700" fill="#0f766e">GNR 59% | 58.5 TF/s (3xSNC3, 1.26x)</text>
+  <text x="562.5" y="506" text-anchor="middle" font-size="11.5" font-weight="600" fill="#334155">% of Each Platform's 1-Socket Roofline (GNR has 2.16x higher DRAM BW &amp; 2.0x higher AMX peak)</text>
+  <rect x="275" y="520" width="14" height="12" rx="2" fill="#2563eb"/><text x="295" y="530" font-size="11" fill="#1e293b">EMR DDR5-5600 (64c, 291 GB/s, 49.5 TF/s)</text>
+  <rect x="585" y="520" width="14" height="12" rx="2" fill="#0d9488"/><text x="605" y="530" font-size="11" fill="#1e293b">GNR-AP MRDIMM-8800 (1-Sock 3x40c SNC-3 / 96c, 631 GB/s, 99 TF/s)</text>
+</svg>

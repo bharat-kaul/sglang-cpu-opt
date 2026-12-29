@@ -1,0 +1,437 @@
+{
+  "node": "pcl-gnrap01.sc.intel.com",
+  "job": "454986",
+  "omp_num_threads": "40",
+  "parity": {
+    "linear_M1": {
+      "bf16_cos": 0.999999,
+      "int8_cos": 0.999959
+    },
+    "linear_M4": {
+      "bf16_cos": 0.999999,
+      "int8_cos": 0.999959
+    },
+    "linear_M16": {
+      "bf16_cos": 0.999999,
+      "int8_cos": 0.999957
+    },
+    "linear_M64": {
+      "bf16_cos": 1.000001,
+      "int8_cos": 0.999958
+    },
+    "moe_parity": {
+      "bf16_vs_int8_cos": 0.999833,
+      "int8_vs_ep_cos": 1.0
+    },
+    "kda_gated_norm_cos": 0.999999,
+    "kda_decode": {
+      "y_cos": 1.000001,
+      "state_cos": 1.000031,
+      "fused_cos": 1.0
+    }
+  },
+  "M_sweep": {
+    "1": {
+      "e_dist": 8,
+      "moe_bf16": {
+        "us": 2267.24,
+        "bytes": 452984832,
+        "flops": 452984832,
+        "bw_gbs": 199.8,
+        "gflops": 199.8
+      },
+      "moe_int8": {
+        "us": 1213.33,
+        "bytes": 233570304,
+        "flops": 452984832,
+        "bw_gbs": 192.5,
+        "gflops": 373.34,
+        "speedup_vs_bf16": 1.87
+      },
+      "linear_bf16": {
+        "us": 380.3,
+        "bytes": 100696064,
+        "flops": 100663296,
+        "bw_gbs": 264.78,
+        "gflops": 264.69
+      },
+      "linear_int8": {
+        "us": 225.74,
+        "bytes": 51937280,
+        "flops": 100663296,
+        "bw_gbs": 230.08,
+        "gflops": 445.93,
+        "speedup_vs_bf16": 1.68
+      },
+      "kda_decode_fused": {
+        "us": 126.61,
+        "bytes": 8749056,
+        "bw_gbs": 69.1
+      },
+      "kda_conv_gates": {
+        "us": 115.99,
+        "bytes": 8749056,
+        "bw_gbs": 75.43
+      },
+      "kda_gated_norm": {
+        "us": 23.19,
+        "bytes": 49152,
+        "bw_gbs": 2.12
+      },
+      "mhc_pre": {
+        "us": 153.16,
+        "bytes": 1613824,
+        "bw_gbs": 10.54
+      }
+    },
+    "2": {
+      "e_dist": 16,
+      "moe_bf16": {
+        "us": 4280.77,
+        "bytes": 855638016,
+        "flops": 905969664,
+        "bw_gbs": 199.88,
+        "gflops": 211.64
+      },
+      "moe_int8": {
+        "us": 2182.2,
+        "bytes": 441188352,
+        "flops": 905969664,
+        "bw_gbs": 202.18,
+        "gflops": 415.16,
+        "speedup_vs_bf16": 1.96
+      },
+      "linear_bf16": {
+        "us": 406.02,
+        "bytes": 100728832,
+        "flops": 201326592,
+        "bw_gbs": 248.09,
+        "gflops": 495.86
+      },
+      "linear_int8": {
+        "us": 216.82,
+        "bytes": 51970048,
+        "flops": 201326592,
+        "bw_gbs": 239.7,
+        "gflops": 928.56,
+        "speedup_vs_bf16": 1.87
+      },
+      "kda_decode_fused": {
+        "us": 72.96,
+        "bytes": 17498112,
+        "bw_gbs": 239.83
+      },
+      "kda_conv_gates": {
+        "us": 67.6,
+        "bytes": 17498112,
+        "bw_gbs": 258.85
+      },
+      "kda_gated_norm": {
+        "us": 29.47,
+        "bytes": 98304,
+        "bw_gbs": 3.34
+      },
+      "mhc_pre": {
+        "us": 189.47,
+        "bytes": 1654784,
+        "bw_gbs": 8.73
+      }
+    },
+    "4": {
+      "e_dist": 32,
+      "moe_bf16": {
+        "us": 8363.51,
+        "bytes": 1660944384,
+        "flops": 1811939328,
+        "bw_gbs": 198.59,
+        "gflops": 216.65
+      },
+      "moe_int8": {
+        "us": 4089.18,
+        "bytes": 856424448,
+        "flops": 1811939328,
+        "bw_gbs": 209.44,
+        "gflops": 443.11,
+        "speedup_vs_bf16": 2.05
+      },
+      "linear_bf16": {
+        "us": 409.16,
+        "bytes": 100794368,
+        "flops": 402653184,
+        "bw_gbs": 246.34,
+        "gflops": 984.1
+      },
+      "linear_int8": {
+        "us": 223.5,
+        "bytes": 52035584,
+        "flops": 402653184,
+        "bw_gbs": 232.82,
+        "gflops": 1801.55,
+        "speedup_vs_bf16": 1.83
+      },
+      "kda_decode_fused": {
+        "us": 102.26,
+        "bytes": 34996224,
+        "bw_gbs": 342.24
+      },
+      "kda_conv_gates": {
+        "us": 101.91,
+        "bytes": 34996224,
+        "bw_gbs": 343.4
+      },
+      "kda_gated_norm": {
+        "us": 39.0,
+        "bytes": 196608,
+        "bw_gbs": 5.04
+      },
+      "mhc_pre": {
+        "us": 272.51,
+        "bytes": 1736704,
+        "bw_gbs": 6.37
+      }
+    },
+    "8": {
+      "e_dist": 57,
+      "moe_bf16": {
+        "us": 13182.65,
+        "bytes": 2919235584,
+        "flops": 3623878656,
+        "bw_gbs": 221.45,
+        "gflops": 274.9
+      },
+      "moe_int8": {
+        "us": 6851.69,
+        "bytes": 1505230848,
+        "flops": 3623878656,
+        "bw_gbs": 219.69,
+        "gflops": 528.9,
+        "speedup_vs_bf16": 1.92
+      },
+      "linear_bf16": {
+        "us": 386.07,
+        "bytes": 100925440,
+        "flops": 805306368,
+        "bw_gbs": 261.42,
+        "gflops": 2085.9
+      },
+      "linear_int8": {
+        "us": 251.21,
+        "bytes": 52166656,
+        "flops": 805306368,
+        "bw_gbs": 207.66,
+        "gflops": 3205.67,
+        "speedup_vs_bf16": 1.54
+      },
+      "kda_decode_fused": {
+        "us": 175.22,
+        "bytes": 69992448,
+        "bw_gbs": 399.45
+      },
+      "kda_conv_gates": {
+        "us": 169.57,
+        "bytes": 69992448,
+        "bw_gbs": 412.77
+      },
+      "kda_gated_norm": {
+        "us": 61.4,
+        "bytes": 393216,
+        "bw_gbs": 6.4
+      },
+      "mhc_pre": {
+        "us": 166.78,
+        "bytes": 1900544,
+        "bw_gbs": 11.4
+      }
+    },
+    "16": {
+      "e_dist": 106,
+      "moe_bf16": {
+        "us": 24200.62,
+        "bytes": 5385486336,
+        "flops": 7247757312,
+        "bw_gbs": 222.54,
+        "gflops": 299.49
+      },
+      "moe_int8": {
+        "us": 12246.53,
+        "bytes": 2776891392,
+        "flops": 7247757312,
+        "bw_gbs": 226.75,
+        "gflops": 591.82,
+        "speedup_vs_bf16": 1.98
+      },
+      "linear_bf16": {
+        "us": 400.86,
+        "bytes": 101187584,
+        "flops": 1610612736,
+        "bw_gbs": 252.43,
+        "gflops": 4017.9
+      },
+      "linear_int8": {
+        "us": 252.71,
+        "bytes": 52428800,
+        "flops": 1610612736,
+        "bw_gbs": 207.46,
+        "gflops": 6373.3,
+        "speedup_vs_bf16": 1.59
+      },
+      "kda_decode_fused": {
+        "us": 320.54,
+        "bytes": 139984896,
+        "bw_gbs": 436.72
+      },
+      "kda_conv_gates": {
+        "us": 316.06,
+        "bytes": 139984896,
+        "bw_gbs": 442.91
+      },
+      "kda_gated_norm": {
+        "us": 98.78,
+        "bytes": 786432,
+        "bw_gbs": 7.96
+      },
+      "mhc_pre": {
+        "us": 183.27,
+        "bytes": 2228224,
+        "bw_gbs": 12.16
+      }
+    },
+    "32": {
+      "e_dist": 167,
+      "moe_bf16": {
+        "us": 36855.9,
+        "bytes": 8455716864,
+        "flops": 14495514624,
+        "bw_gbs": 229.43,
+        "gflops": 393.3
+      },
+      "moe_int8": {
+        "us": 19553.97,
+        "bytes": 4359979008,
+        "flops": 14495514624,
+        "bw_gbs": 222.97,
+        "gflops": 741.31,
+        "speedup_vs_bf16": 1.88
+      },
+      "linear_bf16": {
+        "us": 458.28,
+        "bytes": 101711872,
+        "flops": 3221225472,
+        "bw_gbs": 221.94,
+        "gflops": 7029.01
+      },
+      "linear_int8": {
+        "us": 304.97,
+        "bytes": 52953088,
+        "flops": 3221225472,
+        "bw_gbs": 173.63,
+        "gflops": 10562.37,
+        "speedup_vs_bf16": 1.5
+      },
+      "kda_decode_fused": {
+        "us": 616.58,
+        "bytes": 279969792,
+        "bw_gbs": 454.07
+      },
+      "kda_conv_gates": {
+        "us": 591.2,
+        "bytes": 279969792,
+        "bw_gbs": 473.56
+      },
+      "kda_gated_norm": {
+        "us": 34.83,
+        "bytes": 1572864,
+        "bw_gbs": 45.16
+      },
+      "mhc_pre": {
+        "us": 234.94,
+        "bytes": 2883584,
+        "bw_gbs": 12.27
+      }
+    },
+    "64": {
+      "e_dist": 238,
+      "moe_bf16": {
+        "us": 53838.35,
+        "bytes": 12029263872,
+        "flops": 28991029248,
+        "bw_gbs": 223.43,
+        "gflops": 538.48
+      },
+      "moe_int8": {
+        "us": 29098.81,
+        "bytes": 6202589184,
+        "flops": 28991029248,
+        "bw_gbs": 213.16,
+        "gflops": 996.3,
+        "speedup_vs_bf16": 1.85
+      },
+      "linear_bf16": {
+        "us": 601.77,
+        "bytes": 102760448,
+        "flops": 6442450944,
+        "bw_gbs": 170.76,
+        "gflops": 10705.9
+      },
+      "linear_int8": {
+        "us": 417.47,
+        "bytes": 54001664,
+        "flops": 6442450944,
+        "bw_gbs": 129.35,
+        "gflops": 15432.13,
+        "speedup_vs_bf16": 1.44
+      },
+      "kda_decode_fused": {
+        "us": 1853.62,
+        "bytes": 559939584,
+        "bw_gbs": 302.08
+      },
+      "kda_conv_gates": {
+        "us": 1438.89,
+        "bytes": 559939584,
+        "bw_gbs": 389.15
+      },
+      "kda_gated_norm": {
+        "us": 41.73,
+        "bytes": 3145728,
+        "bw_gbs": 75.39
+      },
+      "mhc_pre": {
+        "us": 332.53,
+        "bytes": 4194304,
+        "bw_gbs": 12.61
+      }
+    }
+  },
+  "Prefill_M1024": {
+    "linear_bf16": {
+      "us": 5312.98,
+      "bytes": 134217728,
+      "flops": 103079215104,
+      "gflops": 19401.39,
+      "tflops": 19.4
+    },
+    "linear_int8": {
+      "us": 4964.46,
+      "bytes": 85458944,
+      "flops": 103079215104,
+      "gflops": 20763.43,
+      "tflops": 20.76
+    },
+    "kda_gated_norm": {
+      "us": 322.68,
+      "bytes": 50331648,
+      "bw_gbs": 155.98
+    },
+    "mhc_pre": {
+      "us": 1545.82,
+      "bytes": 43515904,
+      "bw_gbs": 28.15
+    },
+    "kda_prefill_varlen": {
+      "us": 5758.42,
+      "flops": 7516192768,
+      "gflops": 1305.25
+    }
+  }
+}
