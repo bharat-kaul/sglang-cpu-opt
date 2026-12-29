@@ -24,7 +24,7 @@ import torch
 import sys
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "plugin"))
-from kernels.nemotron_cascade3 import load_nem3_kernels  # noqa: E402
+from kernels.nemotron_cascade3 import get_nem3_kernels  # noqa: E402
 
 H, D, N = 64, 64, 128
 MS = [1, 2, 4, 8, 16, 32, 64]
@@ -62,7 +62,7 @@ def _alloc_state(m: int, firsttouch: bool, lib_ops) -> torch.Tensor:
 
 
 def run_mode(mode: str, firsttouch: bool, iters: int, out_path: Path) -> None:
-    ops = load_nem3_kernels()
+    ops = get_nem3_kernels()
     A = -torch.rand(H, dtype=torch.float32) - 0.5
     D_skip = torch.ones(H, dtype=torch.float32)
     dt_bias = torch.randn(H, dtype=torch.float32) * 0.1
