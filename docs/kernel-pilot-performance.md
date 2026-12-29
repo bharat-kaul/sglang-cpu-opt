@@ -16,13 +16,13 @@
 
 > [Open chart directly on Pages](https://bharat-kaul.github.io/sglang-cpu-opt/images/436bf9d2bd70c999caf64e8ba6db2611580a9234a48a898a8117b98c8fce4763/docs/plots/dsv4_bf16_eff_msweep_v1.png)
 
-### 1B. Kernel Efficiency vs. Roofline: EMR vs. GNR-AP (`[M=64]` Cold-Cache Streaming)
+### 1B. Kernel Efficiency vs. Roofline: EMR vs. GNR-AP (Decode `[M=64]` | Prefill `[M=1024]`)
 
-![Section 1 — DSv4-Flash Kernel Efficiency vs. Roofline: EMR vs. GNR-AP at M = 64](plots/dsv4_bf16_best_emr_gnr_v1.png)
+![Section 1 — DSv4-Flash Production Kernel Efficiency vs. Roofline: EMR vs. GNR-AP](plots/dsv4_bf16_best_emr_gnr_v2.png)
 
-> [Open chart directly on Pages](https://bharat-kaul.github.io/sglang-cpu-opt/images/e2996d4399586af5ce7691445245ac2c1d8c66fde4707a156e0695fd1cb7e674/docs/plots/dsv4_bf16_best_emr_gnr_v1.png)
+> [Open chart directly on Pages](https://bharat-kaul.github.io/sglang-cpu-opt/images/20bab8d329e12353120a149c63cd89989a40be072e7da16ee0b61d9fae2cd31c/docs/plots/dsv4_bf16_best_emr_gnr_v2.png)
 
-> **Key GNR-AP Diagnostic (Job `442436`):** Every one of the 6 standalone DSA/MHC kernels is **`0.35–0.89×` SLOWER on GNR-AP 128c 1-socket** than on EMR 64c (`compressor` `285 vs 100 µs`, `MHC combine` `71 vs 28 µs`, `indexer logits` `636 vs 320 µs`, `sparse attend FP32` `939 vs 832 µs`, `indexer top-k` `75 vs 39 µs`, `MHC sinkhorn` `74 vs 28 µs`). **Root cause:** all 6 have small working sets (`6 KB – 42 MB`) where 128-thread cross-SNC-3 OpenMP barriers + inter-chiplet cache-line migration dominate; pinning inside 1 SNC (`42c`) helps (`38 µs` combine, `487 µs` indexer), but 1 SNC only has 4 DDR5 channels (`222 GB/s < EMR 291 GB/s`). Note: the dominant **MXFP4 routed MoE** (`dsv4_fused_experts_cpu`) and **M1/M2** kernels are not in this 6-kernel legacy pilot sweep — a paired EMR vs. GNR-AP sweep at `M=64` (Decode) & `M=1024` (Prefill) covering all production kernels is the next diagnostic step.
+> **Key Finding (Jobs `454852` EMR 1-socket vs. `454834` GNR-AP `3×` Concurrent SNC-Local Replicas/Socket):** Replacing cross-chiplet 128-thread OpenMP with **3 concurrent SNC-local replicas per GNR-AP socket (`--membind=0/1/2`, right-sized `16t–42t` per SNC)** flips every single production DSv4 kernel from `<1×` to **`2.00×–7.91×` faster than EMR** across both Decode (`M=64`: `MXFP4 MoE` **`2.84×`** at `421 GB/s`, `Shared FP8` **`7.91×`**, `M2 BF16 AMX sparse attend` **`2.00×`** at `19.7 TF/s`, `DSA compressor` **`2.62×`**, `M1 mhc_pre_fused` **`3.79×`**, `indexer logits` **`2.63×`**, `top-k` **`2.94×`**) and Prefill (`M=1024`: **`2.09×–2.63×`** across all 7 kernels) — matching our **`2.77×` decode / `2.32×` prefill** full-node E2E `DP6+EP6` result (`442778`).
 
 ### 1C. Per-Kernel Deep Dives (EMR `[M=64]` & Serving `[M=32]`)
 

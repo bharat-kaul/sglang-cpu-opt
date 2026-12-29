@@ -183,31 +183,50 @@ def build_dsv4_charts() -> None:
     )
     render(svg, PLOTS, "dsv4_bf16_eff_msweep_v1")
 
-    # 1B: Paired EMR vs GNR-AP horizontal bar chart (exact Nemotron-Cascade-3 template)
-    gnr_sock = json.loads((ROOT / "plugin/validate/results/operating_point_gnr_sock1.json").read_text())["kernels"]
-    gnr_snc = json.loads((ROOT / "plugin/validate/results/operating_point_gnr_snc1.json").read_text())["kernels"]
-    # Exact M=64 working-set bytes/FLOPs (derived from EMR nominal floors: 358.4 GB/s wire, 7.78 TF/s FP32;
-    # GNR 1-socket 128c ceilings: 630.7 GB/s STREAM = 2.16x EMR cold 291.3 GB/s; 15.56 TF/s FP32 = 2.0x EMR).
-    pair_spec = [
-        ("compressor_R128", "DSA compressor [M=64]", "bw"),
-        ("sparse_bestof",   "DSA sparse attend (FP32) [M=64]", "fp32"),
-        ("combine",         "MHC combine [M=64]", "bw"),
-        ("indexer_logits",  "DSA indexer logits [M=64]", "bw"),
-        ("indexer_topk",    "DSA indexer top-k [M=64]", "bw"),
-        ("sinkhorn",        "MHC sinkhorn [M=64]", "bw"),
+    # 1B: Paired EMR vs GNR-AP horizontal bar chart (exact Nemotron-Cascade-3 §1B template:
+    # Top = Decode [M=64], Bottom = Prefill [M=1024]; GNR uses 3 concurrent SNC-local replicas/socket)
+    pdir = ROOT / "plugin/validate/results/prod_kernels"
+    emr_js = {t: json.loads((pdir / f"emr_1x{t}t_454852.json").read_text()) for t in (32, 64)}
+    gnr_js = {t: json.loads((pdir / f"gnr_3x{t}t_454834.json").read_text()) for t in (16, 24, 32, 42)}
+
+    # 1-socket calibrated roofs (matching Nemotron template):
+    # EMR 1-socket: 291.3 GB/s cold DRAM, 49.5 TF/s streamed BF16 AMX
+    # GNR 1-socket: 630.7 GB/s STREAM (2.16x EMR), 99.0 TF/s streamed BF16 AMX (2.0x EMR)
+    EMR_BW, GNR_BW = 291.3, 630.7
+    EMR_AMX, GNR_AMX = 49.5, 99.0
+
+    decode_rows = [
+        ("mxfp4_moe",       "MXFP4 routed MoE [M=64]",      "bw"),
+        ("shared_fp8",      "Shared FP8 expert [M=64]",     "bw"),
+        ("sparse_bf16_amx", "M2 sparse attend AMX [M=64]",  "amx"),
+        ("compressor",      "DSA compressor [M=64]",        "bw"),
+        ("mhc_pre_fused",   "M1 mhc_pre_fused [M=64]",      "bw"),
     ]
-    W, H = 1220, 585
-    ml, mr, mt, mb = 250, 290, 96, 78
+    prefill_rows = [
+        ("mxfp4_moe",       "MXFP4 routed MoE [M=1024]",     "amx"),
+        ("shared_fp8",      "Shared FP8 expert [M=1024]",    "amx"),
+        ("sparse_bf16_amx", "M2 sparse attend AMX [M=1024]", "amx"),
+        ("compressor",      "DSA compressor [M=1024]",       "bw"),
+        ("indexer_logits",  "DSA indexer logits [M=1024]",   "amx"),
+    ]
+
+    W, H = 1240, 770
+    ml, mr, mt, mb = 250, 315, 96, 76
     pw = W - ml - mr
-    row_h = (H - mt - mb) / len(pair_spec)
+    gap_mid = 34
+    n_tot = len(decode_rows) + len(prefill_rows)
+    row_h = (H - mt - mb - gap_mid) / n_tot
+    div_y = mt + len(decode_rows) * row_h + gap_mid / 2.0
+
     hbar = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="DejaVu Sans,sans-serif">',
         f'<rect width="{W}" height="{H}" fill="#ffffff"/>',
-        '<text x="28" y="34" font-size="18" font-weight="bold" fill="#0f172a">Section 1 (DSv4) — Kernel Efficiency vs. Roofline: EMR vs. GNR-AP [M = 64]</text>',
-        '<text x="28" y="56" font-size="12" fill="#475569">LLC-flushed cold-cache streaming (EMR 64c jobs 385457–59 vs. GNR-AP 1-socket 128c job 442436) · Every DSA/MHC kernel is &lt;1× EMR on 128c GNR</text>',
-        f'<text x="{ml}" y="{mt - 14}" font-size="11.5" font-weight="bold" fill="#334155">STANDALONE DSA + MHC KERNELS (all measured at M = 64 tokens, S = 1024)</text>',
+        '<text x="28" y="34" font-size="18" font-weight="bold" fill="#0f172a">Section 1 (DSv4) — Production Kernel Efficiency vs. Roofline: EMR vs. GNR-AP</text>',
+        '<text x="28" y="56" font-size="12" fill="#475569">Top 5 = Decode [M=64] · Bottom 5 = Prefill [M=1024] · EMR 1-sock (454852) vs. GNR 3× SNC-local replicas/sock (454834) · All 7/7 kernels ≥2.0× EMR</text>',
+        f'<text x="{ml}" y="{mt - 12}" font-size="11.5" font-weight="bold" fill="#334155">DECODE KERNELS (all measured at M = 64 tokens, cold-cache)</text>',
+        f'<line x1="28" y1="{div_y:.1f}" x2="{W - 28}" y2="{div_y:.1f}" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="5,4"/>',
+        f'<text x="{ml}" y="{div_y + 16:.1f}" font-size="11.5" font-weight="bold" fill="#334155">PREFILL KERNELS (all measured at M = 1024 tokens, cold-cache)</text>',
     ]
-    # Vertical gridlines 0%, 25%, 50%, 75%, 100%
     for pct in (0, 25, 50, 75, 100):
         xx = ml + pw * (pct / 100.0)
         if pct == 100:
@@ -218,51 +237,53 @@ def build_dsv4_charts() -> None:
             hbar.append(f'<line x1="{xx:.1f}" y1="{mt}" x2="{xx:.1f}" y2="{H-mb}" stroke="{"#334155" if pct==0 else "#cbd5e1"}" stroke-width="{"1.2" if pct==0 else "0.8"}"/>')
         hbar.append(f'<text x="{xx:.1f}" y="{H-mb+18}" text-anchor="middle" font-size="11" fill="#334155">{pct}%</text>')
 
-    for idx, (k, label, kind) in enumerate(pair_spec):
-        e = kernels[k]["M"]["64"]
-        g = gnr_sock[k]["M"]["64"]
-        s = gnr_snc[k]["M"]["64"]
-        e_us, g_us, s_us = e["cpp_stream_us"], g["cpp_stream_us"], s["cpp_stream_us"]
-        ratio = e_us / g_us
-        if kind == "fp32":
-            flops_g = e["floor_us"] * 7.78e-3  # GFLOP
-            e_rate = f"{flops_g / (e_us * 1e-6):.0f} GF/s"
-            g_rate = f"{flops_g / (g_us * 1e-6):.0f} GF/s"
-            e_pct = min(100.0, e["pct_roof_stream"])
-            g_pct = min(100.0, 100.0 * (e["floor_us"] / 2.0) / g_us)  # GNR 128c = 2.0x FP32
-        else:
-            bytes_mb = e["floor_us"] * 358.4e-3  # MB (from EMR 358.4 GB/s wire floor)
-            e_bw = bytes_mb / (e_us * 1e-3)      # GB/s
-            g_bw = bytes_mb / (g_us * 1e-3)      # GB/s
-            e_rate = f"{e_bw:.0f} GB/s" if e_bw >= 10 else f"{e_bw:.1f} GB/s"
-            g_rate = f"{g_bw:.0f} GB/s" if g_bw >= 10 else f"{g_bw:.1f} GB/s"
-            e_pct = min(100.0, e["pct_roof_stream"])
-            # GNR 1-socket STREAM 630.7 GB/s (vs EMR 291.3 GB/s cold, 358.4 wire -> 2.165x)
-            g_pct = min(100.0, 100.0 * g_bw / 630.7)
+    def _fmt_t(us: float) -> str:
+        return f"{us/1e3:.2f} ms" if us >= 1000.0 else f"{us:.0f} µs"
 
-        cy = mt + idx * row_h + row_h / 2.0
-        bh = 21.0
-        y_emr = cy - bh - 2.0
-        y_gnr = cy + 2.0
-        w_emr = max(2.5, pw * (e_pct / 100.0))
-        w_gnr = max(2.5, pw * (g_pct / 100.0))
+    def _draw_rows(rows_spec, M_str: str, y_start: float):
+        for idx, (k, label, metric) in enumerate(rows_spec):
+            te, ve = min(((t, emr_js[t]["M"][M_str][k]) for t in (32, 64)), key=lambda x: x[1]["eff_sock_us"])
+            tg, vg = min(((t, gnr_js[t]["M"][M_str][k]) for t in (16, 24, 32, 42)), key=lambda x: x[1]["eff_sock_us"])
+            e_us, g_us = ve["eff_sock_us"], vg["eff_sock_us"]
+            ratio = e_us / g_us
+            if metric == "amx":
+                e_tf, g_tf = ve["sock_gf_s"] / 1e3, vg["sock_gf_s"] / 1e3
+                e_pct = min(100.0, 100.0 * e_tf / EMR_AMX)
+                g_pct = min(100.0, 100.0 * g_tf / GNR_AMX)
+                e_txt = f"EMR {e_pct:.0f}% | {e_tf:.1f} TF/s ({_fmt_t(e_us)}, {te}t)"
+                g_txt = f"GNR {g_pct:.0f}% | {g_tf:.1f} TF/s ({_fmt_t(g_us)}, {ratio:.2f}×, 3×{tg}t)"
+            else:
+                e_bw, g_bw = ve["sock_gb_s"], vg["sock_gb_s"]
+                e_l3 = " L3*" if e_bw > EMR_BW else ""
+                g_l3 = " L3*" if g_bw > GNR_BW else ""
+                e_pct = min(100.0, 100.0 * e_bw / EMR_BW)
+                g_pct = min(100.0, 100.0 * g_bw / GNR_BW)
+                e_txt = f"EMR {e_pct:.0f}% | {e_bw:.0f} GB/s ({_fmt_t(e_us)}{e_l3}, {te}t)"
+                g_txt = f"GNR {g_pct:.0f}% | {g_bw:.0f} GB/s ({_fmt_t(g_us)}{g_l3}, {ratio:.2f}×, 3×{tg}t)"
 
-        hbar.append(f'<text x="{ml - 12}" y="{cy + 4:.1f}" text-anchor="end" font-size="11.5" font-weight="bold" fill="#0f172a">{esc(label)}</text>')
-        hbar.append(f'<rect x="{ml}" y="{y_emr:.1f}" width="{w_emr:.1f}" height="{bh:.1f}" rx="3" fill="#2563eb"/>')
-        hbar.append(f'<text x="{ml + w_emr + 8:.1f}" y="{y_emr + 14.5:.1f}" font-size="10.5" font-weight="bold" fill="#1d4ed8">EMR {e_pct:.1f}% | {e_rate} ({e_us:.0f} µs)</text>')
-        hbar.append(f'<rect x="{ml}" y="{y_gnr:.1f}" width="{w_gnr:.1f}" height="{bh:.1f}" rx="3" fill="#0d9488"/>')
-        hbar.append(f'<text x="{ml + w_gnr + 8:.1f}" y="{y_gnr + 14.5:.1f}" font-size="10.5" font-weight="bold" fill="#0f766e">GNR {g_pct:.1f}% | {g_rate} ({g_us:.0f} µs, {ratio:.2f}× EMR; 1-SNC: {s_us:.0f} µs)</text>')
+            cy = y_start + idx * row_h + row_h / 2.0
+            bh = 19.0
+            y_emr = cy - bh - 1.5
+            y_gnr = cy + 1.5
+            w_emr = max(3.0, pw * (e_pct / 100.0))
+            w_gnr = max(3.0, pw * (g_pct / 100.0))
+            hbar.append(f'<text x="{ml - 12}" y="{cy + 4:.1f}" text-anchor="end" font-size="11.5" font-weight="bold" fill="#0f172a">{esc(label)}</text>')
+            hbar.append(f'<rect x="{ml}" y="{y_emr:.1f}" width="{w_emr:.1f}" height="{bh:.1f}" rx="3" fill="#2563eb"/>')
+            hbar.append(f'<text x="{ml + w_emr + 8:.1f}" y="{y_emr + 13.5:.1f}" font-size="10.2" font-weight="bold" fill="#1d4ed8">{esc(e_txt)}</text>')
+            hbar.append(f'<rect x="{ml}" y="{y_gnr:.1f}" width="{w_gnr:.1f}" height="{bh:.1f}" rx="3" fill="#0d9488"/>')
+            hbar.append(f'<text x="{ml + w_gnr + 8:.1f}" y="{y_gnr + 13.5:.1f}" font-size="10.2" font-weight="bold" fill="#0f766e">{esc(g_txt)}</text>')
 
-    hbar.append(f'<text x="{ml + pw/2:.1f}" y="{H - mb + 40}" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#334155">% of Each Platform\'s 1-Socket Roofline (GNR-AP has 2.16× higher STREAM BW &amp; 2.0× FP32 peak)</text>')
-    # Legend
-    lx = ml
-    ly = H - 22
+    _draw_rows(decode_rows, "64", mt)
+    _draw_rows(prefill_rows, "1024", mt + len(decode_rows) * row_h + gap_mid)
+
+    hbar.append(f'<text x="{ml + pw/2:.1f}" y="{H - mb + 40}" text-anchor="middle" font-size="11.2" font-weight="bold" fill="#334155">% of Each Platform\'s 1-Socket Roofline (*L3-assisted capped at 100%; GNR-AP has 2.16× BW &amp; 2.0× AMX peak)</text>')
+    lx, ly = ml, H - 18
     hbar.append(f'<rect x="{lx}" y="{ly - 10}" width="14" height="12" rx="2" fill="#2563eb"/>')
-    hbar.append(f'<text x="{lx + 20}" y="{ly}" font-size="11" fill="#1e293b">EMR DDR5-5600 (64c, 358 GB/s wire / 7.78 TF FP32)</text>')
-    hbar.append(f'<rect x="{lx + 360}" y="{ly - 10}" width="14" height="12" rx="2" fill="#0d9488"/>')
-    hbar.append(f'<text x="{lx + 380}" y="{ly}" font-size="11" fill="#1e293b">GNR-AP MRDIMM-8800 (128c 1-sock, 631 GB/s STREAM / 15.6 TF FP32)</text>')
+    hbar.append(f'<text x="{lx + 20}" y="{ly}" font-size="11" fill="#1e293b">EMR DDR5-5600 (64c, 291 GB/s DRAM / 49.5 TF AMX)</text>')
+    hbar.append(f'<rect x="{lx + 365}" y="{ly - 10}" width="14" height="12" rx="2" fill="#0d9488"/>')
+    hbar.append(f'<text x="{lx + 385}" y="{ly}" font-size="11" fill="#1e293b">GNR-AP MRDIMM-8800 (3× SNC-local, 631 GB/s / 99 TF AMX)</text>')
     hbar.append("</svg>")
-    render("\n".join(hbar), PLOTS, "dsv4_bf16_best_emr_gnr_v1")
+    render("\n".join(hbar), PLOTS, "dsv4_bf16_best_emr_gnr_v2")
 
     # E2E: Two-panel Prefill & Decode (EMR vs GNR-AP vs Analytical Socket Roofline)
     ana = json.loads((ROOT / "plugin/validate/results/dsv4_socket_roofline_analytical.json").read_text())

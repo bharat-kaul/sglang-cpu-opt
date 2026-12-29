@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="770" viewBox="0 0 1240 770" font-family="DejaVu Sans,sans-serif">
+<rect width="1240" height="770" fill="#ffffff"/>
+<text x="28" y="34" font-size="18" font-weight="bold" fill="#0f172a">Section 1 (DSv4) — Production Kernel Efficiency vs. Roofline: EMR vs. GNR-AP</text>
+<text x="28" y="56" font-size="12" fill="#475569">Top 5 = Decode [M=64] · Bottom 5 = Prefill [M=1024] · EMR 1-sock (454852) vs. GNR 3× SNC-local replicas/sock (454834) · All 7/7 kernels ≥2.0× EMR</text>
+<text x="250" y="84" font-size="11.5" font-weight="bold" fill="#334155">DECODE KERNELS (all measured at M = 64 tokens, cold-cache)</text>
+<line x1="28" y1="395.0" x2="1212" y2="395.0" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="5,4"/>
+<text x="250" y="411.0" font-size="11.5" font-weight="bold" fill="#334155">PREFILL KERNELS (all measured at M = 1024 tokens, cold-cache)</text>
+<line x1="250.0" y1="96" x2="250.0" y2="694" stroke="#334155" stroke-width="1.2"/>
+<text x="250.0" y="712" text-anchor="middle" font-size="11" fill="#334155">0%</text>
+<line x1="418.8" y1="96" x2="418.8" y2="694" stroke="#cbd5e1" stroke-width="0.8"/>
+<text x="418.8" y="712" text-anchor="middle" font-size="11" fill="#334155">25%</text>
+<line x1="587.5" y1="96" x2="587.5" y2="694" stroke="#cbd5e1" stroke-width="0.8"/>
+<text x="587.5" y="712" text-anchor="middle" font-size="11" fill="#334155">50%</text>
+<line x1="756.2" y1="96" x2="756.2" y2="694" stroke="#64748b" stroke-width="1.1" stroke-dasharray="3,4"/>
+<text x="756.2" y="712" text-anchor="middle" font-size="11" fill="#334155">75%</text>
+<line x1="925.0" y1="96" x2="925.0" y2="694" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="6,4"/>
+<text x="925.0" y="712" text-anchor="middle" font-size="11" fill="#334155">100%</text>
+<text x="238" y="128.2" text-anchor="end" font-size="11.5" font-weight="bold" fill="#0f172a">MXFP4 routed MoE [M=64]</text>
+<rect x="250" y="103.7" width="344.0" height="19.0" rx="3" fill="#2563eb"/>
+<text x="602.0" y="117.2" font-size="10.2" font-weight="bold" fill="#1d4ed8">EMR 51% | 148 GB/s (11.80 ms, 64t)</text>
+<rect x="250" y="125.7" width="450.6" height="19.0" rx="3" fill="#0d9488"/>
+<text x="708.6" y="139.2" font-size="10.2" font-weight="bold" fill="#0f766e">GNR 67% | 421 GB/s (4.16 ms, 2.84×, 3×42t)</text>
+<text x="238" y="184.6" text-anchor="end" font-size="11.5" font-weight="bold" fill="#0f172a">Shared FP8 expert [M=64]</text>
+<rect x="250" y="160.1" width="47.7" height="19.0" rx="3" fill="#2563eb"/>
+<text x="305.7" y="173.6" font-size="10.2" font-weight="bold" fill="#1d4ed8">EMR 7% | 21 GB/s (1.30 ms, 32t)</text>
+<rect x="250" y="182.1" width="174.2" height="19.0" rx="3" fill="#0d9488"/>
+<text x="432.2" y="195.6" font-size="10.2" font-weight="bold" fill="#0f766e">GNR 26% | 163 GB/s (164 µs, 7.91×, 3×24t)</text>
+<text x="238" y="241.0" text-anchor="end" font-size="11.5" font-weight="bold" fill="#0f172a">M2 sparse attend AMX [M=64]</text>
+<rect x="250" y="216.5" width="134.2" height="19.0" rx="3" fill="#2563eb"/>
+<text x="392.2" y="230.0" font-size="10.2" font-weight="bold" fill="#1d4ed8">EMR 20% | 9.8 TF/s (436 µs, 64t)</text>
+<rect x="250" y="238.5" width="134.1" height="19.0" rx="3" fill="#0d9488"/>
+<text x="392.1" y="252.0" font-size="10.2" font-weight="bold" fill="#0f766e">GNR 20% | 19.7 TF/s (218 µs, 2.00×, 3×42t)</text>
+<text x="238" y="297.4" text-anchor="end" font-size="11.5" font-weight="bold" fill="#0f172a">DSA compressor [M=64]</text>
+<rect x="250" y="272.9" width="287.9" height="19.0" rx="3" fill="#2563eb"/>
+<text x="545.9" y="286.4" font-size="10.2" font-weight="bold" fill="#1d4ed8">EMR 43% | 124 GB/s (68 µs, 64t)</text>
+<rect x="250" y="294.9" width="348.2" height="19.0" rx="3" fill="#0d9488"/>
+<text x="606.2" y="308.4" font-size="10.2" font-weight="bold" fill="#0f766e">GNR 52% | 325 GB/s (26 µs, 2.62×, 3×32t)</text>
+<text x="238" y="353.8" text-anchor="end" font-size="11.5" font-weight="bold" fill="#0f172a">M1 mhc_pre_fused [M=64]</text>
+<rect x="250" y="329.3" width="23.2" height="19.0" rx="3" fill="#2563eb"/>
+<text x="281.2" y="342.8" font-size="10.2" font-weight="bold" fill="#1d4ed8">EMR 3% | 10 GB/s (340 µs, 32t)</text>
+<rect x="250" y="351.3" width="40.6" height="19.0" rx="3" fill="#0d9488"/>
+<text x="298.6" y="364.8" font-size="10.2" font-weight="bold" fill="#0f766e">GNR 6% | 38 GB/s (90 µs, 3.79×, 3×16t)</text>
+<text x="238" y="444.2" text-anchor="end" font-size="11.5" font-weight="bold" fill="#0f172a">MXFP4 routed MoE [M=1024]</text>
+<rect x="250" y="419.7" width="168.1" height="19.0" rx="3" fill="#2563eb"/>
+<text x="426.1" y="433.2" font-size="10.2" font-weight="bold" fill="#1d4ed8">EMR 25% | 12.3 TF/s (25.09 ms, 64t)</text>
+<rect x="250" y="441.7" width="199.6" height="19.0" rx="3" fill="#0d9488"/>
+<text x="457.6" y="455.2" font-size="10.2" font-weight="bold" fill="#0f766e">GNR 30% | 29.3 TF/s (10.56 ms, 2.37×, 3×42t)</text>
+<text x="238" y="500.6" text-anchor="end" font-size="11.5" font-weight="bold" fill="#0f172a">Shared FP8 expert [M=1024]</text>
+<rect x="250" y="476.1" width="292.5" height="19.0" rx="3" fill="#2563eb"/>
+<text x="550.5" y="489.6" font-size="10.2" font-weight="bold" fill="#1d4ed8">EMR 43% | 21.4 TF/s (2.40 ms, 32t)</text>
+<rect x="250" y="498.1" width="305.7" height="19.0" rx="3" fill="#0d9488"/>
+<text x="563.7" y="511.6" font-size="10.2" font-weight="bold" fill="#0f766e">GNR 45% | 44.8 TF/s (1.15 ms, 2.09×, 3×16t)</text>
+<text x="238" y="557.0" text-anchor="end" font-size="11.5" font-weight="bold" fill="#0f172a">M2 sparse attend AMX [M=1024]</text>
+<rect x="250" y="532.5" width="176.6" height="19.0" rx="3" fill="#2563eb"/>
+<text x="434.6" y="546.0" font-size="10.2" font-weight="bold" fill="#1d4ed8">EMR 26% | 12.9 TF/s (5.31 ms, 64t)</text>
+<rect x="250" y="554.5" width="201.3" height="19.0" rx="3" fill="#0d9488"/>
+<text x="459.3" y="568.0" font-size="10.2" font-weight="bold" fill="#0f766e">GNR 30% | 29.5 TF/s (2.33 ms, 2.28×, 3×42t)</text>
+<text x="238" y="613.4" text-anchor="end" font-size="11.5" font-weight="bold" fill="#0f172a">DSA compressor [M=1024]</text>
+<rect x="250" y="588.9" width="675.0" height="19.0" rx="3" fill="#2563eb"/>
+<text x="933.0" y="602.4" font-size="10.2" font-weight="bold" fill="#1d4ed8">EMR 100% | 325 GB/s (414 µs L3*, 32t)</text>
+<rect x="250" y="610.9" width="675.0" height="19.0" rx="3" fill="#0d9488"/>
+<text x="933.0" y="624.4" font-size="10.2" font-weight="bold" fill="#0f766e">GNR 100% | 857 GB/s (157 µs L3*, 2.63×, 3×42t)</text>
+<text x="238" y="669.8" text-anchor="end" font-size="11.5" font-weight="bold" fill="#0f172a">DSA indexer logits [M=1024]</text>
+<rect x="250" y="645.3" width="90.2" height="19.0" rx="3" fill="#2563eb"/>
+<text x="348.2" y="658.8" font-size="10.2" font-weight="bold" fill="#1d4ed8">EMR 13% | 6.6 TF/s (1.30 ms, 64t)</text>
+<rect x="250" y="667.3" width="106.9" height="19.0" rx="3" fill="#0d9488"/>
+<text x="364.9" y="680.8" font-size="10.2" font-weight="bold" fill="#0f766e">GNR 16% | 15.7 TF/s (548 µs, 2.37×, 3×42t)</text>
+<text x="587.5" y="734" text-anchor="middle" font-size="11.2" font-weight="bold" fill="#334155">% of Each Platform's 1-Socket Roofline (*L3-assisted capped at 100%; GNR-AP has 2.16× BW &amp; 2.0× AMX peak)</text>
+<rect x="250" y="742" width="14" height="12" rx="2" fill="#2563eb"/>
+<text x="270" y="752" font-size="11" fill="#1e293b">EMR DDR5-5600 (64c, 291 GB/s DRAM / 49.5 TF AMX)</text>
+<rect x="615" y="742" width="14" height="12" rx="2" fill="#0d9488"/>
+<text x="635" y="752" font-size="11" fill="#1e293b">GNR-AP MRDIMM-8800 (3× SNC-local, 631 GB/s / 99 TF AMX)</text>
+</svg>

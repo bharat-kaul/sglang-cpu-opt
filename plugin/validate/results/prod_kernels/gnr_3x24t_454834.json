@@ -1,0 +1,155 @@
+{
+  "platform": "gnr",
+  "hostname": "pcl-gnrap01.sc.intel.com",
+  "slurm_job_id": "454834",
+  "replicas_per_socket": 3,
+  "threads_per_replica": 24,
+  "M": {
+    "64": {
+      "mxfp4_moe": {
+        "pretty": "MXFP4 routed MoE (1-region)",
+        "kind": "bw",
+        "per_rep_us": 16375.52,
+        "eff_sock_us": 5458.51,
+        "bytes": 1752432640,
+        "flops": 19327352832.0,
+        "e_dist": 131,
+        "sock_gb_s": 321.05,
+        "sock_gf_s": 3540.78
+      },
+      "shared_fp8": {
+        "pretty": "Shared FP8 expert (1-region)",
+        "kind": "bw",
+        "per_rep_us": 492.92,
+        "eff_sock_us": 164.31,
+        "bytes": 26738688,
+        "flops": 3221225472.0,
+        "sock_gb_s": 162.74,
+        "sock_gf_s": 19605.06
+      },
+      "sparse_bf16_amx": {
+        "pretty": "M2 sparse attend (BF16 AMX)",
+        "kind": "amx_bf16",
+        "per_rep_us": 794.74,
+        "eff_sock_us": 264.91,
+        "bytes": 9502720,
+        "flops": 4294967296.0,
+        "sock_gb_s": 35.87,
+        "sock_gf_s": 16212.74
+      },
+      "mhc_pre_fused": {
+        "pretty": "M1 mhc_pre_fused (all-in-1)",
+        "kind": "bw",
+        "per_rep_us": 287.04,
+        "eff_sock_us": 95.68,
+        "bytes": 3407872,
+        "flops": 60817408.0,
+        "sock_gb_s": 35.62,
+        "sock_gf_s": 635.63
+      },
+      "compressor": {
+        "pretty": "DSA compressor (AVX-512)",
+        "kind": "bw",
+        "per_rep_us": 79.74,
+        "eff_sock_us": 26.58,
+        "bytes": 8421376,
+        "flops": 6291456.0,
+        "sock_gb_s": 316.82,
+        "sock_gf_s": 236.69
+      },
+      "indexer_logits": {
+        "pretty": "DSA indexer logits (shared)",
+        "kind": "bw",
+        "per_rep_us": 226.29,
+        "eff_sock_us": 75.43,
+        "bytes": 1835008,
+        "flops": 536870912.0,
+        "sock_gb_s": 24.33,
+        "sock_gf_s": 7117.59
+      },
+      "indexer_topk": {
+        "pretty": "DSA indexer top-k",
+        "kind": "bw",
+        "per_rep_us": 27.04,
+        "eff_sock_us": 9.01,
+        "bytes": 524288,
+        "flops": 131072.0,
+        "sock_gb_s": 58.17,
+        "sock_gf_s": 14.54
+      }
+    },
+    "1024": {
+      "mxfp4_moe": {
+        "pretty": "MXFP4 routed MoE (1-region)",
+        "kind": "amx_bf16",
+        "per_rep_us": 39345.19,
+        "eff_sock_us": 13115.06,
+        "bytes": 2891186176,
+        "flops": 309237645312.0,
+        "e_dist": 215,
+        "sock_gb_s": 220.45,
+        "sock_gf_s": 23578.82
+      },
+      "shared_fp8": {
+        "pretty": "Shared FP8 expert (1-region)",
+        "kind": "amx_bf16",
+        "per_rep_us": 3800.92,
+        "eff_sock_us": 1266.97,
+        "bytes": 50331648,
+        "flops": 51539607552.0,
+        "sock_gb_s": 39.73,
+        "sock_gf_s": 40679.32
+      },
+      "sparse_bf16_amx": {
+        "pretty": "M2 sparse attend (BF16 AMX)",
+        "kind": "amx_bf16",
+        "per_rep_us": 9353.84,
+        "eff_sock_us": 3117.95,
+        "bytes": 136314880,
+        "flops": 68719476736.0,
+        "sock_gb_s": 43.72,
+        "sock_gf_s": 22039.99
+      },
+      "mhc_pre_fused": {
+        "pretty": "M1 mhc_pre_fused (all-in-1)",
+        "kind": "bw",
+        "per_rep_us": 1131.09,
+        "eff_sock_us": 377.03,
+        "bytes": 42729472,
+        "flops": 973078528.0,
+        "sock_gb_s": 113.33,
+        "sock_gf_s": 2580.91
+      },
+      "compressor": {
+        "pretty": "DSA compressor (AVX-512)",
+        "kind": "bw",
+        "per_rep_us": 557.24,
+        "eff_sock_us": 185.75,
+        "bytes": 134742016,
+        "flops": 100663296.0,
+        "sock_gb_s": 725.41,
+        "sock_gf_s": 541.94
+      },
+      "indexer_logits": {
+        "pretty": "DSA indexer logits (shared)",
+        "kind": "amx_bf16",
+        "per_rep_us": 1953.99,
+        "eff_sock_us": 651.33,
+        "bytes": 21495808,
+        "flops": 8589934592.0,
+        "sock_gb_s": 33.0,
+        "sock_gf_s": 13188.3
+      },
+      "indexer_topk": {
+        "pretty": "DSA indexer top-k",
+        "kind": "bw",
+        "per_rep_us": 480.41,
+        "eff_sock_us": 160.14,
+        "bytes": 8388608,
+        "flops": 2097152.0,
+        "sock_gb_s": 52.38,
+        "sock_gf_s": 13.1
+      }
+    }
+  }
+}
