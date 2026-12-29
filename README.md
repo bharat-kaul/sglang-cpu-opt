@@ -16,7 +16,7 @@
 
 ### 1 · DeepSeek-V4-Flash *(284B / 13B active · 43L MLA + DSA + MHC · Native MXFP4 / FP8)*
 1. **Accuracy delivered:** Full matched **1,311-Q GSM8K = `95.65%` (`1,254/1,311`, `0` invalid)** on the final `stage12_m12` build (`+0.68 pp` vs. matched `TP=4` GPU oracle `94.97%`, `1,245/1,311`).
-2. **End-to-End performance:** **EMR** `stage12_m12` (1-sock 32c) **`214.6 tok/s` prefill / `46.4 tok/s` decode** at `B=32` (`51.9` @ `B=32` & **`73.0 tok/s`** @ `B=64` on `TP=2`); **GNR-AP** **`315.3 tok/s` prefill (`98%` roof) / `63.0 tok/s` decode** (`3×DP`, 96c) and **`55.1 / 63.5 tok/s`** decode (`TP=2` `B=32 / B=64`).
+2. **End-to-End performance:** **EMR** `stage12_m12` (1-sock 32c) **`214.6 tok/s` prefill / `46.4 tok/s` decode** at `B=32` (`51.9` @ `B=32` & **`73.0 tok/s`** @ `B=64` on `TP=2`); **GNR-AP 6-SNC `DP6-Attn + EP6-MoE`** (24 DDR5 ch, POSIX `/dev/shm`) delivers **`863.7 tok/s` prefill (`431.8/sock`, `2.32×` EMR) / `295.1 tok/s` decode (`147.5/sock`, `2.77×` EMR, `82%` optimistic roof)** at matched `B=32/SNC`, and **`5.92 tok/s`** (`168.9 ms`) single-request `B=1` (`rep_ep`).
 3. **Deep-dive pages:** 🧩 [Standalone Kernels](docs/kernel-pilot-performance.md) · ⏱️ [End-to-End Wall-Time & Accuracy](docs/e2e-wall-time.md) · 📊 [Direct Pages Viewer](https://bharat-kaul.github.io/sglang-cpu-opt/dsv4.html) · 📦 [Upstream PR-Handoff](docs/dsv4-pr-handoff.md)
 
 ### 2 · GLM-5.3-Flash *(45L: 34 KDA + 11 MLA · 288 FP8 Experts · Opt-In `W8A8` INT8 & Lossless BF16 `DP6+EP6`)*

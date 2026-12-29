@@ -209,39 +209,46 @@ def build_dsv4_charts() -> None:
     emr_d_roof = ana["results"]["emr_decode"]["central"]["tokens_per_second"]
     gnr_p_roof = ana["results"]["gnr_prefill"]["central"]["tokens_per_second"]
     gnr_d_roof = ana["results"]["gnr_decode"]["central"]["tokens_per_second"]
+    ep6_dir = ROOT / "plugin/validate/results/stage12_gnr_ep6"
+    ep6_24 = json.loads((ep6_dir / "gnr_ep6_dpep_24t_442778.json").read_text())
+    ep6_32 = json.loads((ep6_dir / "gnr_ep6_dpep_32t_442778.json").read_text())
+    gnr_ep6_p_sock = ep6_32["workloads"]["Btot192_Bloc32_S128_G8"]["prefill_tok_s_median"] / 2.0
+    gnr_ep6_d_sock = ep6_24["workloads"]["Btot192_Bloc32_S128_G8"]["decode_tok_s_per_socket"]
+    gnr_ep6_d_b96 = ep6_24["workloads"]["Btot96_Bloc16_S128_G8"]["decode_tok_s_per_socket"]
     print(f"DSv4 analytical socket roofs: EMR prefill={emr_p_roof:.1f}, decode={emr_d_roof:.1f} | "
-          f"GNR prefill={gnr_p_roof:.1f}, decode={gnr_d_roof:.1f}")
+          f"GNR prefill={gnr_p_roof:.1f}, decode={gnr_d_roof:.1f} | "
+          f"GNR DP6+EP6/sock: prefill={gnr_ep6_p_sock:.1f}, decode={gnr_ep6_d_sock:.1f}")
 
-    W, H = 1180, 500
+    W, H = 1240, 515
     out = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="DejaVu Sans,sans-serif">',
         f'<rect width="{W}" height="{H}" fill="#ffffff"/>',
-        '<text x="28" y="34" font-size="18.5" font-weight="bold" fill="#0f172a">DeepSeek-V4-Flash (Native MXFP4/FP8) — End-to-End Throughput: EMR vs. GNR-AP</text>',
-        '<text x="28" y="56" font-size="12.5" fill="#475569">Real 43L weights (jobs 429141/429142, M1/M2 437586, GNR 430918, socket 3×DP Nov-12) vs. central analytical socket roofline</text>',
+        '<text x="28" y="34" font-size="17.5" font-weight="bold" fill="#0f172a">DeepSeek-V4-Flash (Native MXFP4/FP8) — End-to-End Throughput: EMR vs. GNR-AP (Per Socket)</text>',
+        '<text x="28" y="56" font-size="12" fill="#475569">Real 43L weights (EMR 429141/437586, GNR 430918, GNR 6-SNC DP6+EP6 442778: 863.7/node prefill, 295.1/node decode) vs. 1-socket analytical roof</text>',
     ]
 
     panels = [
-        ("Prefill Throughput (B=32, S=128)", 66, 510, [
+        ("Prefill Throughput — Per Socket (B=32/rep, S=128)", 66, 540, [
             ("EMR Base\n(32c)", 146.7, "#94a3b8"),
             ("EMR+M1/M2\n(32c)", 214.6, "#0284c7"),
-            ("EMR TP2\n(64c)", 212.0, "#0369a1"),
             ("GNR S12\n(1-SNC)", 154.4, "#14b8a6"),
             ("GNR TP2\n(2-SNC)", 181.4, "#0f766e"),
             ("GNR 3×DP\n(96c)", 315.3, "#065f46"),
-        ], emr_p_roof, gnr_p_roof, 420.0),
-        ("Decode Throughput (B=32 & B=64, S=128)", 636, 510, [
+            ("GNR DP6+EP6\n(32t×6 /2)", gnr_ep6_p_sock, "#059669"),
+        ], emr_p_roof, gnr_p_roof, 500.0),
+        ("Decode Throughput — Per Socket (S=128)", 666, 540, [
             ("EMR Base\nB32", 38.4, "#94a3b8"),
             ("EMR+M1/M2\nB32", 46.4, "#0284c7"),
-            ("EMR TP2\nB32", 51.9, "#0369a1"),
-            ("EMR TP2\nB64", 73.0, "#1d4ed8"),
+            ("EMR 2×DP\nB32", 53.3, "#0369a1"),
             ("GNR TP2\nB32", 55.1, "#0f766e"),
-            ("GNR TP2\nB64", 63.5, "#047857"),
             ("GNR 3×DP\nB32", 63.0, "#065f46"),
-        ], emr_d_roof, gnr_d_roof, max(gnr_d_roof, 100.0) * 1.18),
+            ("GNR EP6\nB16/SNC", gnr_ep6_d_b96, "#10b981"),
+            ("GNR EP6\nB32/SNC", gnr_ep6_d_sock, "#059669"),
+        ], emr_d_roof, gnr_d_roof, 185.0),
     ]
     mt, ph = 104, 304
     for ptitle, px, pw, bars, ero, gro, ymax in panels:
-        out.append(f'<text x="{px+pw/2:.1f}" y="{mt-14}" text-anchor="middle" font-size="14" font-weight="bold" fill="#0f172a">{esc(ptitle)}</text>')
+        out.append(f'<text x="{px+pw/2:.1f}" y="{mt-14}" text-anchor="middle" font-size="13.5" font-weight="bold" fill="#0f172a">{esc(ptitle)}</text>')
         def yp(v: float, ym=ymax) -> float:
             return mt + ph * (1.0 - min(v, ym) / ym)
         for frac in [0, 0.25, 0.5, 0.75, 1.0]:
@@ -250,12 +257,12 @@ def build_dsv4_charts() -> None:
             out.append(f'<line x1="{px}" y1="{yy:.1f}" x2="{px+pw}" y2="{yy:.1f}" stroke="{"#334155" if frac==0 else "#cbd5e1"}" stroke-width="{"1.2" if frac==0 else "0.8"}"/>')
             out.append(f'<text x="{px-8}" y="{yy+4:.1f}" text-anchor="end" font-size="10.5" fill="#334155">{yv:.0f}</text>')
         out.append(f'<line x1="{px}" y1="{mt}" x2="{px}" y2="{mt+ph}" stroke="#334155" stroke-width="1.2"/>')
-        # Roof lines
-        for rv, rcol, rlbl, dy in [(ero, "#0284c7", f"EMR 1-sock roof ({ero:.0f})", -5),
-                                   (gro, "#065f46", f"GNR 1-sock roof ({gro:.0f})", -5)]:
+        # Roof lines (concise left-aligned labels so they never collide with bars)
+        for rv, rcol, rlbl, dy in [(ero, "#0284c7", f"EMR roof ({ero:.0f})", -5),
+                                   (gro, "#065f46", f"GNR roof ({gro:.0f})", -5)]:
             yy = yp(rv)
             out.append(f'<line x1="{px}" y1="{yy:.1f}" x2="{px+pw}" y2="{yy:.1f}" stroke="{rcol}" stroke-width="1.6" stroke-dasharray="6,4"/>')
-            out.append(f'<text x="{px+pw-4}" y="{yy+dy:.1f}" text-anchor="end" font-size="10" font-weight="bold" fill="{rcol}">{esc(rlbl)}</text>')
+            out.append(f'<text x="{px+6}" y="{yy+dy:.1f}" text-anchor="start" font-size="10" font-weight="bold" fill="{rcol}">{esc(rlbl)}</text>')
         step = pw / len(bars)
         bw = step * 0.58
         for i, (lbl, v, col) in enumerate(bars):
@@ -264,10 +271,11 @@ def build_dsv4_charts() -> None:
             out.append(f'<rect x="{cx-bw/2:.1f}" y="{y1:.1f}" width="{bw:.1f}" height="{max(1.5, y0-y1):.1f}" rx="3" fill="{col}" stroke="#0f172a" stroke-width="0.7"/>')
             out.append(f'<text x="{cx:.1f}" y="{y1-6:.1f}" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#0f172a">{v:.1f}</text>')
             for li, line in enumerate(lbl.split("\n")):
-                out.append(f'<text x="{cx:.1f}" y="{mt+ph+18+li*14}" text-anchor="middle" font-size="10" font-weight="bold" fill="#0f172a">{esc(line)}</text>')
+                out.append(f'<text x="{cx:.1f}" y="{mt+ph+18+li*14}" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#0f172a">{esc(line)}</text>')
 
+    out.append('<text x="28" y="498" font-size="10.5" fill="#64748b">GNR DP6+EP6 (job 442778, 6 SNC-3 domains, 24 DDR5 ch, POSIX /dev/shm) node totals = 2× per-socket bars: 863.7 tok/s prefill (32t×6), 295.1 tok/s decode (24t×6). eager=0.</text>')
     out.append("</svg>")
-    render("\n".join(out), PLOTS, "dsv4_e2e_emr_vs_gnr_v1")
+    render("\n".join(out), PLOTS, "dsv4_e2e_emr_vs_gnr_v2")
 
 
 def _load_glm5_kernel_curves():
