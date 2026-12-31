@@ -20,8 +20,8 @@ echo "=== Host: $(hostname) | Job: ${SLURM_JOB_ID} ==="
 lscpu | grep -E "Model name|Socket|NUMA"
 
 OMP_NUM_THREADS=64 MKL_NUM_THREADS=64 OMP_PROC_BIND=close OMP_PLACES=cores \
-  OMP_WAIT_POLICY=PASSIVE GOMP_SPINCOUNT=3000 \
-  GLM5_OP_OUT="$RDIR/glm5_bf16_int8_emr_64c_v2.json" \
+  OMP_WAIT_POLICY=ACTIVE GOMP_SPINCOUNT=300000 \
+  GLM5_OP_OUT="$RDIR/glm5_bf16_int8_emr_64c_active_v3.json" \
   numactl --physcpubind=0-63 --membind=0 \
   python -u "$WT/plugin/validate/bench_glm5_bf16_int8_standalone.py"
 

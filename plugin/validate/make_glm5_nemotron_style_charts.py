@@ -120,7 +120,7 @@ def build_1a_msweep(emr: dict) -> None:
         lines.append(f'  <line x1="{L+PW+14}" y1="{ly-4}" x2="{L+PW+32}" y2="{ly-4}" stroke="{col}" stroke-width="3"/>')
         lines.append(f'  <text x="{L+PW+38}" y="{ly}" font-size="10.5" fill="#1e293b">{label}</text>')
     lines.append("</svg>")
-    render("\n".join(lines), "glm5_bf16_eff_msweep_v2")
+    render("\n".join(lines), "glm5_bf16_eff_msweep_v3")
 
 
 def build_1b_nemotron_bar(emr: dict, gnr_96: dict, gnr_reps: list[dict]) -> None:
@@ -213,7 +213,7 @@ def build_1b_nemotron_bar(emr: dict, gnr_96: dict, gnr_reps: list[dict]) -> None
     lines2.append(f'  <rect x="{L2}" y="{H2-20}" width="14" height="12" rx="2" fill="#2563eb"/><text x="{L2+20}" y="{H2-10}" font-size="11" fill="#1e293b">EMR DDR5-5600 (64c, 291 GB/s, 49.5 TF/s)</text>')
     lines2.append(f'  <rect x="{L2+310}" y="{H2-20}" width="14" height="12" rx="2" fill="#0d9488"/><text x="{L2+330}" y="{H2-10}" font-size="11" fill="#1e293b">GNR-AP MRDIMM-8800 (1-Sock 3x40c SNC-3 / 96c, 631 GB/s, 99 TF/s)</text>')
     lines2.append("</svg>")
-    render("\n".join(lines2), "glm5_bf16_best_emr_gnr_v1")
+    render("\n".join(lines2), "glm5_bf16_best_emr_gnr_v2")
 
 
 def build_4bar_bf16_int8(emr: dict, gnr_96: dict, gnr_reps: list[dict]) -> None:
@@ -329,7 +329,7 @@ def build_4bar_bf16_int8(emr: dict, gnr_96: dict, gnr_reps: list[dict]) -> None:
         out.append(f'  <rect x="{lx}" y="{ly-11}" width="14" height="12" rx="2" fill="{col}"/>')
         out.append(f'  <text x="{lx+20}" y="{ly-1}" font-size="11.5" fill="#1e293b">{lab}</text>')
     out.append("</svg>")
-    render("\n".join(out), "glm5_bf16_int8_4bar_v2")
+    render("\n".join(out), "glm5_bf16_int8_4bar_v3")
 
 
 def build_e2e_v2() -> None:
@@ -384,27 +384,35 @@ def build_e2e_v2() -> None:
     render("\n".join(out), "glm5_e2e_emr_vs_gnr_v2")
 
 
+def _load_merged(v3_path: Path, v2_path: Path) -> dict:
+    """Use v3 (strided INT8 linear + 4-row mHC) while retaining v2's reverted single-call BF16 prefill linear."""
+    d = json.loads(v3_path.read_text())
+    if v2_path.exists():
+        d2 = json.loads(v2_path.read_text())
+        if "Prefill_M1024" in d2 and "linear_bf16" in d2["Prefill_M1024"]:
+            d["Prefill_M1024"]["linear_bf16"] = d2["Prefill_M1024"]["linear_bf16"]
+    return d
+
+
 def main() -> None:
-    emr_p = RDIR / "glm5_bf16_int8_emr_64c_active.json"
-    if not emr_p.exists():
-        emr_p = RDIR / "glm5_bf16_int8_emr_64c_v2.json"
-    gnr96_p = RDIR / "glm5_bf16_int8_gnr_96c_active.json"
-    if not gnr96_p.exists():
-        gnr96_p = RDIR / "glm5_bf16_int8_gnr_96c_v2.json"
-    gnr_rep_ps = [RDIR / f"glm5_bf16_int8_gnr_snc40c_r{i}_active.json" for i in range(3)]
-    if not all(p.exists() for p in gnr_rep_ps):
-        gnr_rep_ps = [RDIR / f"glm5_bf16_int8_gnr_snc40c_r{i}_v2.json" for i in range(3)]
-    if not emr_p.exists():
-        raise SystemExit(f"Missing EMR JSON: {emr_p}")
-    emr = json.loads(emr_p.read_text())
+    emr = _load_merged(
+        RDIR / "glm5_bf16_int8_emr_64c_active_v3.json",
+        RDIR / "glm5_bf16_int8_emr_64c_active.json",
+    )
+    gnr96 = _load_merged(
+        RDIR / "glm5_bf16_int8_gnr_96c_active_v3.json",
+        RDIR / "glm5_bf16_int8_gnr_96c_active.json",
+    )
+    gnr_reps = [
+        _load_merged(
+            RDIR / f"glm5_bf16_int8_gnr_snc40c_r{i}_active_v3.json",
+            RDIR / f"glm5_bf16_int8_gnr_snc40c_r{i}_active.json",
+        )
+        for i in range(3)
+    ]
     build_1a_msweep(emr)
-    if gnr96_p.exists():
-        gnr96 = json.loads(gnr96_p.read_text())
-        gnr_reps = [json.loads(p.read_text()) for p in gnr_rep_ps if p.exists()]
-        build_1b_nemotron_bar(emr, gnr96, gnr_reps)
-        build_4bar_bf16_int8(emr, gnr96, gnr_reps)
-    else:
-        print(f"GNR JSON not ready yet: {gnr96_p}")
+    build_1b_nemotron_bar(emr, gnr96, gnr_reps)
+    build_4bar_bf16_int8(emr, gnr96, gnr_reps)
     build_e2e_v2()
 
 

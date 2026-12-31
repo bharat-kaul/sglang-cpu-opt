@@ -68,6 +68,8 @@ descheduled worker threads. Two rules fall out:
   true optimum (40) as the *worst* — the exact inverse of the clean fixed-cap sweep. Use a
   **deterministic rule** (`domain_cores − headroom`) taken from an **offline fixed-cap sweep**
   (one fixed value per run, compare steady-state medians); never a live in-run search.
+- **Single-OpenMP-runtime hygiene (GLM-5.3 finding, job `454900`):** Never import a `libiomp5`-linked extension (such as `sgl_kernel`) in the same timed process as a `-fopenmp` (`libgomp`) C++ extension without unifying the OpenMP runtime; two competing 64-thread pools degraded MoE DRAM BW from `260 → 203 GB/s` and `weight_packed_linear` to `29 GB/s`.
+- **Cold-cache standalone benchmarks require `OMP_WAIT_POLICY=ACTIVE` (GLM-5.3 finding, jobs `454917` vs `454984`):** Under `PASSIVE` + small `GOMP_SPINCOUNT`, worker threads park during the `768 MB` LLC-flush pass and pay `~500–900 µs` of futex wakeup on every timed sub-ms call (making a `153 µs` / `657 GB/s` GEMM look like `1.1 ms` / `92 GB/s`). Always use `OMP_WAIT_POLICY=ACTIVE` (or warm the pool after `_flush()`) in standalone cold-cache kernel sweeps.
 - **A thread cap tuned on a PROXY / dummy weights does NOT transfer to the real model.** The
   `bound−2` decode optimum above was found on a 4-layer perf-proxy with *dummy* MoE weights (a
   trivial MoE), so attention dominated and wanted many threads. On the REAL model the MoE is a
